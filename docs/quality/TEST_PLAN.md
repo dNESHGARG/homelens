@@ -27,5 +27,5 @@ Keyboard navigation, responsive/narrow ChatGPT pane, readable match/unknown stat
 - No wrong transaction types, inactive listings, or fabricated neighborhood/crime/school claims.
 - No storing licensed API response dumps by default.
 
-## Release gates
-CI passing, demo journeys J1–J5, source-rights review, README reproduction instructions and known limitations. Test evidence should be linked from PRs/issues.
+## Local testing and release readiness
+Run applicable local tests when feasible, validate journeys J1–J5, review source rights, and document reproduction instructions and known limitations. Record actual results and any untested cases in PR descriptions. Do not configure or require hosted CI or automated GitHub checks.

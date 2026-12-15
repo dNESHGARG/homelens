@@ -4,7 +4,11 @@
   "version": "0.0.0",
   "description": "ChatGPT-first MCP home discovery",
   "packageManager": "pnpm@10.0.0",
+  "type": "module",
   "scripts": {
-    "check": "node -e \"console.log('Workspace foundation only; no runtime checks implemented yet')\""
-  }
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm run test"
+  },
+  "devDependencies": {"typescript": "^5.8.3"}
 }

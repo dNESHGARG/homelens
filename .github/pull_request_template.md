@@ -3,7 +3,7 @@ Linked issue / spec:
 
 ## User outcome / architecture boundary
 
-## Verification
+## Local verification (no hosted CI required)
 - [ ] Tests run (commands + outcome documented)
 - [ ] ChatGPT interaction verified where applicable
 - [ ] Data usage/provenance respected
