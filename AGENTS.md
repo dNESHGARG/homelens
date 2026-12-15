@@ -17,7 +17,10 @@ Infer research, brainstorming, product, architecture, coding, QA, bug triage and
 9. A brainstorming request is not authority to implement, and a coding request should not stop at advice when implementable.
 10. Report verified facts, unverified steps, blockers, issue/PR links and next work honestly.
 
+## Pull request ownership
+Open PRs for the repository owner. Run relevant checks locally when possible, record outcomes, and leave the PR for owner approval. **Do not require, configure, or wait for GitHub Actions or CI.** Never auto-merge.
+
 ## Definition of Done
-Acceptance criteria pass; tests/host validation performed where applicable; docs and decision log updated; privacy/data-rights checked; PR reviewed and merged. A partially completed spike or unrun integration is not done.
+Acceptance criteria pass; tests/host validation performed where applicable; docs and decision log updated; privacy/data-rights checked; PR opened for owner review; merging is the owner's decision. A partially completed spike or unrun integration is not done.
 
 See [workflow](docs/agents/WORKFLOW.md) and [skills](.agents/skills/).

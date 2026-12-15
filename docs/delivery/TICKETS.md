@@ -16,7 +16,7 @@ Backlog -> Ready -> In progress -> Review -> Done / Blocked. Use GitHub Issues/P
 Problem, type, milestone, linked source spec, dependencies, acceptance criteria, validation, data/host considerations. Spikes report findings not speculative implementation.
 
 ## First epic candidates
-HomeLens foundation; live search/data provider; ChatGPT embedded UX; ranking/criteria; mapping & context; quality & submission.
+HomeLens foundation; live search/data provider; ChatGPT embedded UX; ranking/criteria; mapping & context; quality & release readiness.
 
 ## Process
-No invented issues or test results. Record PR and verification evidence and close only completed tickets.
+No invented issues or test results. Record PR links and locally executed verification when available. Owner reviews and approves PRs; no CI or automated checks are prerequisites for review or merge.

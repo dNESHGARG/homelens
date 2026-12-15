@@ -39,7 +39,7 @@ School data with methodology/assignment cautions; reported-crime layers with cov
 - Never infer neighborhood suitability from protected traits or demographics.
 
 ## Success
-Hiring Cafe: demonstrate a full **ChatGPT-native** buy and rent workflow with user correction, explainable results, map and evidence-aware comparisons. Public GitHub: reproducible build, deterministic tests, documented architecture and honest limitations.
+Demonstrate a full **ChatGPT-native** buy and rent workflow with user correction, explainable results, map and evidence-aware comparisons. Public GitHub: reproducible build, deterministic tests, documented architecture and honest limitations.
 
 ## Out of scope
-Nationwide listing replication, proprietary Zillow/Redfin access without permission, guaranteeing all home features from incomplete data, full financial advice or mortgage approval, public directory approval within the assignment timeframe.
+Nationwide listing replication, proprietary Zillow/Redfin access without permission, guaranteeing all home features from incomplete data, full financial advice or mortgage approval, public directory approval as a prerequisite to independent distribution.

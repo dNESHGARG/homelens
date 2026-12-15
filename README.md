@@ -25,8 +25,8 @@
 4. **Financial clarity:** rental total cost and illustrative purchase monthly payment.
 5. **Provider-independent data:** RentCast first; authorized additional sources later.
 
-## Delivery
-Hamed Nilforoshan's Hiring Cafe take-home is due **2026-12-27**. A complete **ChatGPT** experience is the acceptance target. Claude support is an architectural extension, not a substitute for ChatGPT functionality.
+## Client architecture
+ChatGPT is the default experience. Other AI clients use independent adapters, initially sharing reusable components and provider-neutral services.
 
 ## Tech direction
 TypeScript, MCP, React, pnpm workspaces, Zod, Vitest. Actual runtime/host-specific integration is subject to a short spike and verification.
