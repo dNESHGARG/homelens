@@ -1,0 +1,10 @@
+{
+  "name": "homelens",
+  "private": true,
+  "version": "0.0.0",
+  "description": "ChatGPT-first MCP home discovery",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "check": "node -e \"console.log('Workspace foundation only; no runtime checks implemented yet')\""
+  }
+}
