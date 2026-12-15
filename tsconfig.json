@@ -1,5 +1,20 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": {"noEmit": true, "allowImportingTsExtensions": true},
-  "include": ["packages/**/*.ts"]
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "packages/**/*.ts",
+    "apps/mcp-server/src/**/*.ts",
+    "clients/chatgpt/src.ts",
+    "clients/chatgpt/vite.config.ts"
+  ]
 }

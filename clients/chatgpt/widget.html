@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{font-family:system-ui,sans-serif;color-scheme:light dark}body{margin:0;padding:20px;color:var(--color-text-primary,CanvasText);background:var(--color-background-primary,Canvas)}main{max-width:640px;margin:auto}h2{margin:0 0 8px;font-size:1.2rem}form{display:grid;gap:12px;margin:16px 0}label{display:grid;gap:4px}input,select,button{font:inherit;padding:9px;border-radius:8px}input,select{color:inherit;background:transparent;border:1px solid #888}button{background:#176e5b;color:white;border:0;cursor:pointer}button:disabled{opacity:.5}.notice{border-radius:10px;padding:12px;background:var(--color-background-secondary,rgba(128,128,128,.12))}
+</style></head><body><main><h2>HomeLens · Search</h2><p>Find homes to buy or rent. Your search criteria remain visible.</p>
+<form id="form"><label>Search intent<select id="transaction"><option value="buy">Buy</option><option value="rent">Rent</option></select></label><label>US city<input id="city" value="Oakland" minlength="2" required></label><button id="submit">Preview search</button></form>
+<div id="status" role="status" aria-live="polite" class="notice">Connecting…</div>
+<p><small>No property listings will be returned until a live provider is configured.</small></p>
+</main><script>
+(() => {
+ const form=document.getElementById("form"),city=document.getElementById("city"),type=document.getElementById("transaction"),status=document.getElementById("status"),button=document.getElementById("submit");
+ let next=0;const pending=new Map();
+ const notify=(method,params={})=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
+ const request=(method,params)=>new Promise((resolve,reject)=>{const id=++next;pending.set(id,{resolve,reject});window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");});
+ const render=result=>{const data=result?.structuredContent;if(!data?.criteria)return;city.value=data.criteria.city;type.value=data.criteria.transaction;status.textContent=(data.criteria.transaction==="buy"?"Buying":"Renting")+" in "+data.criteria.city+". "+data.message;};
+ window.addEventListener("message",event=>{if(event.source!==window.parent)return;const data=event.data;if(!data||data.jsonrpc!=="2.0")return;if(typeof data.id==="number"){const callback=pending.get(data.id);if(!callback)return;pending.delete(data.id);data.error?callback.reject(data.error):callback.resolve(data.result);}else if(data.method==="ui/notifications/tool-result")render(data.params);});
+ const ready=request("ui/initialize",{appInfo:{name:"homelens-chatgpt",version:"0.1.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(()=>{notify("ui/notifications/initialized");status.textContent="Connected. Preview your criteria.";}).catch(()=>{status.textContent="Unable to connect to host.";});
+ form.addEventListener("submit",async event=>{event.preventDefault();button.disabled=true;status.textContent="Previewing…";try{await ready;const result=await request("tools/call",{name:"preview_home_search",arguments:{transaction:type.value,city:city.value.trim()}});if(result?.isError)throw Error("Tool error");render(result);}catch{status.textContent="Preview failed. Try again.";}finally{button.disabled=false;}});
+})();
+</script></body></html>
