@@ -6,10 +6,11 @@
   "packageManager": "pnpm@10.0.0",
   "type": "module",
   "scripts": {
+    "build:widget": "vite build --config clients/chatgpt/vite.config.ts",
+    "dev": "npm run build:widget && tsx apps/mcp-server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "check": "npm run typecheck && npm run test",
-    "dev": "tsx apps/mcp-server/src/main.ts"
+    "check": "npm run typecheck && npm run test"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.0",
@@ -24,6 +25,8 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "vite": "^7.0.0",
+    "vite-plugin-singlefile": "^2.3.0"
   }
 }

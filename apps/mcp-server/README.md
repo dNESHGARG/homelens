@@ -1,20 +1,20 @@
 # HomeLens MCP server
 
-## Local start
-1. Install Node.js 22+ and run `npm install` at the repository root.
-2. Run `npm run dev`.
-3. Check `http://localhost:8787/health` and `http://localhost:8787/mcp` (the latter expects MCP JSON-RPC, not a browser page).
-4. Test `preview_home_search` using an MCP-compatible inspector/client. Request either `{ "transaction": "buy", "city": "Oakland" }` or `{ "transaction": "rent", "city": "Oakland" }`.
+## Local development
+Requires Node.js 22+.
 
-## ChatGPT manual verification
-Expose the server through an HTTPS tunnel or deployment, connect the full URL ending in `/mcp` from ChatGPT's plugin developer setup, and ask to preview a home search. Verify the widget, the editable transaction/city values, and the `provider-not-connected` status.
+```sh
+npm install
+npm run dev
+```
 
-The server returns **no real listings yet**. Live provider work belongs to HL-003/HL-004.
+The dev command bundles the ChatGPT widget and starts the MCP server at `http://localhost:8787/mcp`. `GET /health` should respond with `{"status":"ok","service":"homelens-mcp"}`.
 
-## Design
-- Standard MCP Apps tool + `ui://` HTML resource.
-- Canonical ChatGPT widget is in `clients/chatgpt/widget.html`.
-- Server is stateless per request; no storage, keys or mock homes.
-- No CI or hosted checks required.
+For an MCP protocol smoke test, connect an MCP Inspector to `http://localhost:8787/mcp` (Streamable HTTP). List tools; invoke `preview_home_search` with `{"transaction":"buy","city":"Oakland"}`; read `ui://homelens/search.html`.
 
-Documentation: https://developers.openai.com/plugins/build/app-quickstart
+## ChatGPT host check
+Expose port 8787 behind a temporary HTTPS tunnel and connect the resulting `https://.../mcp` URL in ChatGPT developer plugin setup. Ask ChatGPT to preview buying or renting in a US city, then edit the criteria inside the widget.
+
+This is a **preview integration**. It does not retrieve or synthesize actual property listings.
+
+No hosted CI or automatic merge is required. Production hosting requires a separate security/deployment review.

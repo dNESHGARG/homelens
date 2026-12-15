@@ -1,25 +1,25 @@
-# HL-002 — ChatGPT MCP integration spike
+# HL-002 — MCP widget integration
 
-Status: **Source implementation ready for owner testing. Actual ChatGPT-host verification not yet performed.**
+**Status:** Source implementation prepared for review. Live dependency installation, MCP round-trip and embedded ChatGPT verification remain unverified in the agent environment.
 
-## Verified upstream pattern
-MCP Apps uses a registered tool with `_meta.ui.resourceUri`, a registered HTML resource, an HTTPS-exposed MCP endpoint and a host bridge for widget interactions.
+## Design
+The MCP server uses the official MCP Apps v2 dependency family (split server/client/node/express packages, ext-apps v2 and Zod v4). The ChatGPT client imports the supported `App` bridge instead of manually sending JSON-RPC from the iframe. The UI is bundled as one HTML file for the MCP resource. The server is stateless with a `/mcp` endpoint and a `/health` endpoint.
 
-References:
-- https://developers.openai.com/plugins/build/app-quickstart
+The `preview_home_search` tool validates `transaction` (buy/rent) and `city`, then returns explicit no-provider-connected structured output and a linked HTML resource. **No listings are fetched.**
+
+## Verification steps
+1. Node 22+: run `npm install`, `npm run typecheck`, `npm run test`, `npm run dev`.
+2. Confirm `/health`, `tools/list`, `tools/call` and `resources/read` using MCP Inspector.
+3. Expose `/mcp` via a trusted HTTPS tunnel.
+4. Connect in ChatGPT developer setup and verify initial widget result and interactive buy/rent updates.
+
+## External sources
 - https://github.com/modelcontextprotocol/ext-apps/blob/main/docs/quickstart.md
+- https://github.com/modelcontextprotocol/ext-apps/blob/main/docs/migrate-to-2.md
+- https://developers.openai.com/plugins/build/app-quickstart
 
-## Implemented
-- `preview_home_search`: valid buy/rent intent + nonempty city; structured result and plain-language message.
-- `clients/chatgpt/widget.html`: criteria preview, host initialization, and tool call via MCP Apps message bridge.
-- `/health` and stateless `/mcp`.
-- No actual listing search or provider persistence.
+## Not yet verified
+No npm registry access or ChatGPT developer host in the agent environment. Do not claim a completed host connection or passing SDK typecheck. No CI or auto-merge.
 
-## Local and host verification
-Run `npm install`, `npm run dev`, check `/health`, inspect `tools/list`, call `preview_home_search`, and read `ui://homelens/search.html`. Then expose `/mcp` over HTTPS, connect in ChatGPT developer setup and exercise buy/rent widget interaction.
-
-## Constraints and next work
-Agent environment lacks npm registry access and a connected ChatGPT developer host, so dependency compilation, full MCP protocol smoke and embedded widget render remain **unverified**. No claim that this is already working in ChatGPT. Next: provider capability/rights spike HL-003 and canonical live repository HL-004.
-
-## Technical choices
-The current ext-apps 1.x SDK targets MCP SDK v2 packages. Use `@modelcontextprotocol/server`, `@modelcontextprotocol/node` and `@modelcontextprotocol/express` rather than mixing it with the legacy `@modelcontextprotocol/sdk` v1 package. A true ChatGPT-first React UI remains a later feature, but the host tool/resource seam is established here.
+## Future hardening
+Review auth, CORS, allowed hosts, request limits, and client capability handling before production deployment. RentCast integration is tracked separately.
