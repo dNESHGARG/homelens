@@ -1,9 +1,13 @@
-# Agent handoff — 2026-12-15
+# HomeLens handoff — 2026-12-15
 
-Current phase: M1 integration. GitHub issues and PRs remain authoritative.
+GitHub issues/PRs are authoritative; this is a project-direction note.
 
-- HL-001 merged to `develop`.
-- HL-002 branch: `feature/HL-002-mcp-widget-spike`. Draft implementation of MCP `/mcp` endpoint and ChatGPT widget; host smoke verification outstanding.
-- No listing provider connected yet; widget intentionally returns zero homes and explicit `provider-not-connected`.
-- Next: verify ChatGPT hosting locally/with HTTPS endpoint; then HL-003 RentCast capability/right validation, HL-004 repository adapter.
-- No hosted CI. All PRs for owner approval; never auto-merge.
+**Current product decision:** one installable HomeLens plugin, standalone Core + optional Enhanced. Enhanced extends Core semantics and can use MCP-powered custom UI. Core uses authorized ChatGPT tools and needs neither HomeLens server nor RentCast. Rich custom UI is **P0**, not deferred. RentCast remains optional and should not block Core.
+
+The existing MCP source is an optional Enhanced adapter, not the primary product. No real ChatGPT installation / UI session has been validated.
+
+The Core package lives in `plugins/homelens` with a portable manifest, home-search skill and evidence-reference file. Test cases under `tests/evals` establish a baseline against ordinary ChatGPT, but benchmark results are not claimed.
+
+A single package with optional MCP connectivity is the design target. Do not put an invented endpoint or registered app ID in the manifest; current package is Core-only and can be extended once the service exists.
+
+No CI, no auto-merge, no hiring-related descriptions in source/docs.

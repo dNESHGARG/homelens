@@ -1,38 +1,31 @@
 # HomeLens
 
-**A ChatGPT-first, MCP-powered US home-discovery application.** Find homes to **buy or rent**, understand the criteria ChatGPT interpreted, explore meaningful near matches, and evaluate what living there would actually mean.
+**One installable ChatGPT home-discovery plugin, with standalone Core and optional Enhanced capabilities.** Discover US homes to buy or rent, edit criteria, understand evidence and trade-offs, and eventually use a first-class interactive search UI.
 
 > Traditional real-estate search shows you where homes are. HomeLens helps you understand what living there would actually mean.
 
+## Two capabilities, one product
+
+- **Core (standalone):** Portable plugin under [`plugins/homelens/`](plugins/homelens/), with skills that interpret requests, find homes using available authorized ChatGPT tools, distinguish must-haves from preferences, and surface confirmed, near and unverified candidates. **No HomeLens hosting, RentCast key, or MCP service is required.**
+- **Enhanced (optional, P0 UI):** MCP-powered interactive search interface: editable checklist, home cards, map, verified vs unknown requirements and comparisons. It **extends Core** and requires an MCP connection for custom widgets, but can use authorized sources independently of RentCast.
+
+The provider adapter is pluggable; RentCast is optional, not a default requirement. Without access to a live search source, HomeLens does not fabricate property results.
+
 ## Status
-**Foundation / pre-implementation.** The repository currently establishes product, engineering, research, testing, and delivery contracts. No live property lookup, deployed MCP service, or validated client UI is claimed yet.
+The Core manifest and skill are authored, with reusable evaluation scenarios. The existing MCP server and preview widget are **source foundations**, not validated live ChatGPT integration. Full custom UI and combined plugin installation remain in progress. Do not mistake source delivery for a successfully installed public plugin.
 
 ## Quick links
-- [Navigation](INDEX.md)
+
+- [Installable Core package](plugins/homelens/README.md)
 - [Product spec](docs/product/SPEC.md)
 - [Architecture](docs/architecture/OVERVIEW.md)
 - [Milestones](docs/delivery/MILESTONES.md)
 - [Roadmap](docs/delivery/ROADMAP.md)
-- [Testing plan](docs/quality/TEST_PLAN.md)
-- [Discovery evidence](docs/research/INDEX.md)
 - [Agent working contract](AGENTS.md)
-- [Decision log](docs/decisions/LOG.md)
+- [Testing plan](docs/quality/TEST_PLAN.md)
 
-## Product pillars
-1. **Conversational discovery:** natural language with visible, editable criteria.
-2. **Explainable trade-offs:** hard constraints, weighted preferences, exact/near/unknown distinctions.
-3. **Location intelligence:** synchronized maps, nearby places, verified routes and provenance.
-4. **Financial clarity:** rental total cost and illustrative purchase monthly payment.
-5. **Provider-independent data:** RentCast first; authorized additional sources later.
-
-## Client architecture
-ChatGPT is the default experience. Other AI clients use independent adapters, initially sharing reusable components and provider-neutral services.
-
-## Tech direction
-TypeScript, MCP, React, pnpm workspaces, Zod, Vitest. Actual runtime/host-specific integration is subject to a short spike and verification.
-
-## Contributing
-See [CONTRIBUTING.md](CONTRIBUTING.md). Do not commit API secrets, copyrighted listing datasets, or fabricated customer interviews.
+## Engineering principles
+One normative criteria/evidence contract with parity tests across the skill and typed Enhanced runtime; provider interfaces remain optional. ChatGPT is primary; other clients may add adapters later. No CI or auto merge. Never commit provider credentials or claim sources that were not used.
 
 ## License
-See [LICENSE](LICENSE). Provider data, imagery and external datasets are governed by their own licenses.
+MIT for HomeLens source; external listing data and images retain their own license restrictions.

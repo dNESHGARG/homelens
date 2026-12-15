@@ -1,25 +1,45 @@
-# Architecture Overview
-**Status:** proposed reference, implementation pending.
+# HomeLens architecture — Core-first, extensible
+
+**Decision (2026-12-15):** One plugin/product, standalone Core and opt-in Enhanced capability. Enhanced **depends on** the Core behavioral contract; Core **never depends on** the HomeLens MCP server or RentCast.
 
 ## Dependency direction
-Clients (ChatGPT canonical, Claude independent) -> MCP server/host adapters -> application use cases -> domain contracts -> provider/repository interfaces. Infrastructure and source adapters implement interfaces, not vice versa.
 
-## Search pipeline
-Natural-language request -> typed MCP input -> criteria state -> search use case -> unified PropertyRepository -> provider query planning -> RentCast adapter -> validation/normalization -> eligibility + criteria evaluation -> weighted rank + near matches -> selective geo enrichment -> structured result -> ChatGPT UI.
+```text
+plugins/homelens/skills/home-search (authoritative behavior)
+               |                         (same rules)
+        Core ChatGPT native          Enhanced MCP tools + widget
+        tools/response UI                    |
+               |                       Host adapter
+               |                            |
+               +------ core criteria/evidence/use cases ------+
+                                            |
+                                  optional ListingProvider
+                                            |
+                              authorized sources (RentCast later)
+```
 
-## Boundaries
-- `apps/mcp-server`: transport, tool discovery, UI resources; thin.
-- `clients/chatgpt`: canonical host integration and UI composition.
-- `clients/claude`: independent entry point; initially shares components.
-- `packages/domain`: canonical entities and criterion/evidence contracts.
-- `packages/application`: search, compare, alternatives orchestration.
-- `packages/data`: repository contract and live aggregator abstractions.
-- `packages/providers`: external APIs and their adapters.
-- `packages/ranking`: pure, deterministic decisions.
-- `packages/finance`: pure calculators.
-- `packages/ui`: reusable presentation components, no provider-specific logic.
+A skill is portable guidance executed by the ChatGPT host, not a callable TypeScript package. Deterministic TypeScript types/evaluators in `packages/domain`, `packages/ranking` and `packages/application` implement/test the **same normative contract**; they cannot be directly invoked by an unhosted skill. Keep behavioral parity with shared evaluation fixtures rather than falsely claiming shared executable runtime.
 
-## Engineering decisions
-TypeScript/pnpm, Zod validation, Vitest. No required database in v1. No premature duplicate hosts or implementation of stubbed adapters. Use server-side secret storage. Instrument API latency, normalization time, ranking time and data coverage.
+## Component ownership
 
-Read [Data](DATA.md), [Ranking](RANKING.md), [Clients](CLIENTS.md) and the [Decision log](../decisions/LOG.md).
+- `plugins/homelens/`: portable installable plugin, Core skill, evidence rules, eventual optional Enhanced connection descriptor.
+- `clients/chatgpt/`: P0 **custom** interactive widget for Enhanced; high-quality editable criteria, matching, map and comparisons.
+- `apps/mcp-server/`: optional MCP HTTP transport; thin wrappers around the same typed use cases; provider not required for preview.
+- `packages/domain/`: canonical criteria, listing, evidence and provenance models.
+- `packages/application/`: search/refinement/compare orchestration for Enhanced.
+- `packages/data/` and `packages/providers/`: optional live APIs and repository implementations.
+- `packages/ranking/`: deterministic evaluation and matching, with explicit unknowns.
+- `packages/ui/`: reusable UI components (host-specific adapters remain in `clients/`).
+- `tests/evals/`: shared behavioral scenarios for Core vs ordinary ChatGPT and Enhanced.
+
+## Capabilities, not hard dependencies
+- Core uses available authorized ChatGPT tools; does not require RentCast, a secret, an MCP connection or a separate HomeLens server.
+- Enhanced provides custom interactive UI through a reachable MCP Apps connection. This **does require an MCP service** when enabled, even if no RentCast provider is installed.
+- Additional listing providers are plugged into the repository through interfaces; they are opt-in and can be left disabled.
+- One product, one repo and a **single installable skills-only Core package now**; upgrade to combined package when the MCP endpoint is real and supported. A plugin connection may require separate user authorization.
+
+## Design invariants
+Hard vs soft criteria, confirmed/near/needs verification partition, buy/rent separation, provenance, unknown evidence and non-discriminatory neighborhood evaluation remain the same across both modes. No fictional inventory, credentials in client output, or blind reliance on generative scoring.
+
+## Acceptance
+Core can be packaged and exercised independently. Enhanced can layer a working custom UI using the same behavior without requiring RentCast. Do not mark either installed/host-validated until an actual ChatGPT plugin session is tested.
