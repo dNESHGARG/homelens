@@ -2,16 +2,16 @@ import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { Request, Response } from "express";
 import { createHomeLensServer } from "./server.ts";
+import { loadServerConfig } from "./config.ts";
 
-const port = Number(process.env.PORT ?? 8787);
-const app = createMcpExpressApp({ host: "0.0.0.0" });
+const { host, port } = loadServerConfig();
+const app = createMcpExpressApp({ host });
 
 app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok", service: "homelens-mcp" });
 });
 
 app.all("/mcp", async (req: Request, res: Response) => {
-  // Stateless transport: each HTTP request owns its own isolated MCP server.
   const server = createHomeLensServer();
   const transport = new NodeStreamableHTTPServerTransport({
     sessionIdGenerator: undefined
@@ -35,8 +35,8 @@ app.all("/mcp", async (req: Request, res: Response) => {
   }
 });
 
-const listener = app.listen(port, () => {
-  console.log(`HomeLens MCP listening at http://localhost:${port}/mcp`);
+const listener = app.listen(port, host, () => {
+  console.log(`HomeLens MCP listening at http://${host}:${port}/mcp`);
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => listener.close());

@@ -1,26 +1,21 @@
 # HomeLens command router
 
-Commands are conversational conventions: agents should infer the same intent from ordinary language. Repository-local SKILL.md files provide portable instructions, but host discovery of those files is not guaranteed.
+Agent commands are conversational shortcuts; natural language can invoke the same behaviors. Repository-local skills live in `.agents/skills/`.
 
 | Command | Behavior |
 | --- | --- |
-| `$work [HL-###]` | Select highest-priority ready unblocked GitHub issue (or named one), execute appropriate workflow, run local tests where feasible, open PR for owner review |
-| `$tickets [filter]` | List **live** open issues grouped by type, priority, milestone and blocker |
-| `$P0` | Show highest-priority open issues, ordering blockers before downstream work |
-| `$brainstorm [topic]` | Explore user needs, alternatives, hypotheses and trade-offs without coding by default |
-| `$research [question]` | Investigate with evidence, source URLs and unknowns; do not confuse simulated personas and actual interviews |
-| `$spec [feature]` | Incorporate approved decisions into product spec, journeys and acceptance criteria |
-| `$architect [area]` | Define minimal contracts, trade-offs, boundaries and test seams |
-| `$test [scope]` | Run applicable checks locally, diagnose defects and report exact evidence |
-| `$review [PR]` | Review spec, architecture, correctness, data rights and tests |
-| `$status` | Summarize live GitHub state, milestone exit criteria, blockers and next ready issue |
+| `$work [HL-###]` | Pick and implement the next ready, unblocked issue, open a PR |
+| `$tickets` | Read actual open GitHub issues grouped by status and priority |
+| `$P0` | Identify the highest-priority unblocked work and dependencies |
+| `$brainstorm` | Explore hypotheses and trade-offs without implementing by default |
+| `$research` | Investigate and document evidence, sources and uncertainty |
+| `$spec` | Update approved product requirements and acceptance criteria |
+| `$architect` | Define minimal architecture, interfaces and tests |
+| `$test` | Run applicable local checks and report evidence |
+| `$review [PR]` | Inspect a PR or **apply live review feedback on the same PR branch**; leave it for owner approval |
+| `$status` | Read live issues/PRs and report current state |
 
-## Natural language routing
-- “What if”, “explore”, “idea” -> brainstorm.
-- “Check”, “investigate”, “market research” -> research.
-- “Implement”, “fix”, “continue”, “execute next” -> work.
-- “What's left?” -> tickets; “what's P0?” -> P0.
-- For combined requests, research only as needed to fulfill the requested action.
+## Routing
+"Address comments on PR" invokes the PR review skill in feedback mode: fetch inline threads, implement fixes, run local tests, update the **existing** PR. "Review PR" invokes inspection mode. Both prohibit CI gates, automatic merge, or automatically resolving someone else's review thread.
 
-## Priority
-Named issue > ready unblocked P0 blocker/bug > P0 milestone dependency > P1 current milestone > P2. Prefer the smallest verified vertical slice. Issue state from **GitHub**, not a static file. Never fake completion or run work requiring missing secrets.
+Named issue > ready P0 bug/blocker > current milestone dependency > P1 > P2. Read GitHub for live state; static markdown is not the ticket database.
