@@ -135,7 +135,8 @@ export function createHomeLensServer(): McpServer {
     title: "Evaluate supplied property evidence",
     description: "Assess an explicitly supplied property record against user criteria. Does not retrieve properties, prove active listing availability, or make any provider calls.",
     inputSchema: propertyDecisionInputSchema,
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildPropertyDecision(input));
   return server;
 }
