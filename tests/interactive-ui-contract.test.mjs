@@ -36,3 +36,22 @@ test("comparison is a compact, evidence-aware matrix rather than tall evidence c
   assert.match(html, /\.comparison-row/);
   assert.match(html, /\.compact-evidence-row/);
 });
+
+test("host-adaptive widget uses MCP host colors, typography and supported display modes", () => {
+  assert.match(src, /applyHostStyleVariables\(context\.styles\.variables\)/);
+  assert.match(src, /applyHostFonts\(context\.styles\.css\.fonts\)/);
+  assert.match(src, /app\.getHostContext\(\)/);
+  assert.match(src, /app\.requestDisplayMode/);
+  assert.match(src, /context\.availableDisplayModes/);
+  assert.match(html, /id="expand-view"/);
+  assert.match(html, /\[data-host="embedded"\]/);
+  assert.match(html, /var\(--color-text-primary/);
+});
+test("comparison prioritizes usable width and stacks both properties in narrow host frames", () => {
+  assert.match(src, /comparison-mode/);
+  assert.match(src, /criteria-expanded/);
+  assert.match(src, /comparison-cell-name/);
+  assert.match(html, /body\.comparison-mode \.shell/);
+  assert.match(html, /body\.comparison-mode \.comparison-row\{min-width:0;grid-template-columns:1fr\}/);
+  assert.match(html, /body\.comparison-mode \.shell > section\[aria-label="Search criteria"\]\{display:none\}/);
+});
