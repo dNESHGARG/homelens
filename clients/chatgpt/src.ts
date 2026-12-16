@@ -1,4 +1,4 @@
-import { App } from "@modelcontextprotocol/ext-apps";
+import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -306,14 +306,20 @@ const app = new App({ name: "HomeLens", version: "0.2.0" });
 function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): void {
   if (!context) return;
   document.documentElement.dataset.host = "embedded";
-  if (context.theme) document.documentElement.dataset.theme = context.theme;
-  const variables = context.styles?.variables;
-  if (variables) {
-    for (const [name, value] of Object.entries(variables)) {
-      const cssName = name.startsWith("--") ? name : "--" + name;
-      if (/^--[a-z][a-z0-9-]*$/i.test(cssName) && typeof value === "string") {
-        document.documentElement.style.setProperty(cssName, value);
-      }
+  if (context.theme) {
+    document.documentElement.dataset.theme = context.theme;
+    applyDocumentTheme(context.theme);
+  }
+  if (context.styles?.variables) applyHostStyleVariables(context.styles.variables);
+  if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
+  const inset = context.safeAreaInsets;
+  if (inset) {
+    const main = document.querySelector<HTMLElement>("main");
+    if (main) {
+      main.style.paddingTop = inset.top + "px";
+      main.style.paddingRight = inset.right + "px";
+      main.style.paddingBottom = inset.bottom + "px";
+      main.style.paddingLeft = inset.left + "px";
     }
   }
   const fullscreen = document.querySelector<HTMLButtonElement>("#expand-view");
