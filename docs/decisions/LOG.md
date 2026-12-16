@@ -29,3 +29,6 @@ Map provider/runtime choice, real-estate API media coverage, actual listing righ
 
 ## 2026-12-16 — D009: Honest source limitations
 **Approved direction.** A successful RentCast one-request smoke test establishes connectivity only. A one-item response, missing garage/history fields, unknown availability or possible truncation cannot support comprehensive inventory or active-listing claims. Fixture demonstration must be visibly labeled, never conflated with live listings. Prioritize confidence/provenance over artificially complete results.
+
+## 2026-12-16 — D010: Data trust precedes decision intelligence
+**Approved direction.** Treat listing sanitization, provenance, conservative deduplication, conflict detection and source-freshness visibility as P0 product capabilities. A new fetch is not a source update or independent activity confirmation. Distinguish quality, completeness, freshness and factual accuracy; measure what is observable and explicitly acknowledge unknowns. Authorized multi-source reconciliation is future scope. Do not portray impressions about Hiring Cafe as verified knowledge of its proprietary data pipeline.
