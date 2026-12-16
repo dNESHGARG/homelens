@@ -298,7 +298,7 @@ newForm.addEventListener("submit", event => {
   search.criteria.push({ id: "custom-" + String(Date.now()) + "-" + String(search.criteria.length), title, target, importance, sourceSupport: "unknown" });
   newForm.reset(); newForm.hidden = true; renderCriteria();
 });
-const app = new App({ name: "HomeLens", version: "0.2.0" });
+const app = new App({ name: "HomeLens", version: "0.2.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
 
 /** Respect host-provided typography, colors, appearance, and display modes.
  * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
