@@ -150,7 +150,7 @@ export function createHomeLensServer(): McpServer {
 
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
-    _meta: { ui: { prefersBorder: false } }
+    _meta: { ui: { prefersBorder: false, availableDisplayModes: ["inline", "fullscreen"] } }
   },
     async () => ({
       contents: [{
