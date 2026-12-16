@@ -43,3 +43,23 @@ Hiring Cafe: demonstrate a full **ChatGPT-native** buy and rent workflow with us
 
 ## Out of scope
 Nationwide listing replication, proprietary Zillow/Redfin access without permission, guaranteeing all home features from incomplete data, full financial advice or mortgage approval, public directory approval within the assignment timeframe.
+
+## 2026-12-16 — Decision-intelligence differentiation (supersedes generic search positioning)
+**Competitive baseline:** A signed-out ChatGPT session can already interpret detailed home requests, display property results and maps, and discuss properties not actively for sale. These observed capabilities are a qualitative baseline, not a repeatable benchmark or proof of listing freshness. HomeLens must never claim that its value is simply natural-language search, cards, or a map.
+
+**Core promise:** ChatGPT helps find homes; HomeLens helps users decide which home fits their life, with traceable evidence and explicit uncertainty.
+
+**Product wedge / acceptance targets**
+1. **Criterion memory in the active search session:** visible hard vs preferred requirements, editable priorities, and a change summary after conversational or direct edits. Persistence beyond a session is not promised in P0.
+2. **Property fit report:** per criterion `met / unmet / unknown`, evidence source and observed date where available; source coverage and reasons for rank. View, patio, garden, garage, and other difficult-to-verify attributes must not be inferred from absent fields or promotional text.
+3. **Side-by-side shortlist:** compare 2–3 candidates against the same criteria with disqualifiers and evidence gaps prominently displayed; no unsupported "best home" assertion.
+4. **Trade-off simulation:** propose narrow, user-confirmed relaxations and show exactly which additional *eligible* homes become candidates. Never alter required filters behind the scenes.
+5. **Living-fit context:** contextualize practical costs, commute and amenities with documented assumptions and trustworthy providers when available. In P0, missing enrichment must display "not verified" rather than invented lifestyle scores.
+
+**Activation moment:** After a natural-language search, within the same ChatGPT conversation a user should be able to change one priority and immediately understand *why* the top candidates changed. A generic list/map alone fails the HomeLens acceptance gate.
+
+**Provider realism:** RentCast one-request smoke-test returning one record proves only adapter connectivity, not completeness, status freshness, photo rights, property inventory, or live listing availability. Separate source-backed facts from inferences. Supply an explicitly labeled fixture demo when API quotas or data coverage prevent a repeatable live walkthrough.
+
+**Evaluation:** Run side-by-side tasks against baseline ChatGPT without HomeLens for buy, rent, sparse inventory, and contradictory constraints; record whether HomeLens yields an editable constraint trace, criterion-level provenance, a verified shortlist comparison, and reproducible trade-offs. Do not assert superiority until tests demonstrate it.
+
+**Delivery boundary:** Finish the core decision loop before expanding to crime, schools, bespoke neighborhood scoring, user accounts, or more listing providers. Where evidence is unavailable, the right answer is "unknown."
