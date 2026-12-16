@@ -35,3 +35,18 @@ Extend Gate A with:
 5. Fixture-based quality metrics and regression tests.
 
 Do not prioritize multi-provider aggregation until the initial single-provider trust contract is demonstrably correct. A one-record RentCast smoke test is connectivity evidence, not data-quality validation.
+
+
+## 2026-12-16 pivot — host-native presentation and real-property benchmark
+
+The live ChatGPT Desktop plugin was connected and all three MCP tools were invoked using fictional examples. However, generic ChatGPT produced its own useful dark-mode, interactive search controls while the HomeLens custom preview remained an oversized light-themed page. **Do not treat the existing custom widget or the three fixture tests as an end-to-end differentiated product.**
+
+Reprioritize the next work:
+
+1. **P0: Complete and preserve the current integration prototype.** Keep PR #24 in draft until tests pass; it is a UI experiment, not proof of a competitive advantage. Avoid further widget CSS polish without a distinct interaction need.
+2. **P0: Real-property evidence handoff.** Demonstrate authorized sourced property candidates evaluated by deterministic HomeLens logic with property source, observation date, status uncertainty and verification steps. Never imply ChatGPT tool results are ambient MCP input.
+3. **P0: Native-host first.** Prefer ordinary ChatGPT/Claude response UI for requirements, sourced results and maps. The HomeLens-specific widget should exist only for a measured gap in decision comparison or evidence inspection.
+4. **P0: Head-to-head evaluation.** Run frozen identical tasks with comparable evidence against plain ChatGPT. Track unsupported claims, retained must-haves, unknowns, corrected assumptions, decision consistency and interaction burden. Do not announce a win without metrics.
+5. **P1: Retention workflow after proof.** Saved decision briefs, evidence snapshots and changes over time subject to licensing and user consent; postpone standalone site and broad cosmetic themes.
+
+Current boundary: fixture-based evaluation works inside ChatGPT; authorized live listing discovery, comparison of actual sourced homes, durable user memory, and independent photo verification remain unproven or unimplemented.
