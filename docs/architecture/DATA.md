@@ -1,26 +1,30 @@
 # Data architecture & provider governance
 
 ## Principle
-**Data can come from anywhere authorized.** RentCast is the initial provider because it is accessible. HomeLens owns the normalized model and repository contract, not the provider's response shape.
+**Data can come from anywhere authorized.** HomeLens Core does not require RentCast or a custom listing API. The Enhanced experience uses the same evidence rules and can optionally invoke a provider-neutral data layer. RentCast is the researched **initial optional adapter**, not the application model or a prerequisite.
 
 ## Canonical entities
 - `Property`: physical home/unit identity, address/coordinates and physical characteristics.
 - `Listing`: transaction (sale/rental), price with units, availability, source references and observation times.
-- `FeatureObservation`: feature/attribute, evidence state (verified, contradicted, unknown), source and timestamp.
+- `FeatureObservation`: feature/attribute, evidence state (confirmed, contradicted, unknown), source and timestamp.
 - `Media`: licensed image reference with provider and usage restrictions.
-- `SearchCriteria`: immutable transaction intent, required criteria, weighted preferences, explicit relaxations.
+- `SearchCriteria`: transaction intent, required criteria, weighted preferences and explicit relaxations.
 
-## V1 data path
-`ListingProvider.search()` -> validate raw payload -> `ProviderMapper` -> canonical Property/Listing -> `LivePropertyRepository` -> ranking. **No persistent provider dumps.** One live adapter enabled to start.
+## Retrieval modes
+- **Core:** use currently available, authorized ChatGPT search and real-estate tools. Interpret, verify and compare source-backed results in a conversational format. No HomeLens-hosted API or credentials.
+- **Enhanced:** optional MCP adapter hosts custom interactive UI and domain use cases. Retrieval can use host-authorized tools where exposed or separately connected, authorized provider adapters; do not imply that a remote MCP server automatically has access to ChatGPT's other tools.
+- **RentCast adapter when enabled:** `ListingProvider.search()` -> raw response validation -> RentCast mapper -> canonical Property/Listing -> `LivePropertyRepository` -> eligibility/ranking -> ChatGPT UI. No persistent raw provider dump by default.
 
-## Future
-`AggregatedPropertyRepository` merges multiple authorized providers, deduplicates conservatively by property/unit identity, resolves conflicting observations with provenance and recency, and may use cache/persistence only where allowed. Never merge units on address alone; retain source IDs. Absence in one query does not imply delisting.
+## Identities and provenance
+Distinguish physical property/unit from an individual sale/rental listing. Include provider ID and observation timestamp. RentCast's published `id` denotes a **property** identity; do not deduplicate apartment units by address alone. Missing amenities, locations, photographs, and other features remain unknown, never confirmed.
 
-## Capability and rights policy
-Each provider declares transaction support, supported filters, pagination, coordinates, imagery, freshness, geographic coverage, retention/caching, redistribution and attribution permissions. Rights are a gate, not a comment. Verify actual provider contracts before shipping specific implementations.
+## Capabilities, rights and reliability
+Each provider declares supported transaction types, filters, pagination, images, geographic coverage, freshness, storage and attribution rights. Honor third-party license conditions; never scrape unavailable photos. Reject inactive and wrong-mode listings from active pools. Set bounded paging/candidate limits, bounded retries, relevant errors, and keep provider API keys away from the client.
 
-## Reliability
-Validate external JSON. Reject wrong transaction and inactive listings from active result pools. Use paging/candidate limits transparently, retries with bounds, rate limits, error messages, and prevent provider API keys from reaching client code.
+The [RentCast research](RENTCAST-CAPABILITIES.md) and [HL-003 investigation](../research/HL-003-RENTCAST.md) document actual public contract findings and unverified live behavior.
 
-## Performance
-Measure first. Mapping is generally cheaper than network I/O; do not bypass HomeLens canonical models for speed. Enrich only top candidates with places/routes and comparable coverage.
+## Cost protection
+RentCast documentation describes a 20 requests/sec API limit and 50 included Developer requests/month with paid overages and no vendor hard stop. Before enabling live calls, add an explicit application request budget and throttle. Multi-instance hosting requires coordinated counters rather than a process-local variable.
+
+## Future and tests
+Future `AggregatedPropertyRepository` merges authorized providers conservatively, keeps source identities and conflicting provenance, and stores/caches data only when rights and need justify it. Synthetic fixtures cover unknowns, status, buy/rent separation, unit identity, costs, empty results, errors, pagination and quota blocking; a live smoke test runs only with a provisioned key and budget.
