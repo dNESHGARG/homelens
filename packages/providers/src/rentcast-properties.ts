@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { validatePropertySearch } from "../../data/src/property-records.ts";
+import { evaluatePropertyQuality } from "../../data/src/property-quality.ts";
 import type { PropertyPage, PropertyRecord, PropertyRecordProvider, PropertySearch, PropertyEvidence } from "../../data/src/property-records.ts";
 
 /**
@@ -38,7 +39,6 @@ const rawRecord = z.object({
   }).nullable().optional()
 }).passthrough();
 
-const responseSchema = z.array(rawRecord).max(500);
 type Raw = z.infer<typeof rawRecord>;
 
 const observation = <T>(value: T | null | undefined, provider: string, recordId: string, observedAt: string): PropertyEvidence<T> | undefined =>
@@ -112,14 +112,31 @@ export class RentCastPropertyProvider implements PropertyRecordProvider {
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) throw new Error("RentCast request failed (HTTP " + response.status + ")");
-    const raw = responseSchema.parse(await response.json());
-    const observedAt = this.clock().toISOString();
+    const payload: unknown = await response.json();
+    if (!Array.isArray(payload) || payload.length > 500) throw new Error("Invalid provider response envelope");
+    const fetchedAt = this.clock().toISOString();
+    let rejected = 0;
+    let quarantined = 0;
+    const records: PropertyRecord[] = [];
+    for (const candidate of payload) {
+      const parsed = rawRecord.safeParse(candidate);
+      if (!parsed.success) { rejected++; continue; }
+      const mapped = normalizeRentCastProperty(parsed.data, fetchedAt);
+      const { record, quality } = evaluatePropertyQuality(mapped, fetchedAt);
+      if (quality.status === "quarantined") { quarantined++; continue; }
+      records.push({ ...record, quality });
+    }
+    const warnings: string[] = [];
+    if (payload.length === query.limit) warnings.push("Results may be incomplete: only the first page was requested.");
+    if (rejected) warnings.push(rejected + " malformed provider records rejected.");
+    if (quarantined) warnings.push(quarantined + " records quarantined due to invalid critical identity.");
+    if (records.length) warnings.push("Property records do not independently verify current sale or rental availability.");
     return {
       provider: this.id,
-      observedAt,
-      records: raw.map(record => normalizeRentCastProperty(record,observedAt)),
-      warnings: raw.length === query.limit ? ["Results may be incomplete: only the first page was requested."] : [],
-      ...(raw.length === query.limit ? { nextOffset: raw.length } : {})
+      observedAt: fetchedAt,
+      records,
+      warnings,
+      ...(payload.length === query.limit ? { nextOffset: payload.length } : {})
     };
   }
 }
