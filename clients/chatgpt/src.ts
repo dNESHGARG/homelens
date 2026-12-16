@@ -141,6 +141,7 @@ function showTab(tab: string): void {
   if (comparison) {
     const table = element("div", "comparison-table");
     table.setAttribute("role", "table");
+    table.style.setProperty("--property-count", String(comparison.properties.length));
     const items = comparison.properties.map((property, index) => ({
       property, key: property.property.provider + ":" + property.property.sourceId, index
     }));
