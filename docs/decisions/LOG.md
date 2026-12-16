@@ -37,3 +37,12 @@ Map provider/runtime choice, real-estate API media coverage, actual listing righ
 
 ## 2026-12-16 — D012: Live provider validation is bounded
 **Observed.** One successful budget-controlled RentCast property-record request returned one record with coordinates and bedroom data, but no garage or historical-sale fields; record availability remains unknown. Existing 40 local synthetic tests passed. Further live vendor requests require deliberate budget authorization.
+
+## 2026-12-16 — D013: Compete on decisions, not listing retrieval
+**Approved direction.** Signed-out ChatGPT already provides a useful natural-language home search baseline. HomeLens' wedge is a traceable decision workflow: inspectable criteria and edits, evidence-backed property fit, side-by-side comparison, explicit unknowns and counterfactual trade-offs. Property cards, map and conversational parsing are table stakes. No superiority claim until a repeatable baseline comparison establishes it.
+
+## 2026-12-16 — D014: Honest source limitations
+**Approved direction.** A successful RentCast one-request smoke test establishes connectivity only. A one-item response, missing garage/history fields, unknown availability or possible truncation cannot support comprehensive inventory or active-listing claims. Fixture demonstration must be visibly labeled, never conflated with live listings. Prioritize confidence/provenance over artificially complete results.
+
+## 2026-12-16 — D015: Data trust precedes decision intelligence
+**Approved direction.** Treat listing sanitization, provenance, conservative deduplication, conflict detection and source-freshness visibility as P0 product capabilities. A new fetch is not a source update or independent activity confirmation. Distinguish quality, completeness, freshness and factual accuracy; measure what is observable and explicitly acknowledge unknowns. Authorized multi-source reconciliation is future scope. Do not portray impressions about Hiring Cafe as verified knowledge of its proprietary data pipeline.

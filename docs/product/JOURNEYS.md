@@ -44,3 +44,24 @@ A user rejects a house because the garage is too small. When persisted saved dec
 
 ## J11 — Portability
 Same domain and MCP search contracts work without ChatGPT-only business logic. Claude adapter is independently replaceable; not a required second-client release proof.
+
+## J7 — Demonstrable improvement over baseline ChatGPT
+User searches for Oakland bay-view homes, 3+ beds, 3+ baths, 2,000+ sqft, patio and garden; then says, "Prioritize the bridge view over the third bathroom."
+- Initial parsed criteria are visible; view and outdoor-space attributes are unknown until evidenced.
+- The follow-up changes *only* the named priorities; transaction, location, other constraints and budget are unchanged.
+- Before/after ranking and exact/near/needs-verification groups show which criteria drove the movement.
+- The interface does not invent a bridge view or treat property photos as proof without valid attribution.
+- This scenario is compared with a signed-out ChatGPT baseline using the same input; differences are recorded as observations, not marketing claims.
+
+## J8 — Shortlist decision
+User compares two or three eligible candidates and asks, "What would I give up if I chose each?"
+- Side-by-side criteria are evaluated against the *same* search state and evidence snapshot.
+- Show verified wins, known misses, unknowns and recurring cost assumptions separately.
+- State when data cannot support a clear recommendation; no subjective neighborhood claim presented as measured fact.
+
+## J9 — One-record provider / API quota
+Live provider returns one property and unverified availability.
+- UI states that result set may be incomplete and availability is unconfirmed.
+- No "best of market" / comprehensive ranking language.
+- A clearly marked fixture may demonstrate UX mechanics, never passed off as live inventory.
+- No home lacking appropriate listing status is represented as actively for sale or rent.
