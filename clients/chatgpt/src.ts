@@ -139,6 +139,14 @@ function showTab(tab: string): void {
   });
   const results = $<HTMLDivElement>("#results");
   if (comparison) {
+    const toggle = element("button", "secondary comparison-edit-toggle", "Edit criteria");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(document.body.classList.contains("criteria-expanded")));
+    toggle.addEventListener("click", () => {
+      const expanded = document.body.classList.toggle("criteria-expanded");
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "Hide criteria" : "Edit criteria";
+    });
     const table = element("div", "comparison-table");
     table.setAttribute("role", "table");
     table.style.setProperty("--property-count", String(comparison.properties.length));
@@ -161,8 +169,9 @@ function showTab(tab: string): void {
       line.setAttribute("role", "row");
       line.append(element("strong", "comparison-label", row.criterion.userText +
         (row.criterion.importance === "must" ? " · Required" : " · Preferred")));
-      for (const cell of row.cells) {
+      for (const [index, cell] of row.cells.entries()) {
         const wrapper = element("div", "comparison-cell");
+        wrapper.append(element("span", "comparison-cell-name", items[index].property.property.address));
         const statusLabel = cell.status === "verified" ? "Source-supported" :
           cell.status === "unknown" ? "Needs verification" : cell.status;
         wrapper.append(element("strong", "evidence-status evidence-" + cell.status, statusLabel));
@@ -173,6 +182,7 @@ function showTab(tab: string): void {
       table.append(line);
     }
     results.replaceChildren(
+      toggle,
       element("strong", "", "Side-by-side · " + items.length + " supplied properties"),
       element("p", "helper", "Source-supported means reported by the supplied evidence, not independently verified. No market-wide winner is established."),
       table
@@ -227,6 +237,8 @@ function render(result: PreviewResult): void {
   if ("kind" in response && response.kind === "property-comparison") {
     comparison = response;
     assessedProperty = undefined;
+    document.body.classList.add("comparison-mode");
+    document.body.classList.remove("criteria-expanded");
     syncDecisionCriteria(response.criteria);
     $<HTMLSpanElement>("#data-indicator").textContent = "Comparison · supplied evidence";
     showTab("verify");
@@ -237,6 +249,7 @@ function render(result: PreviewResult): void {
     // Render explicitly handed-off evidence. This does not create a listing or map pin.
     assessedProperty = response;
     comparison = undefined;
+    document.body.classList.remove("comparison-mode", "criteria-expanded");
     syncDecisionCriteria(response.criteria.map(item => item.criterion));
     $<HTMLSpanElement>("#data-indicator").textContent = "Supplied property evidence";
     const group = assessedProperty.classification === "confirmed-property-fit" ? "exact" :
@@ -248,6 +261,7 @@ function render(result: PreviewResult): void {
   if (!("criteria" in response) || Array.isArray(response.criteria)) return;
   comparison = undefined;
   assessedProperty = undefined;
+  document.body.classList.remove("comparison-mode", "criteria-expanded");
   if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
     selectMode(response.criteria.transaction);
   }
@@ -285,6 +299,37 @@ newForm.addEventListener("submit", event => {
   newForm.reset(); newForm.hidden = true; renderCriteria();
 });
 const app = new App({ name: "HomeLens", version: "0.2.0" });
+
+/** Respect host-provided typography, colors, appearance, and display modes.
+ * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
+ */
+function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): void {
+  if (!context) return;
+  document.documentElement.dataset.host = "embedded";
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const variables = context.styles?.variables;
+  if (variables) {
+    for (const [name, value] of Object.entries(variables)) {
+      const cssName = name.startsWith("--") ? name : "--" + name;
+      if (/^--[a-z][a-z0-9-]*$/i.test(cssName) && typeof value === "string") {
+        document.documentElement.style.setProperty(cssName, value);
+      }
+    }
+  }
+  const fullscreen = document.querySelector<HTMLButtonElement>("#expand-view");
+  if (fullscreen) {
+    fullscreen.hidden = !context.availableDisplayModes?.includes("fullscreen");
+    fullscreen.textContent = context.displayMode === "fullscreen" ? "Exit expanded view" : "Expand view";
+  }
+  document.documentElement.dataset.displayMode = context.displayMode || "inline";
+}
+app.onhostcontextchanged = context => applyHostAppearance(context);
+$<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
+  const context = app.getHostContext();
+  const desired = context?.displayMode === "fullscreen" ? "inline" : "fullscreen";
+  if (!context?.availableDisplayModes?.includes(desired)) return;
+  await app.requestDisplayMode({ mode: desired });
+});
 app.ontoolresult = value => render(value as PreviewResult);
 submit.addEventListener("click", async () => {
   search.city = city.value.trim();
@@ -302,6 +347,7 @@ submit.addEventListener("click", async () => {
 });
 renderCriteria(); showTab(activeTab);
 app.connect().then(() => {
+  applyHostAppearance(app.getHostContext());
   connected = true;
   updateStatus("Connected. Edit criteria and review your search. Live property retrieval is not yet enabled.");
 }).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
