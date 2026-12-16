@@ -6,6 +6,10 @@
 ## All-property discovery (new)
 HomeLens searches physical **property records**, not just listings. A home may be on-market, off-market, or historically sold; property-record lookup alone **does not prove** any current availability. The `PropertyRecordProvider` contract, RentCast adapter and `ParallelPropertyRepository` are under `packages/data/src` and `packages/providers/src`. ATTOM and Regrid can be enabled concurrently as future adapters, rather than being mutually exclusive options. Each result retains provider + field provenance, and possible duplicate homes are flagged without automatic cross-source merging. Live billable calls remain disabled until an explicit shared budget is configured. See [HL-004](../research/HL-004-PROPERTY-RECORDS.md).
 
+## Property intelligence versus listing feed
+
+Use sources according to evidence gaps. Start with available ChatGPT discovery in Core; selectively augment with separately authorized APIs when the answer needs structured physical attributes. Missing garage/sale history in the first successful live RentCast response remains unknown. Do not spend further calls for UI development. Explicitly handed-off ChatGPT data should include its original source link and observed date; source tools may prohibit retention, reuse or redistribution.
+
 ## Canonical entities
 - `Property`: physical home/unit identity, address/coordinates and physical characteristics.
 - `Listing`: transaction (sale/rental), price with units, availability, source references and observation times.

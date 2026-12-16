@@ -1,7 +1,12 @@
 # HomeLens Test Plan
 
+## Competitive baseline
+
+Use [baseline benchmark](BASELINE-BENCHMARK.md) to compare 20 controlled search/decision tasks with ordinary ChatGPT. The user-observed incognito response is a capability baseline, not proof of accuracy or an evaluated HomeLens advantage.
+
 ## Unit
 - Canonical mappings and validators with synthetic, rights-safe fixtures.
+- Claim-level positive/negative attribution, conflicts, inference vs verification, dated provenance, mismatch vs unknown, stable evidence coverage and deterministic outputs.
 - Sale/rent filtering; active vs sold/pending exclusion.
 - Criteria state deltas and hard/soft preference logic.
 - Ranking deterministic across ties/unknown/missing data/zero weights.

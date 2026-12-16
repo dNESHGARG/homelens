@@ -1,16 +1,18 @@
-# Roadmap — one plugin, two capabilities
+# HomeLens roadmap — decision-first, not another listing search
 
-| Priority | Phase | Delivery | Exit criterion |
-| --- | --- | --- | --- |
-| P0 | Core packaging | Portable `plugin.json`, reusable search skill, evaluation corpus | Installs and runs without MCP or RentCast |
-| P0 | Core experience | Natural language -> transparent editable criteria -> source-backed comparisons | Demonstrates buy/rent and follow-up with authorized host tools |
-| P0 | Enhanced UI | Polished interactive criteria, cards, map, ranking groups, editing and evidence status | Runs in ChatGPT with MCP Apps tool/resource; meaningful usability |
-| P0 | Behavioral parity | Shared evaluation scenarios and traceable Core/Enhanced rules | Same request classification and missing-evidence handling |
-| P1 | Optional MCP service | Existing MCP transport as thin Enhanced host integration, server-independent business logic | No dependency on any listing provider |
-| P1 | Optional provider | RentCast or equivalent, if helpful for coverage or consistency | Bounded real calls, usage rights and cost controls |
-| P1 | Trust/finance | Purchase/rental estimates, coverage gaps and attribution | Source/assumptions clearly shown |
-| Later | Enrichment | Commute, schools, local amenities, multi-source aggregation, additional AI hosts | Evidence-backed; independently authorized |
+| Priority | Deliverable | Exit criterion |
+| --- | --- | --- |
+| P0 | Evidence ledger and deterministic decision assessment | Every material claim attributed; unknown, inference, direct contradiction and conflict handled in tests; coverage is transparent |
+| P0 | Editable decision brief | Must/prefer/open, source phrasing, refinements and intentional relaxations; no silent scope changes |
+| P0 | Explicit host discovery handoff | Source references and field observations intentionally passed to an Enhanced tool; absence of handoff never suggests ambient tool access |
+| P0 | Actionable comparisons | Match vs unknown vs mismatch, target-specific verification actions, no hallucinated score or availability |
+| P0 | ChatGPT baseline benchmark | 20 frozen tasks, comparable host/tool conditions and recorded claim precision/user effort; no unearned differentiation claims |
+| P0 | Core + Enhanced parity | Core works without server; Enhanced reuses normative rules through typed use cases and MCP app; live host validation separate |
+| P1 | Saved decisions | Consented search briefs, shortlist, rejection reason and snapshots subject to licensing/privacy |
+| P1 | Optional enrichment | RentCast, ATTOM, Regrid or other authorized independent adapters, budget-gated, evidence gaps only |
+| P1 | Practical living/finance | Verified commute, amenities, schools with caveats, housing costs and property-change monitoring when feasible |
+| Later | Advanced market intelligence | Permissioned monitoring, richer comparisons and additional client support |
 
-**No hosted CI, no automatic merge.** Keep review in the original PR. Hosting and RentCast are not prerequisites to building or distributing Core.
+**Verified foundation:** RentCast returned one real property record on 2026-12-16; garages/history absent in that result, availability unknown. The synthetic suite passed 40/40 before this decision-intelligence branch. This is not a production dataset or a successful Enhanced host test.
 
-**Known platform constraint:** Custom iframe/widget UI is provided through MCP Apps, not by a skills-only plugin. Enhanced requires connection + runtime; native ChatGPT presentation is Core's UI.
+No hosted CI, no automatic merge. Provider costs and imagery rights are enforced independently from Core. Custom Enhanced UI requires a separately connected MCP Apps endpoint.
