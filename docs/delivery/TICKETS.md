@@ -20,3 +20,13 @@ HomeLens foundation; live search/data provider; ChatGPT embedded UX; ranking/cri
 
 ## Process
 No invented issues or test results. Record PR and verification evidence and close only completed tickets.
+
+## Next implementation tickets (proposed, not yet created)
+1. **[HL-###][feature] Criterion edit trace:** persist state within the session; show exact delta and unchanged filters. Acceptance: "prioritize view" modifies only specified priority.
+2. **[HL-###][feature] Per-home evidence breakdown:** source/date/unknown and grouping. Acceptance: missing garage/view fields never become `met`.
+3. **[HL-###][feature] Decision shortlist:** compare 2–3 homes using identical snapshot and criteria. Acceptance: explain verified trade-offs and lack of evidence.
+4. **[HL-###][feature] Bounded relaxation preview:** user-opt-in counterfactual with new eligibility count qualified by coverage.
+5. **[HL-###][chore] Honest inventory coverage:** propagate request quota, truncation, status confidence and fixture labels to UI.
+6. **[HL-###][test] Baseline differentiation suite:** buy/rent/sparse/refinement tasks against signed-out ChatGPT; artifact-based observations; no untested claims.
+
+Priority sequence: trust/coverage -> criterion audit -> evidence breakdown -> shortlist -> relaxation -> baseline evaluation. Replace `HL-###` with unique IDs when creating issues.
