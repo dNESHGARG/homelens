@@ -29,3 +29,13 @@ Keyboard navigation, responsive/narrow ChatGPT pane, readable match/unknown stat
 
 ## Release gates
 CI passing, demo journeys J1–J5, source-rights review, README reproduction instructions and known limitations. Test evidence should be linked from PRs/issues.
+
+## Data quality release checks (2026-12-16)
+- Current fetch with stale source update must remain labeled stale / unconfirmed.
+- No updated timestamp must remain unknown; no synthetic timestamp from fetch date.
+- Duplicate sale/rental records, distinct units at same address, and conflicting statuses must not be merged or silently resolved incorrectly.
+- Missing garage, view, garden or patio must not be treated as absent or present.
+- Invalid units, implausible coordinates, negative prices and injected markup must be rejected, quarantined or safely sanitized as appropriate.
+- Truncated and quota-constrained search must not claim market completeness.
+- Quarantined/wrong-mode/inactive candidates never enter verified-active results.
+- Regression reporting includes validation pass rate, field completeness and status-confidence coverage over labeled fixtures; do not claim real-world accuracy based on synthetic data.
