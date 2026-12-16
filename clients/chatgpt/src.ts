@@ -3,7 +3,9 @@ import { App } from "@modelcontextprotocol/ext-apps";
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
 type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
-type PreviewResult = { structuredContent?: { criteria?: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } };
+type DecisionDetail = { criterion: { id: string; userText: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
+type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
+type PreviewResult = { structuredContent?: { criteria?: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } & Partial<PropertyDecisionOutput> };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -28,6 +30,7 @@ let search: SearchState = { transaction: "buy", city: "Oakland", criteria: clone
 let activeTab = "exact";
 let connected = false;
 let requestPending = false;
+let assessedProperty: PropertyDecisionOutput | undefined;
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -111,6 +114,34 @@ function showTab(tab: string): void {
     verify: "Properties missing evidence about a must-have will appear here, separate from confirmed matches."
   };
   const results = $<HTMLDivElement>("#results");
+  const group = assessedProperty?.classification === "confirmed-property-fit" ? "exact" :
+    assessedProperty?.classification === "known-mismatch" ? "near" : "verify";
+  document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
+    const badge = button.querySelector(".tab-count");
+    if (badge) badge.textContent = assessedProperty && button.dataset.tab === group ? "1" : "0";
+  });
+  if (assessedProperty && tab === group) {
+    const heading = element("strong", "", assessedProperty.property.address);
+    const label = element("p", "", "Property attribute assessment: " + assessedProperty.classification.replaceAll("-", " ") + ". Availability: not verified.");
+    const caption = element("p", "", "Source: " + assessedProperty.property.provider + " / " + assessedProperty.property.sourceId);
+    const list = element("div", "result-layout");
+    for (const item of assessedProperty.criteria) {
+      const card = element("div", "criterion");
+      card.append(element("strong", "", item.criterion.userText + " — " + item.status),
+        element("p", "", item.explanation));
+      for (const observation of item.evidence) {
+        const source = observation.source;
+        card.append(element("p", "helper", source.provider + " / " + source.reference + ", observed " + source.observedAt));
+      }
+      if (item.nextAction) card.append(element("p", "helper", "Verify: " + item.nextAction));
+      list.append(card);
+    }
+    const warnings = element("p", "helper", assessedProperty.dataWarnings.length
+      ? "Data limitations: " + assessedProperty.dataWarnings.join("; ")
+      : "Property record only; listing activity is not established.");
+    results.replaceChildren(heading, label, caption, list, warnings);
+    return;
+  }
   results.replaceChildren(
     element("div", "empty-art", "⌂"),
     element("strong", "", headings[tab] || headings.exact),
@@ -119,7 +150,18 @@ function showTab(tab: string): void {
 }
 function render(result: PreviewResult): void {
   const response = result.structuredContent;
-  if (!response?.criteria) return;
+  if (!response) return;
+  if (response.property && Array.isArray(response.criteria)) {
+    // Render explicitly handed-off evidence. This does not create a listing or map pin.
+    assessedProperty = response as PropertyDecisionOutput;
+    $<HTMLSpanElement>("#data-indicator").textContent = "Supplied property evidence";
+    const group = assessedProperty.classification === "confirmed-property-fit" ? "exact" :
+      assessedProperty.classification === "known-mismatch" ? "near" : "verify";
+    showTab(group);
+    updateStatus("Property evidence assessed. Current sale/rent availability is still unknown.");
+    return;
+  }
+  if (!response.criteria) return;
   if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
     selectMode(response.criteria.transaction);
   }
