@@ -14,3 +14,8 @@ GitHub issues and PRs are authoritative. Owner reviews and merges; no GitHub Act
 - Explicit `evaluate_property_evidence` MCP tool accepts a rights-cleared supplied property payload; it does **not** access ambient ChatGPT search, invoke RentCast, or independently verify a listing.
 - Widget can render a single property's criterion-level outcomes, provenance and next verification actions. Multiple-property comparisons, automated host discovery handoff, and live ChatGPT test remain future work.
 - Synthetic cases cover confirmed/contradicted/unknown/conflicting/quarantined attributes and explicit MCP validation. Typecheck and tests still require owner local execution; no CI and no billable calls.
+
+## New work: multi-property comparison (pending review)
+- Added `compareProperties` with a deterministic shared-criteria matrix for 2–3 explicitly supplied records. Returns source-backed observations, unmet requirements, gaps, conflicts, exclusions and conservative per-property counts. No artificial score or winning property.
+- Added read-only `compare_property_evidence` MCP tool and side-by-side widget rendering. No RentCast calls or access to other host tools; property availability remains unknown.
+- Added synthetic unit/MCP tests. `npm run check`, `npm run build:widget` and live ChatGPT MCP behavior require owner verification before merge. After this, prioritize an explicit discovery-to-comparison handoff and user-controlled shortlist edits.
