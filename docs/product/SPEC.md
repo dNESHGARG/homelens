@@ -101,3 +101,16 @@ ChatGPT Desktop successfully invoked `preview_home_search`, `evaluate_property_e
 - **Decision-first layout.** In comparisons, maximize result area and collapse the long editable-criteria panel behind an accessible toggle. Preserve all criteria and allow edits without data loss. Avoid oversized empty map placeholders when no verified coordinates exist.
 - **Accessibility and confidence:** native buttons, clear focus and labels, readable light/dark contrast, explicit source-supported versus independently verified wording, and expandable provenance.
 - **Acceptance:** test inline narrow frame and expanded wide frame, light/dark host context, 2- and 3-property comparisons, criteria toggle, and no hidden off-screen candidates. Host adaptation is subject to capabilities exposed by ChatGPT and Claude; don't imply either host guarantees full-screen availability.
+
+
+## Product-direction decision — native host UI, specialized evidence engine (2026-12-16)
+
+**Decision:** ChatGPT (and eventually Claude) should handle ordinary conversational presentation, source links, maps and generated interactive controls where available. HomeLens must not duplicate those generic capabilities solely to display its own branded search page. The HomeLens value proposition is reliable, reproducible property evaluation: retained user constraints, explicit source provenance, evidence confidence, conflicts, changed observations, decision trade-offs and a verification plan.
+
+**Core versus Enhanced boundary:** HomeLens MCP tools remain the accountable decision layer. Structured, host-renderable outputs should be the default; reserve a custom MCP widget for a genuinely differentiated interaction that the host cannot render adequately, such as a claim-by-claim comparison or evidence inspection. The existing large search widget is a test prototype, not the mandatory product interface. A standalone HomeLens website may have its own branding later, and Claude should use native Claude styles if a supported host UI is built.
+
+**User-observed test:** In ChatGPT Desktop, both the custom HomeLens preview and ChatGPT's own dark-themed editable search controls were demonstrated. The custom preview showed the correct five mandatory Oakland requirements but still appeared as a separate large light-themed page inside dark ChatGPT. This demonstrates MCP invocation and criteria handling, **not** parity with host-native styling, responsive comparison or superior experience.
+
+**Data and UX rule:** Never restrict ChatGPT's ordinary allowed search/discovery merely to force a HomeLens-branded UI. Synthetic/no-provider tests are explicitly fixture tests, not the full product experience. Do not claim Enhanced can see ambient ChatGPT web or listing results; handoff must be explicit. Every user-facing evidence status must distinguish a report from independently verified property facts.
+
+**Acceptance gate:** Demonstrate the same source-permitted real-property task without and with HomeLens, score source-backed precision, requirement preservation, useful verification actions, decision reproducibility and user effort. If no measurable benefit emerges, trim the feature rather than build more UI.
