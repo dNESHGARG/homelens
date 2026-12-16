@@ -5,7 +5,7 @@ type Criterion = { id: string; title: string; target: string; importance: Import
 type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
 type DecisionDetail = { criterion: { id: string; userText: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
-type PreviewResult = { structuredContent?: { criteria?: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } & Partial<PropertyDecisionOutput> };
+type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput) };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -151,9 +151,9 @@ function showTab(tab: string): void {
 function render(result: PreviewResult): void {
   const response = result.structuredContent;
   if (!response) return;
-  if (response.property && Array.isArray(response.criteria)) {
+  if ("property" in response && Array.isArray(response.criteria)) {
     // Render explicitly handed-off evidence. This does not create a listing or map pin.
-    assessedProperty = response as PropertyDecisionOutput;
+    assessedProperty = response;
     $<HTMLSpanElement>("#data-indicator").textContent = "Supplied property evidence";
     const group = assessedProperty.classification === "confirmed-property-fit" ? "exact" :
       assessedProperty.classification === "known-mismatch" ? "near" : "verify";
@@ -161,7 +161,7 @@ function render(result: PreviewResult): void {
     updateStatus("Property evidence assessed. Current sale/rent availability is still unknown.");
     return;
   }
-  if (!response.criteria) return;
+  if (!("criteria" in response) || Array.isArray(response.criteria)) return;
   if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
     selectMode(response.criteria.transaction);
   }
