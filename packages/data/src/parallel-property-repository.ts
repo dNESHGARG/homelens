@@ -1,4 +1,5 @@
 import { validatePropertySearch } from "./property-records.ts";
+import { evaluatePropertyQuality } from "./property-quality.ts";
 import type { PropertyPage, PropertyRecord, PropertyRecordProvider, PropertySearch } from "./property-records.ts";
 
 /** A provider may fail without erasing results from other independent providers. */
@@ -30,8 +31,21 @@ export class ParallelPropertyRepository {
       const page: PropertyPage = outcome.value;
       if (page.provider !== providerId || page.records.some(record => record.provider !== providerId))
         throw new Error("Provider identity mismatch: " + providerId);
-      records.push(...page.records);
-      sources.push({ provider: providerId, count: page.records.length, warnings: page.warnings });
+      let quarantined = 0;
+      for (const entry of page.records) {
+        const checked = evaluatePropertyQuality(entry, entry.quality?.fetchedAt ?? page.observedAt);
+        if (checked.quality.status === "quarantined") { quarantined++; continue; }
+        // Retain upstream quality warnings; never promote unknown status to verified.
+        const quality = entry.quality ? {
+          ...checked.quality,
+          invalidFields: [...new Set([...entry.quality.invalidFields, ...checked.quality.invalidFields])],
+          conflicts: [...new Set([...entry.quality.conflicts, ...checked.quality.conflicts])]
+        } : checked.quality;
+        quality.status = quality.invalidFields.length || quality.missingFields.length ? "partial" : "usable";
+        records.push({ ...checked.record, quality });
+      }
+      sources.push({ provider: providerId, count: page.records.length - quarantined,
+        warnings: [...page.warnings, ...(quarantined ? [quarantined + " invalid records quarantined."] : [])] });
     });
     // Keep provenance and all records. Only identify possible duplicates by same normalized
     // physical street address + unit + city + state; never merge fields across sources automatically.
