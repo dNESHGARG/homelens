@@ -316,10 +316,10 @@ function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): vo
   if (inset) {
     const main = document.querySelector<HTMLElement>("main");
     if (main) {
-      main.style.paddingTop = inset.top + "px";
-      main.style.paddingRight = inset.right + "px";
-      main.style.paddingBottom = inset.bottom + "px";
-      main.style.paddingLeft = inset.left + "px";
+      main.style.paddingTop = "max(12px, " + inset.top + "px)";
+      main.style.paddingRight = "max(12px, " + inset.right + "px)";
+      main.style.paddingBottom = "max(12px, " + inset.bottom + "px)";
+      main.style.paddingLeft = "max(12px, " + inset.left + "px)";
     }
   }
   const fullscreen = document.querySelector<HTMLButtonElement>("#expand-view");
