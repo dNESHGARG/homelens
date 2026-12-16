@@ -63,3 +63,16 @@ Nationwide listing replication, proprietary Zillow/Redfin access without permiss
 **Evaluation:** Run side-by-side tasks against baseline ChatGPT without HomeLens for buy, rent, sparse inventory, and contradictory constraints; record whether HomeLens yields an editable constraint trace, criterion-level provenance, a verified shortlist comparison, and reproducible trade-offs. Do not assert superiority until tests demonstrate it.
 
 **Delivery boundary:** Finish the core decision loop before expanding to crime, schools, bespoke neighborhood scoring, user accounts, or more listing providers. Where evidence is unavailable, the right answer is "unknown."
+
+## Data trust as product-level P0 (2026-12-16)
+HomeLens differentiates through **trustworthy listing evidence + decision intelligence**. A generic property search, even with a map, is insufficient. Before evaluating "fit," the app must make the underlying listing data intelligible and qualify its reliability.
+
+- Sanitize and validate provider payloads; distinguish invalid, missing, and conflicting attributes.
+- Preserve source identity and status evidence. Show **provider-reported**, **verified**, **unknown** and **contradictory** availability correctly; never infer status from a successful API fetch.
+- Separate listing update/verification timestamps from time of retrieval. Display truthful freshness/coverage warnings, especially with quota-limited or truncated results.
+- Deduplicate conservatively and keep property, unit and listing-event identities distinct.
+- Present user-relevant unknowns alongside matching results, not just in diagnostics.
+- Acceptance: with stale, contradictory, missing or truncated fixture data, HomeLens does not describe the inventory as complete or confirmed active, and does not award matching credit for unsupported characteristics.
+- Longer-term: authorized multi-source reconciliation and revalidation. Do not promise provider-independent factual accuracy with one source.
+
+The product should not imply knowledge of Hiring Cafe's proprietary implementation; data normalization and freshness are an observed competitive-quality benchmark to investigate.
