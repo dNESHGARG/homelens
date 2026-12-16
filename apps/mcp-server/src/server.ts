@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
+import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
+import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
 const WIDGET_URI = "ui://homelens/search.html";
 const widgetPath = fileURLToPath(new URL("../../../dist/chatgpt/index.html", import.meta.url));
@@ -46,6 +49,64 @@ export function buildSearchPreview(input: PreviewInput) {
   };
 }
 
+
+// Explicit evidence handoff: the caller supplies rights-cleared property observations.
+// This tool has no access to other ChatGPT tools and makes no network/provider calls.
+const numericObservation = z.object({
+  value: z.number().finite(),
+  source: z.object({ provider: z.string().min(1), recordId: z.string().min(1),
+    observedAt: z.string().datetime() })
+});
+const suppliedPropertySchema = z.object({
+  provider: z.string().min(1),
+  sourceId: z.string().min(1),
+  address: z.string(),
+  city: z.string(),
+  state: z.string(),
+  availability: z.literal("unknown"),
+  bedrooms: numericObservation.optional(),
+  bathrooms: numericObservation.optional(),
+  squareFeet: numericObservation.optional(),
+  garageSpaces: numericObservation.optional(),
+  lotSize: numericObservation.optional(),
+  yearBuilt: numericObservation.optional(),
+  viewDescription: z.object({
+    value: z.string(),
+    source: z.object({ provider: z.string().min(1), recordId: z.string().min(1),
+      observedAt: z.string().datetime() })
+  }).optional()
+}).strict();
+const decisionCriterionSchema = z.discriminatedUnion("comparison", [
+  z.object({ id: z.string().min(1), userText: z.string(), target: z.string(),
+    importance: z.enum(["must", "prefer", "open"]),
+    field: z.enum(["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt"]),
+    comparison: z.enum(["at-least", "at-most"]), threshold: z.number().finite().nonnegative() }),
+  z.object({ id: z.string().min(1), userText: z.string(), target: z.string(),
+    importance: z.enum(["must", "prefer", "open"]),
+    field: z.enum(["viewDescription", "availability"]),
+    comparison: z.literal("requires-verification") })
+]);
+export const propertyDecisionInputSchema = z.object({
+  property: suppliedPropertySchema,
+  fetchedAt: z.string().datetime(),
+  criteria: z.array(decisionCriterionSchema).min(1).max(30)
+    .refine(items => new Set(items.map(x => x.id)).size === items.length,
+      "Criterion IDs must be unique")
+}).strict();
+
+export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInputSchema>) {
+  const parsed = propertyDecisionInputSchema.parse(input);
+  const result = evaluatePropertyDecision(parsed.property as PropertyRecord,
+    parsed.criteria as PropertyCriterion[], parsed.fetchedAt);
+  return {
+    content: [{ type: "text" as const,
+      text: "Property attribute assessment: " + result.classification +
+        ". Listing availability remains unknown. " +
+        result.criteria.map(x => x.criterion.userText + ": " + x.status).join("; ") }],
+    structuredContent: result
+  };
+}
+
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
 export function createHomeLensServer(): McpServer {
   const server = new McpServer({ name: "homelens", version: "0.2.0" });
@@ -66,5 +127,11 @@ export function createHomeLensServer(): McpServer {
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async (input) => buildSearchPreview(input));
+  registerAppTool(server, "evaluate_property_evidence", {
+    title: "Evaluate supplied property evidence",
+    description: "Assess an explicitly supplied property record against user criteria. Does not retrieve properties, prove active listing availability, or make any provider calls.",
+    inputSchema: propertyDecisionInputSchema,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  }, async input => buildPropertyDecision(input));
   return server;
 }
