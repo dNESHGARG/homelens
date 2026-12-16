@@ -3,7 +3,7 @@ import { App } from "@modelcontextprotocol/ext-apps";
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
 type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
-type PreviewResult = { structuredContent?: { criteria?: { transaction?: "buy" | "rent"; city?: string }; message?: string; dataStatus?: string } };
+type PreviewResult = { structuredContent?: { criteria?: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -126,6 +126,11 @@ function render(result: PreviewResult): void {
   if (typeof response.criteria.city === "string") {
     city.value = response.criteria.city;
   }
+  if (Array.isArray(response.criteria.criteria)) {
+    // The server confirms the complete search state. Do not silently revert edits.
+    search.criteria = response.criteria.criteria.map(item => ({ ...item }));
+    renderCriteria();
+  }
   renderSummary();
   updateStatus(response.message || "Search criteria reviewed. No live listing source is connected.");
 }
@@ -160,7 +165,7 @@ submit.addEventListener("click", async () => {
   requestPending = true; submit.disabled = true;
   updateStatus("Reviewing your criteria…");
   try {
-    const result = await app.callServerTool({ name: "preview_home_search", arguments: { transaction: search.transaction, city: search.city } });
+    const result = await app.callServerTool({ name: "preview_home_search", arguments: { transaction: search.transaction, city: search.city, criteria: search.criteria.map(item => ({ ...item })) } });
     if (result.isError) throw new Error("Tool error");
     render(result as PreviewResult);
   } catch {
