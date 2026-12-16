@@ -1,50 +1,174 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 
-type PreviewResult = {
-  structuredContent?: {
-    criteria?: { transaction?: "buy" | "rent"; city?: string };
-    message?: string;
-    dataStatus?: string;
-  };
+type Importance = "must" | "prefer" | "open";
+type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
+type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
+type PreviewResult = { structuredContent?: { criteria?: { transaction?: "buy" | "rent"; city?: string }; message?: string; dataStatus?: string } };
+const $ = <T extends HTMLElement>(selector: string): T => {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error("HomeLens element missing: " + selector);
+  return element;
 };
+const city = $<HTMLInputElement>("#city");
+const container = $<HTMLDivElement>("#criteria");
+const count = $<HTMLSpanElement>("#criteria-count");
+const summary = $<HTMLDivElement>("#summary");
+const status = $<HTMLDivElement>("#status");
+const submit = $<HTMLButtonElement>("#submit");
+const newForm = $<HTMLFormElement>("#new-criterion");
+const defaults: Criterion[] = [
+  { id: "beds", title: "Bedrooms", target: "3–4", importance: "must", sourceSupport: "unknown" },
+  { id: "baths", title: "Bathrooms", target: "3+", importance: "must", sourceSupport: "unknown" },
+  { id: "area", title: "Living area", target: "2,000+ sq ft", importance: "prefer", sourceSupport: "unknown" },
+  { id: "garage", title: "Garage", target: "2+ cars", importance: "must", sourceSupport: "unknown" },
+  { id: "view", title: "Sunset water view", target: "Bay sunset view", importance: "prefer", sourceSupport: "unknown" }
+];
+const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
+let search: SearchState = { transaction: "buy", city: "Oakland", criteria: cloneDefaults() };
+let activeTab = "exact";
+let connected = false;
+let requestPending = false;
 
-const transaction = document.querySelector<HTMLSelectElement>("#transaction")!;
-const city = document.querySelector<HTMLInputElement>("#city")!;
-const status = document.querySelector<HTMLDivElement>("#status")!;
-const submit = document.querySelector<HTMLButtonElement>("#submit")!;
-const form = document.querySelector<HTMLFormElement>("#search-form")!;
-
-function render(result: PreviewResult): void {
-  const data = result.structuredContent;
-  if (!data?.criteria) return;
-  if (data.criteria.transaction === "buy" || data.criteria.transaction === "rent")
-    transaction.value = data.criteria.transaction;
-  if (typeof data.criteria.city === "string") city.value = data.criteria.city;
-  status.textContent = data.message ?? "Preview ready. No listings have been searched.";
+function updateStatus(message: string, error = false): void {
+  status.textContent = message;
+  status.setAttribute("role", error ? "alert" : "status");
 }
-
-const app = new App({ name: "HomeLens", version: "0.1.0" });
-// Register before connecting so the initial tool result is never lost.
-app.ontoolresult = (result) => render(result as PreviewResult);
-
-form.addEventListener("submit", async (event) => {
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text?: string): HTMLElementTagNameMap[K] {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (text !== undefined) item.textContent = text;
+  return item;
+}
+function renderCriterion(criterion: Criterion): HTMLElement {
+  const card = element("div", "criterion");
+  const top = element("div", "criterion-top");
+  const title = element("span", "criterion-title", criterion.title);
+  top.append(title);
+  const controls = element("div", "criterion-controls");
+  const importance = element("select");
+  importance.setAttribute("aria-label", criterion.title + " importance");
+  for (const [value, label] of [["must","Must have"],["prefer","Prefer"],["open","Open"]]) {
+    const option = element("option", "", label);
+    option.value = value; if (value === criterion.importance) option.selected = true;
+    importance.append(option);
+  }
+  importance.addEventListener("change", () => {
+    criterion.importance = importance.value as Importance;
+    renderSummary();
+  });
+  const remove = element("button", "", "×");
+  remove.type = "button";
+  remove.title = "Remove " + criterion.title;
+  remove.setAttribute("aria-label", "Remove " + criterion.title);
+  remove.addEventListener("click", () => {
+    search.criteria = search.criteria.filter(item => item.id !== criterion.id);
+    renderCriteria();
+  });
+  controls.append(importance, remove);
+  top.append(controls);
+  const targetWrap = element("div", "criterion-target");
+  const target = element("input");
+  target.type = "text"; target.maxLength = 100; target.value = criterion.target;
+  target.setAttribute("aria-label", criterion.title + " target");
+  target.addEventListener("input", () => { criterion.target = target.value; renderSummary(); });
+  targetWrap.append(target);
+  const meta = element("div", "criterion-meta", "Evidence will be assessed per home");
+  card.append(top, targetWrap, meta);
+  return card;
+}
+function renderCriteria(): void {
+  container.replaceChildren(...search.criteria.map(renderCriterion));
+  count.textContent = search.criteria.length + " items";
+  renderSummary();
+}
+function renderSummary(): void {
+  search.city = city.value.trim();
+  const chips = [
+    (search.transaction === "buy" ? "Buying" : "Renting") + " · " + (search.city || "Choose location"),
+    search.criteria.filter(item => item.importance === "must").length + " must-haves",
+    search.criteria.filter(item => item.importance === "prefer").length + " preferences"
+  ];
+  summary.replaceChildren(...chips.map(text => element("span", "", text)));
+}
+function selectMode(mode: "buy" | "rent"): void {
+  search.transaction = mode;
+  document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  });
+  renderSummary();
+}
+function showTab(tab: string): void {
+  activeTab = tab;
+  document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
+    button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+  });
+  const headings: Record<string, string> = {
+    exact: "No confirmed matches yet", near: "No near matches yet", verify: "Nothing to verify yet"
+  };
+  const descriptions: Record<string, string> = {
+    exact: "No properties have been retrieved. Confirmed matches require evidence for every must-have.",
+    near: "Once live listings are available, homes with known trade-offs will be shown here without changing your criteria.",
+    verify: "Properties missing evidence about a must-have will appear here, separate from confirmed matches."
+  };
+  const results = $<HTMLDivElement>("#results");
+  results.replaceChildren(
+    element("div", "empty-art", "⌂"),
+    element("strong", "", headings[tab] || headings.exact),
+    element("p", "", descriptions[tab] || descriptions.exact)
+  );
+}
+function render(result: PreviewResult): void {
+  const response = result.structuredContent;
+  if (!response?.criteria) return;
+  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
+    selectMode(response.criteria.transaction);
+  }
+  if (typeof response.criteria.city === "string") {
+    city.value = response.criteria.city;
+  }
+  renderSummary();
+  updateStatus(response.message || "Search criteria reviewed. No live listing source is connected.");
+}
+document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
+  button.addEventListener("click", () => selectMode(button.dataset.mode as "buy" | "rent"));
+});
+document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
+  button.addEventListener("click", () => showTab(button.dataset.tab || "exact"));
+});
+city.addEventListener("input", renderSummary);
+$<HTMLButtonElement>("#reset").addEventListener("click", () => { search.criteria = cloneDefaults(); renderCriteria(); });
+$<HTMLButtonElement>("#add").addEventListener("click", () => {
+  newForm.hidden = false;
+  $<HTMLInputElement>("#new-title").focus();
+});
+$<HTMLButtonElement>("#cancel").addEventListener("click", () => { newForm.hidden = true; newForm.reset(); });
+newForm.addEventListener("submit", event => {
   event.preventDefault();
-  submit.disabled = true;
-  status.textContent = "Updating search preview…";
+  const title = $<HTMLInputElement>("#new-title").value.trim();
+  if (!title) return;
+  const target = $<HTMLInputElement>("#new-target").value.trim();
+  const importance = $<HTMLSelectElement>("#new-importance").value as Importance;
+  search.criteria.push({ id: "custom-" + String(Date.now()) + "-" + String(search.criteria.length), title, target, importance, sourceSupport: "unknown" });
+  newForm.reset(); newForm.hidden = true; renderCriteria();
+});
+const app = new App({ name: "HomeLens", version: "0.2.0" });
+app.ontoolresult = value => render(value as PreviewResult);
+submit.addEventListener("click", async () => {
+  search.city = city.value.trim();
+  if (search.city.length < 2) { updateStatus("Please enter a city or region with at least two characters.", true); city.focus(); return; }
+  if (!connected || requestPending) { updateStatus("The ChatGPT tool connection is not available. Your criteria are still editable.", true); return; }
+  requestPending = true; submit.disabled = true;
+  updateStatus("Reviewing your criteria…");
   try {
-    const result = await app.callServerTool({
-      name: "preview_home_search",
-      arguments: { transaction: transaction.value, city: city.value.trim() }
-    });
-    if (result.isError) throw new Error("Tool returned an error");
+    const result = await app.callServerTool({ name: "preview_home_search", arguments: { transaction: search.transaction, city: search.city } });
+    if (result.isError) throw new Error("Tool error");
     render(result as PreviewResult);
   } catch {
-    status.textContent = "Unable to update preview. Please try again.";
-  } finally {
-    submit.disabled = false;
-  }
+    updateStatus("Could not reach HomeLens preview. Your criteria have been preserved.", true);
+  } finally { requestPending = false; submit.disabled = false; }
 });
-
-app.connect()
-  .then(() => { if (status.textContent === "Connecting to ChatGPT…") status.textContent = "Connected. Preview your search criteria."; })
-  .catch(() => { status.textContent = "The interactive host connection is unavailable."; submit.disabled = true; });
+renderCriteria(); showTab(activeTab);
+app.connect().then(() => {
+  connected = true;
+  updateStatus("Connected. Edit criteria and review your search. Live property retrieval is not yet enabled.");
+}).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
