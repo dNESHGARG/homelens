@@ -81,7 +81,9 @@ export class RentCastPropertyProvider implements PropertyRecordProvider {
   readonly capabilities = { areaSearch: true, offMarketRecords: true, parcelBoundaries: false };
   private readonly fetcher: typeof fetch;
   private readonly clock: () => Date;
-  constructor(private readonly config: RentCastConfig) {
+  private readonly config: RentCastConfig;
+  constructor(config: RentCastConfig) {
+    this.config = config;
     if (!config.apiKey.trim()) throw new Error("RentCast API key must be injected server-side");
     this.fetcher = config.fetcher ?? fetch;
     this.clock = config.clock ?? (() => new Date());
