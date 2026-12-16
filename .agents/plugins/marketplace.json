@@ -1,0 +1,20 @@
+{
+  "name": "homelens-local",
+  "interface": {
+    "displayName": "HomeLens (Local)"
+  },
+  "plugins": [
+    {
+      "name": "homelens",
+      "source": {
+        "source": "local",
+        "path": "./plugins/homelens"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
