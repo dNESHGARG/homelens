@@ -102,7 +102,11 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
     content: [{ type: "text" as const,
       text: "Property attribute assessment: " + result.classification +
         ". Listing availability remains unknown. " +
-        result.criteria.map(x => x.criterion.userText + ": " + x.status).join("; ") }],
+        result.criteria.map(x => x.criterion.userText + ": " + x.status +
+          " — " + x.explanation +
+          (x.evidence.length ? " [source " + x.evidence.map(e => e.source.provider + "/" +
+            e.source.reference + " observed " + e.source.observedAt).join(", ") + "]" : "") +
+          (x.nextAction ? " [next: " + x.nextAction + "]" : "")).join("; ") }],
     structuredContent: result
   };
 }
