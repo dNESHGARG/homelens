@@ -23,3 +23,9 @@
 
 ## Open
 Map provider/runtime choice, real-estate API media coverage, actual listing rights, hosting and host capability verification, precise P0/P1 limits based on spike results.
+
+## 2026-12-16 — D008: Compete on decisions, not listing retrieval
+**Approved direction.** Signed-out ChatGPT already provides a useful natural-language home search baseline. HomeLens' wedge is a traceable decision workflow: inspectable criteria and edits, evidence-backed property fit, side-by-side comparison, explicit unknowns and counterfactual trade-offs. Property cards, map and conversational parsing are table stakes. No superiority claim until a repeatable baseline comparison establishes it.
+
+## 2026-12-16 — D009: Honest source limitations
+**Approved direction.** A successful RentCast one-request smoke test establishes connectivity only. A one-item response, missing garage/history fields, unknown availability or possible truncation cannot support comprehensive inventory or active-listing claims. Fixture demonstration must be visibly labeled, never conflated with live listings. Prioritize confidence/provenance over artificially complete results.
