@@ -20,3 +20,19 @@ test("user can adjust requirements and buy or rent without hardwired source", ()
   assert.match(src, /selectMode/);
   assert.doesNotMatch(src, /RENTCAST_API_KEY|api\.rentcast\.io/);
 });
+
+test("decision widgets derive criteria from tool results instead of fictional defaults", () => {
+  assert.match(src, /const defaults: Criterion\[\] = \[\]/);
+  assert.match(src, /syncDecisionCriteria\(response\.criteria\)/);
+  assert.match(src, /syncDecisionCriteria\(response\.criteria\.map\(item => item\.criterion\)\)/);
+  assert.doesNotMatch(src, /Sunset water view|Bay sunset view|3–4/);
+});
+test("comparison is a compact, evidence-aware matrix rather than tall evidence cards", () => {
+  assert.match(src, /comparison-table/);
+  assert.match(src, /comparison\.properties\.length/);
+  assert.match(src, /evidenceDetails\(cell\.sourceReferences/);
+  assert.match(src, /details", "evidence-details"/);
+  assert.match(src, /Source-supported means reported by the supplied evidence, not independently verified/);
+  assert.match(html, /\.comparison-row/);
+  assert.match(html, /\.compact-evidence-row/);
+});
