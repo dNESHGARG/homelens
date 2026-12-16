@@ -20,6 +20,8 @@ export type PropertyEvidence<T> = {
 };
 
 export interface PropertyRecord {
+  /** Derived validation state; never use to infer active listing status. */
+  quality?: import("./property-quality.ts").PropertyQuality;
   sourceId: string;
   provider: string;
   address: string;
