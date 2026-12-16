@@ -48,3 +48,36 @@ Demonstrate a **ChatGPT-native** buy and rent decision workflow with user correc
 
 ## Out of scope
 Nationwide listing replication, proprietary Zillow/Redfin access without permission, guaranteeing all home features from incomplete data, full financial advice or mortgage approval, public directory approval as a prerequisite to independent distribution.
+
+## 2026-12-16 — Decision-intelligence differentiation (supersedes generic search positioning)
+**Competitive baseline (complements the existing decision-intelligence positioning):** A signed-out ChatGPT session can already interpret detailed home requests, display property results and maps, and discuss properties not actively for sale. These observed capabilities are a qualitative baseline, not a repeatable benchmark or proof of listing freshness. HomeLens must never claim that its value is simply natural-language search, cards, or a map.
+
+**Core promise:** ChatGPT helps find homes; HomeLens helps users decide which home fits their life, with traceable evidence and explicit uncertainty.
+
+**Product wedge / acceptance targets**
+1. **Criterion memory in the active search session:** visible hard vs preferred requirements, editable priorities, and a change summary after conversational or direct edits. Persistence beyond a session is not promised in P0.
+2. **Property fit report:** per criterion `met / unmet / unknown`, evidence source and observed date where available; source coverage and reasons for rank. View, patio, garden, garage, and other difficult-to-verify attributes must not be inferred from absent fields or promotional text.
+3. **Side-by-side shortlist:** compare 2–3 candidates against the same criteria with disqualifiers and evidence gaps prominently displayed; no unsupported "best home" assertion.
+4. **Trade-off simulation:** propose narrow, user-confirmed relaxations and show exactly which additional *eligible* homes become candidates. Never alter required filters behind the scenes.
+5. **Living-fit context:** contextualize practical costs, commute and amenities with documented assumptions and trustworthy providers when available. In P0, missing enrichment must display "not verified" rather than invented lifestyle scores.
+
+**Activation moment:** After a natural-language search, within the same ChatGPT conversation a user should be able to change one priority and immediately understand *why* the top candidates changed. A generic list/map alone fails the HomeLens acceptance gate.
+
+**Provider realism:** RentCast one-request smoke-test returning one record proves only adapter connectivity, not completeness, status freshness, photo rights, property inventory, or live listing availability. Separate source-backed facts from inferences. Supply an explicitly labeled fixture demo when API quotas or data coverage prevent a repeatable live walkthrough.
+
+**Evaluation:** Run side-by-side tasks against baseline ChatGPT without HomeLens for buy, rent, sparse inventory, and contradictory constraints; record whether HomeLens yields an editable constraint trace, criterion-level provenance, a verified shortlist comparison, and reproducible trade-offs. Do not assert superiority until tests demonstrate it.
+
+**Delivery boundary:** Finish the core decision loop before expanding to crime, schools, bespoke neighborhood scoring, user accounts, or more listing providers. Where evidence is unavailable, the right answer is "unknown."
+
+## Data trust as product-level P0 (2026-12-16)
+HomeLens differentiates through **trustworthy listing evidence + decision intelligence**. A generic property search, even with a map, is insufficient. Before evaluating "fit," the app must make the underlying listing data intelligible and qualify its reliability.
+
+- Sanitize and validate provider payloads; distinguish invalid, missing, and conflicting attributes.
+- Preserve source identity and status evidence. Show **provider-reported**, **verified**, **unknown** and **contradictory** availability correctly; never infer status from a successful API fetch.
+- Separate listing update/verification timestamps from time of retrieval. Display truthful freshness/coverage warnings, especially with quota-limited or truncated results.
+- Deduplicate conservatively and keep property, unit and listing-event identities distinct.
+- Present user-relevant unknowns alongside matching results, not just in diagnostics.
+- Acceptance: with stale, contradictory, missing or truncated fixture data, HomeLens does not describe the inventory as complete or confirmed active, and does not award matching credit for unsupported characteristics.
+- Longer-term: authorized multi-source reconciliation and revalidation. Do not promise provider-independent factual accuracy with one source.
+
+The product should not imply knowledge of Hiring Cafe's proprietary implementation; data normalization and freshness are an observed competitive-quality benchmark to investigate.
