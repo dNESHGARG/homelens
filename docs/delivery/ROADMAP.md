@@ -19,3 +19,13 @@ Features only become committed milestones when acceptance criteria and dependenc
 **Gate E — Head-to-head evaluation:** Fixed prompt suite against signed-out baseline ChatGPT; record screenshots/artifacts, data coverage and where HomeLens truly improves the decision.
 
 Do not expand to schools/crime/sentiment scores, a standalone app, or additional providers before Gates A–C pass. Deadline trade-off: prioritize one compelling, evidence-rich end-to-end flow over many unverified features.
+
+## Foundation refinement — data quality precedes fit scoring
+Extend Gate A with:
+1. Provider schema/units/status sanitization and failure reporting.
+2. Distinct timestamps for fetching, source update and independent active verification.
+3. Duplicate/conflict handling; quarantine invalid records and preserve material unknowns.
+4. User-visible availability confidence, source attribution, freshness and provider-coverage notices.
+5. Fixture-based quality metrics and regression tests.
+
+Do not prioritize multi-provider aggregation until the initial single-provider trust contract is demonstrably correct. A one-record RentCast smoke test is connectivity evidence, not data-quality validation.
