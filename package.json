@@ -10,7 +10,8 @@
     "dev": "npm run build:widget && tsx apps/mcp-server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "check": "npm run typecheck && npm run test"
+    "check": "npm run typecheck && npm run test",
+    "smoke:rentcast": "node --env-file=.env --import tsx scripts/smoke-rentcast-properties.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.0",
