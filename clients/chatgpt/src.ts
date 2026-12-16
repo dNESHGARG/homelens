@@ -174,7 +174,7 @@ function render(result: PreviewResult): void {
     renderCriteria();
   }
   renderSummary();
-  updateStatus(response.message || "Search criteria reviewed. No live listing source is connected.");
+  updateStatus(("message" in response ? response.message : undefined) || "Search criteria reviewed. No live listing source is connected.");
 }
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
   button.addEventListener("click", () => selectMode(button.dataset.mode as "buy" | "rent"));
