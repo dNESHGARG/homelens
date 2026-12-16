@@ -98,31 +98,35 @@ export function evaluatePropertyDecision(
           ? "Check an authorized, current listing source" : "Verify view with attributed listing evidence or an inspection" });
       continue;
     }
-    const relatedConflicts = conflicts.filter(message => message.toLowerCase().includes(field.toLowerCase()));
+    // The comparison discriminator narrows the union to quantitative criteria.
+    // Retain the narrowed object rather than accessing the pre-narrowing field alias.
+    const numericCriterion = criterion as Extract<PropertyCriterion, { comparison: "at-least" | "at-most" }>;
+    const numericField = numericCriterion.field;
+    const relatedConflicts = conflicts.filter(message => message.toLowerCase().includes(numericField.toLowerCase()));
     if (relatedConflicts.length) {
       details.push({ criterion, status: "conflicting", explanation: relatedConflicts.join("; "),
         evidence: [], nextAction: "Reconcile conflicting source observations" });
       continue;
     }
-    if (invalidFields.includes(field)) {
-      details.push({ criterion, status: "unknown", explanation: field + " failed validation",
-        evidence: [], nextAction: "Verify " + field + " from another source" });
+    if (invalidFields.includes(numericField)) {
+      details.push({ criterion, status: "unknown", explanation: numericField + " failed validation",
+        evidence: [], nextAction: "Verify " + numericField + " from another source" });
       continue;
     }
-    const fieldEvidence = record[field];
+    const fieldEvidence = record[numericField];
     if (!fieldEvidence) {
-      details.push({ criterion, status: "unknown", explanation: field + " is not reported",
-        evidence: [], nextAction: "Verify " + field + " from a suitable source" });
+      details.push({ criterion, status: "unknown", explanation: numericField + " is not reported",
+        evidence: [], nextAction: "Verify " + numericField + " from a suitable source" });
       continue;
     }
     // Without a source reference and observation time, the value is not admissible evidence.
     if (!fieldEvidence.source.provider.trim() || !fieldEvidence.source.recordId.trim() ||
         !Number.isFinite(Date.parse(fieldEvidence.source.observedAt))) {
-      details.push({ criterion, status: "unknown", explanation: field + " has invalid provenance",
-        evidence: [], nextAction: "Find attributable evidence for " + field });
+      details.push({ criterion, status: "unknown", explanation: numericField + " has invalid provenance",
+        evidence: [], nextAction: "Find attributable evidence for " + numericField });
       continue;
     }
-    const observation = evidenceFor(field, criterion, fieldEvidence);
+    const observation = evidenceFor(numericField, numericCriterion, fieldEvidence);
     evidence.push(observation);
     details.push({ criterion, status: observation.polarity === "supports" ? "verified" : "contradicted",
       actual: fieldEvidence.value, explanation: observation.explanation, evidence: [observation] });
