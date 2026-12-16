@@ -56,6 +56,27 @@ export class ParallelPropertyRepository {
     }
     const possibleDuplicates = [...addresses.values()].filter(ids => ids.length > 1)
       .map(sources => ({ sources,reason:"Same normalized address; distinct units and observations must be verified." }));
+    // Only treat conflicting attributes as comparable when parcel IDs AND address match.
+    // Address alone is ambiguous, especially for multi-unit buildings.
+    const byParcel = new Map<string, PropertyRecord[]>();
+    for (const record of records) {
+      const parcel = record.parcelId?.value.trim();
+      if (!parcel) continue;
+      const key = [record.state, record.city, record.address, parcel].join("|").toLowerCase();
+      byParcel.set(key, [...(byParcel.get(key) ?? []), record]);
+    }
+    for (const group of byParcel.values()) {
+      if (group.length < 2) continue;
+      for (const field of ["bedrooms", "bathrooms", "squareFeet", "garageSpaces"] as const) {
+        const values = group.flatMap(record => record[field] ? [record[field].value] : []);
+        if (new Set(values).size < 2) continue;
+        const note = "Conflicting " + field + " observations for same parcel; manual verification required.";
+        for (const record of group) {
+          if (record.quality && !record.quality.conflicts.includes(note))
+            record.quality.conflicts.push(note);
+        }
+      }
+    }
     return { records, sources, failures, possibleDuplicates };
   }
 }
