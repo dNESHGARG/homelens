@@ -41,3 +41,6 @@ Weight order stability, tie breaking, unknown handling, zero weights, hard invar
 - Two candidates compared on same data/criteria generate consistent explanation.
 - Scarce/quota-limited inventory cannot trigger "best available" assertions.
 - Rental/sale availability uncertainty remains visible and prevents active-status claims.
+
+## Multi-property evidence comparison (2026-12-16)
+`packages/application/src/property-comparison.ts` compares 2–3 explicitly supplied, separately identified property records against the exact same 1–30 decision criteria. Rows retain criterion order, per-home evidence classification, source timestamp/reference, and verification action. Known mismatches, conflicts, missing values and quarantined records remain visible. Count verified/contradicted/unknown must-haves separately; do not normalize by known-only coverage to infer a winner. The comparison never asserts a property's current availability or market-wide rank and makes no provider calls. The MCP `compare_property_evidence` tool uses the same explicit rights-cleared handoff as `evaluate_property_evidence`. Live host validation is still pending.

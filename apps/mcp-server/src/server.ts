@@ -4,6 +4,7 @@ import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@model
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
+import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
 import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
@@ -94,6 +95,38 @@ export const propertyDecisionInputSchema = z.object({
       "Criterion IDs must be unique")
 }).strict();
 
+export const propertyComparisonInputSchema = z.object({
+  candidates: z.array(z.object({
+    property: suppliedPropertySchema,
+    fetchedAt: z.string().datetime()
+  }).strict()).min(2).max(3).refine(items =>
+    new Set(items.map(x => x.property.provider + ":" + x.property.sourceId)).size === items.length,
+    "Property identities must be distinct"),
+  criteria: z.array(decisionCriterionSchema).min(1).max(30).refine(items =>
+    new Set(items.map(x => x.id)).size === items.length,
+    "Criterion IDs must be unique")
+}).strict();
+
+/** Comparison requires explicit source handoff; never triggers provider retrieval. */
+export function buildPropertyComparison(input: z.infer<typeof propertyComparisonInputSchema>) {
+  const data = propertyComparisonInputSchema.parse(input);
+  const result = compareProperties(data.candidates.map(item => ({
+    record: item.property as PropertyRecord, fetchedAt: item.fetchedAt
+  })), data.criteria as PropertyCriterion[]);
+  const lines = result.rows.map(row =>
+    row.criterion.userText + ": " + row.cells.map(cell =>
+      cell.propertyKey + "=" + cell.status +
+      (cell.actual === undefined ? "" : " (" + cell.actual + ")") +
+      (cell.sourceReferences.length ? " [source: " + cell.sourceReferences.map(source =>
+        source.provider + "/" + source.reference + " observed " + source.observedAt).join(", ") + "]" : "")
+    ).join(" vs ")).join("; ");
+  return {
+    content: [{ type: "text" as const, text: "HomeLens comparison of " + result.properties.length +
+      " explicitly supplied property records. " + result.disclosure + " " + lines }],
+    structuredContent: result
+  };
+}
+
 export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInputSchema>) {
   const parsed = propertyDecisionInputSchema.parse(input);
   const result = evaluatePropertyDecision(parsed.property as PropertyRecord,
@@ -138,5 +171,12 @@ export function createHomeLensServer(): McpServer {
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildPropertyDecision(input));
+  registerAppTool(server, "compare_property_evidence", {
+    title: "Compare supplied property evidence",
+    description: "Compare two or three explicitly supplied property records against identical criteria. Shows unknowns and conflicting evidence. No listing retrieval or availability verification.",
+    inputSchema: propertyComparisonInputSchema,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
+  }, async input => buildPropertyComparison(input));
   return server;
 }
