@@ -30,3 +30,10 @@ No invented issues or test results. Record PR and verification evidence and clos
 6. **[HL-###][test] Baseline differentiation suite:** buy/rent/sparse/refinement tasks against signed-out ChatGPT; artifact-based observations; no untested claims.
 
 Priority sequence: trust/coverage -> criterion audit -> evidence breakdown -> shortlist -> relaxation -> baseline evaluation. Replace `HL-###` with unique IDs when creating issues.
+
+## Additional data-trust candidate tickets (proposed, not yet created)
+1. **[HL-###][feature] Quality metadata contract:** distinct source update, fetch and verified-active timestamps; availability confidence and coverage warnings.
+2. **[HL-###][feature] Provider sanitation & quarantine:** schema/units/status validation and safe rendering; preserve recoverable partials.
+3. **[HL-###][feature] Conservative identity & conflict handling:** distinct property/unit/listing; explicit conflicting observations; no address-only merging.
+4. **[HL-###][test] Data quality fixtures + metrics:** stale-but-recently-fetched, unknown update time, duplicates, contradictory status, bad units, missing fields and truncated inventory.
+These are prerequisites for trust-sensitive fit explanations, not a requirement to add another provider.
