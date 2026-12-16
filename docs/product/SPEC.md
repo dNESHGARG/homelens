@@ -81,3 +81,14 @@ HomeLens differentiates through **trustworthy listing evidence + decision intell
 - Longer-term: authorized multi-source reconciliation and revalidation. Do not promise provider-independent factual accuracy with one source.
 
 The product should not imply knowledge of Hiring Cafe's proprietary implementation; data normalization and freshness are an observed competitive-quality benchmark to investigate.
+
+
+## 2026-12-16 — Live ChatGPT decision-widget acceptance findings
+
+ChatGPT Desktop successfully invoked `preview_home_search`, `evaluate_property_evidence`, and `compare_property_evidence` through the HomeLens Enhanced MCP tunnel. Screenshots of this test exposed three P0 user-facing regressions.
+
+- **Criteria parity across tool calls:** Evaluation/comparison widgets must render the criteria actually supplied to that tool (target, importance, order, identity), never a disconnected set of demo defaults. Cross-turn continuity depends on the calling ChatGPT model passing the same criteria again; the MCP server remains stateless and must not claim persisted search memory.
+- **Decision comparison:** For 2–3 supplied candidates, show properties as comparable columns and criteria as compact rows. Surface differences and hard-requirement unknowns without burying them in repeated text. Source details and next verification actions may expand on request.
+- **Provenance language:** `verified` in the internal deterministic decision status means a sourced observation meets a declared numeric criterion; it is **not independent real-world verification**. The product UI must say “source-supported” or otherwise clearly distinguish user-provided scenario claims, provider observations, independently inspected proof, and unknowns. In particular, descriptions of photos that the system has not examined cannot prove a Bay Bridge view.
+- **Acceptance:** Replaying the Oakland five-must-have scenario shows five must-haves in preview, evaluation and comparison; both homes are visible in the comparison matrix; Property A's bridge view remains unknown; Property B's reported photo evidence is not asserted independently checked; no live listings or provider calls are fabricated.
+- **Deployment:** Changes to the widget require a rebuild and local MCP-server restart; ChatGPT may cache registered widget assets, so confirm the displayed version before accepting the live result.
