@@ -1,7 +1,10 @@
 # Data architecture & provider governance
 
 ## Principle
-**Data can come from anywhere authorized.** HomeLens Core does not require RentCast or a custom listing API. The Enhanced experience uses the same evidence rules and can optionally invoke a provider-neutral data layer. RentCast is the researched **initial optional adapter**, not the application model or a prerequisite.
+**Data can come from several authorized providers in parallel.** HomeLens Core does not require RentCast or a custom listing API. The Enhanced experience uses the same evidence rules and can optionally invoke a provider-neutral data layer. RentCast is the researched **initial optional adapter**, not the application model or a prerequisite.
+
+## All-property discovery (new)
+HomeLens searches physical **property records**, not just listings. A home may be on-market, off-market, or historically sold; property-record lookup alone **does not prove** any current availability. The `PropertyRecordProvider` contract, RentCast adapter and `ParallelPropertyRepository` are under `packages/data/src` and `packages/providers/src`. ATTOM and Regrid can be enabled concurrently as future adapters, rather than being mutually exclusive options. Each result retains provider + field provenance, and possible duplicate homes are flagged without automatic cross-source merging. Live billable calls remain disabled until an explicit shared budget is configured. See [HL-004](../research/HL-004-PROPERTY-RECORDS.md).
 
 ## Canonical entities
 - `Property`: physical home/unit identity, address/coordinates and physical characteristics.
