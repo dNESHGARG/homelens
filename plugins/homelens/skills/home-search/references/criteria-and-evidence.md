@@ -21,6 +21,12 @@ This reference is shared behavior for Core and future Enhanced adapters, not pro
 
 Preferred items influence ordering/explanations but never change the partition. If the user explicitly relaxes a must, preserve the prior version as history and state the relaxation.
 
+## Claim ledger and decisions
+
+Each material claim may have multiple independent observations: criterion ID, support/refute polarity, direct/inferred strength, provider, evidence reference/URL, observed time and short explanation. `verified` requires direct support without refutation; `contradicted` requires direct refutation without support; `conflicting` preserves opposing observations; `inferred` never satisfies a must-have; `unknown` means no usable evidence. The typed evaluator in `packages/domain/src/evidence.ts` is the Enhanced implementation of this rule.
+
+Display verified musts / total musts as evidence coverage **not** an AI fit score. Separate physical-property records and historical sales from active listings; unknown sale availability must never be scored as an active offer.
+
 ## Provenance
 
 Never convert unverified photo-based inference into factual confirmation. Active availability is time-varying and requires a source timestamp or explicit freshness caveat. If a connected provider lacks a field, mark it unknown rather than silently relaxing that constraint.

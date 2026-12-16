@@ -29,3 +29,11 @@
 
 ## Open
 Map provider/runtime choice, real-estate API media coverage, actual listing rights, hosting and host capability verification, precise P0/P1 limits based on spike results.
+## 2026-12-16 — D010: Decision intelligence is the differentiator
+**Approved direction.** A plugin-free anonymous ChatGPT trial produced listing candidates, maps, photos, near matches and sold/off-market exploration. These are baseline host capabilities, not proprietary HomeLens features. Prioritize accountable property decisions: explicit evidence, explainable classifications, user-controlled requirements and continuity. Controlled comparison is required before superiority claims.
+
+## 2026-12-16 — D011: No ambient host-tool access
+**Approved.** A HomeLens MCP server has no automatic access to results from ChatGPT's built-in searches or other plugins. Implement explicit source/evidence handoff where supported; use independently authorized APIs as optional enrichment. Protect user data and provider terms.
+
+## 2026-12-16 — D012: Live provider validation is bounded
+**Observed.** One successful budget-controlled RentCast property-record request returned one record with coordinates and bedroom data, but no garage or historical-sale fields; record availability remains unknown. Existing 40 local synthetic tests passed. Further live vendor requests require deliberate budget authorization.

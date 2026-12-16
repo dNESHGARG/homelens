@@ -20,6 +20,10 @@ plugins/homelens/skills/home-search (authoritative behavior)
 
 A skill is portable guidance executed by the ChatGPT host, not a callable TypeScript package. Deterministic TypeScript types/evaluators in `packages/domain`, `packages/ranking` and `packages/application` implement/test the **same normative contract**; they cannot be directly invoked by an unhosted skill. Keep behavioral parity with shared evaluation fixtures rather than falsely claiming shared executable runtime.
 
+## Evidence handoff boundary
+
+ChatGPT Core may access web results and user-authorized connector outputs. The independently hosted MCP service **cannot** inspect those results unless the host/user explicitly supplies them. Build an input contract for dated, attributed claims and source URLs, validate on ingestion and retain unknown/conflicts; do not equate ChatGPT search results with automatically shared provider records. See [differentiation](../product/DIFFERENTIATION.md) and [baseline protocol](../quality/BASELINE-BENCHMARK.md).
+
 ## Component ownership
 
 - `plugins/homelens/`: portable installable plugin, Core skill, evidence rules, eventual optional Enhanced connection descriptor.

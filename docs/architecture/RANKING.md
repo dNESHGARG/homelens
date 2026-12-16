@@ -3,6 +3,12 @@
 ## Invariants
 Transaction (buy vs rent), source availability and listing identity are not weighted preferences. Wrong-mode and inactive listings are ineligible for active results.
 
+## Evidence assessments vs listing eligibility
+
+The new typed evidence ledger is `packages/domain/src/evidence.ts`. A structural property or historical sale never proves current listing availability. Direct source-supported claims can be verified; negative evidence can contradict a criterion; opposing observations form a conflict; indirect evidence remains inferred. Date/reference attribution is required to count evidence. A known mismatch and missing evidence are separate flags.
+
+Do not turn verification coverage into a fabricated fit percentage; it is **verified hard criteria / total hard criteria**. A preference score, if added later, must define each satisfaction function, source coverage and tie-breaking, and never override hard eligibility.
+
 ## Evaluation state
 For each criterion, record `met | unmet | unknown` with source and supporting observation. Unknown must not score as a verified success or definite failure.
 

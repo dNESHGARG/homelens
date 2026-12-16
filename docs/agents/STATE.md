@@ -1,10 +1,10 @@
 # HomeLens handoff — 2026-12-16
 
-GitHub issues and PRs are authoritative.
+GitHub issues and PRs are authoritative. Owner reviews and merges; no GitHub Actions/CI.
 
-- HomeLens is one plugin: standalone skills-only Core plus optional MCP Enhanced; source-backed evidence and interactive discovery are the product goals.
-- PRs #12–15 merged: RentCast listing research, Core package, Enhanced criteria UI foundation and criteria round-trip/local plugin marketplace. HomeLens Core was manually installed and user-tested; Enhanced live-host verification not established.
-- **HL-004 ongoing:** add property-record discovery for **all US homes**, regardless of current listing status. The physical property is not equivalent to a listing. New parallel PropertyRecordProvider interface and RentCast /v1/properties adapter plus synthetic tests are on the current feature branch; ATTOM/Regrid can run concurrently once implemented/authorized.
-- No real RentCast API request has been performed. The adapter defaults to a denied request budget and requires an injected key and explicit atomic budget grant. No cross-provider auto-merging by address; preserve source-level provenance.
-- Next: local validation; key + shared budget, one bounded live probe; ATTOM/Regrid adapters when authorized; presentation integration without assuming a property is for sale.
-- Never fabricate homes, views, property status or API tests. No CI, no auto-merge, no secrets committed.
+- Core installed/tested. Enhanced preview and criteria round-trip built, but live ChatGPT MCP connection not yet verified.
+- PR #16 property-record adapter / parallel repository / shared Redis budget merged. PR #17 Node strip-only TS class fix merged. User ran `npm run check`: **40 passed, 0 failed**.
+- User configured Upstash and RentCast locally and ran **one** budget-gated live RentCast property-record request: 1 record; coords + bedrooms present; garage + historical sale missing; availability unknown. `RENTCAST_MONTHLY_REQUEST_LIMIT=1` consumed for UTC December in HomeLens counter; do not retry or raise limit automatically.
+- User compared an anonymous plugin-free ChatGPT session that supplied listings, images, maps, near matches and past sales. The product must outperform **ordinary ChatGPT**, not just conventional real-estate search. Existing ChatGPT capabilities are not HomeLens differentiation.
+- **Current decision:** shift P0 to source-backed evidence ledger, editable brief, reproducible decision classification, explicit discovery-to-MCP handoff, comparison/verification workflow and controlled benchmark. RentCast remains optional and should not be called for most development.
+- This new branch adds first offline evidence evaluator and product/architecture/test/roadmap realignment; later work must prove host handoff and benchmark claims. Do not fabricate claims, use unstated tool results or commit secrets.
