@@ -1,0 +1,153 @@
+import { assessDecision } from "../../domain/src/evidence.ts";
+import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
+import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
+import { evaluatePropertyQuality } from "../../data/src/property-quality.ts";
+
+/**
+ * A property decision is NOT a listing-availability decision.
+ * A provider's direct structured observation is attributable evidence, not independent verification
+ * that the provider's underlying real-world data is correct.
+ */
+export type NumericField = "bedrooms" | "bathrooms" | "squareFeet" | "lotSize" | "garageSpaces" | "yearBuilt";
+export type PropertyCriterion =
+  | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number })
+  | (DecisionCriterion & { field: "viewDescription" | "availability"; comparison: "requires-verification" });
+
+export interface PropertyCriterionResult {
+  criterion: PropertyCriterion;
+  status: "verified" | "contradicted" | "conflicting" | "unknown";
+  actual?: number;
+  explanation: string;
+  evidence: ClaimObservation[];
+  nextAction?: string;
+}
+
+export interface PropertyDecision {
+  property: { provider: string; sourceId: string; address: string };
+  classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded";
+  availability: "unknown";
+  assessment: DecisionAssessment;
+  criteria: PropertyCriterionResult[];
+  dataWarnings: string[];
+}
+
+function evidenceFor(
+  field: NumericField,
+  criterion: PropertyCriterion & { comparison: "at-least" | "at-most"; threshold: number },
+  evidence: PropertyEvidence<number>
+): ClaimObservation {
+  const met = criterion.comparison === "at-least"
+    ? evidence.value >= criterion.threshold : evidence.value <= criterion.threshold;
+  return {
+    criterionId: criterion.id,
+    polarity: met ? "supports" : "refutes",
+    strength: "direct",
+    explanation: field + ": source reports " + evidence.value + " (" +
+      criterion.comparison + " " + criterion.threshold + ")",
+    source: {
+      provider: evidence.source.provider,
+      reference: evidence.source.recordId,
+      observedAt: evidence.source.observedAt
+    }
+  };
+}
+
+function validCriterion(c: PropertyCriterion): void {
+  if (!c.id.trim()) throw new Error("Criterion ID required");
+  if (c.comparison === "requires-verification") {
+    if (c.field !== "viewDescription" && c.field !== "availability")
+      throw new Error("Unsupported verification field");
+    return;
+  }
+  if (!["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt"].includes(c.field))
+    throw new Error("Unsupported property field");
+  if (!Number.isFinite(c.threshold) || c.threshold < 0)
+    throw new Error("Invalid criterion threshold");
+}
+
+export function evaluatePropertyDecision(
+  input: PropertyRecord,
+  criteria: readonly PropertyCriterion[],
+  fetchedAt?: string
+): PropertyDecision {
+  for (const criterion of criteria) validCriterion(criterion);
+  const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
+  if (!sourceFetchTime) throw new Error("Property must have an explicit fetchedAt timestamp");
+  const checked = evaluatePropertyQuality(input, sourceFetchTime);
+  const record = checked.record;
+  const upstream = input.quality;
+  const invalidFields = [...new Set([...(upstream?.invalidFields ?? []), ...checked.quality.invalidFields])];
+  const conflicts = [...new Set([...(upstream?.conflicts ?? []), ...checked.quality.conflicts])];
+  const quarantined = upstream?.status === "quarantined" || checked.quality.status === "quarantined";
+  const evidence: ClaimObservation[] = [];
+  const details: PropertyCriterionResult[] = [];
+
+  for (const criterion of criteria) {
+    const field = criterion.field;
+    if (quarantined) {
+      details.push({ criterion, status: "unknown", explanation: "Property identity failed data validation",
+        evidence: [], nextAction: "Verify property identity" });
+      continue;
+    }
+    if (criterion.comparison === "requires-verification") {
+      details.push({ criterion, status: "unknown",
+        explanation: field === "availability"
+          ? "A property record does not establish active sale or rental availability"
+          : "A description alone cannot independently verify the requested view",
+        evidence: [], nextAction: field === "availability"
+          ? "Check an authorized, current listing source" : "Verify view with attributed listing evidence or an inspection" });
+      continue;
+    }
+    const relatedConflicts = conflicts.filter(message => message.toLowerCase().includes(field.toLowerCase()));
+    if (relatedConflicts.length) {
+      details.push({ criterion, status: "conflicting", explanation: relatedConflicts.join("; "),
+        evidence: [], nextAction: "Reconcile conflicting source observations" });
+      continue;
+    }
+    if (invalidFields.includes(field)) {
+      details.push({ criterion, status: "unknown", explanation: field + " failed validation",
+        evidence: [], nextAction: "Verify " + field + " from another source" });
+      continue;
+    }
+    const fieldEvidence = record[field];
+    if (!fieldEvidence) {
+      details.push({ criterion, status: "unknown", explanation: field + " is not reported",
+        evidence: [], nextAction: "Verify " + field + " from a suitable source" });
+      continue;
+    }
+    // Without a source reference and observation time, the value is not admissible evidence.
+    if (!fieldEvidence.source.provider.trim() || !fieldEvidence.source.recordId.trim() ||
+        !Number.isFinite(Date.parse(fieldEvidence.source.observedAt))) {
+      details.push({ criterion, status: "unknown", explanation: field + " has invalid provenance",
+        evidence: [], nextAction: "Find attributable evidence for " + field });
+      continue;
+    }
+    const observation = evidenceFor(field, criterion, fieldEvidence);
+    evidence.push(observation);
+    details.push({ criterion, status: observation.polarity === "supports" ? "verified" : "contradicted",
+      actual: fieldEvidence.value, explanation: observation.explanation, evidence: [observation] });
+  }
+
+  const assessed = assessDecision(criteria, evidence);
+  const disputedMusts = details.filter(result => result.criterion.importance === "must" &&
+    result.status === "conflicting").map(result => result.criterion.id);
+  const unknownMusts = [...new Set([...assessed.unknownMusts,
+    ...details.filter(result => result.criterion.importance === "must" &&
+      result.status === "unknown").map(result => result.criterion.id)])];
+  const knownMismatch = assessed.knownMismatch;
+  const assessment: DecisionAssessment = {
+    ...assessed,
+    confirmed: !quarantined && assessed.confirmed && disputedMusts.length === 0,
+    disputedMusts,
+    unknownMusts
+  };
+  const classification: PropertyDecision["classification"] = quarantined ? "excluded" :
+    knownMismatch ? "known-mismatch" :
+    disputedMusts.length || unknownMusts.length ? "needs-verification" : "confirmed-property-fit";
+  return {
+    property: { provider: record.provider, sourceId: record.sourceId, address: record.address },
+    classification, availability: "unknown", assessment, criteria: details,
+    dataWarnings: [...invalidFields.map(field => field + " failed validation"),
+      ...conflicts, ...(upstream?.missingFields ?? [] ).map(field => field + " not reported")]
+  };
+}
