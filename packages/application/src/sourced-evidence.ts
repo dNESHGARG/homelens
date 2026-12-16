@@ -1,0 +1,129 @@
+import { z } from "zod";
+import { evaluatePropertyDecision } from "./property-decision.ts";
+import { compareProperties } from "./property-comparison.ts";
+import type { PropertyRecord } from "../../data/src/property-records.ts";
+import type { PropertyCriterion } from "./property-decision.ts";
+
+/**
+ * An explicit web-to-HomeLens handoff. The caller must have read the source.
+ * A URL is a provenance pointer, never proof that HomeLens inspected the page.
+ */
+const sourceSchema = z.object({
+  url: z.string().url().refine(url => new URL(url).protocol === "https:", "Use an HTTPS source URL"),
+  publisher: z.string().trim().min(1).max(100),
+  recordId: z.string().trim().min(1).max(120),
+  observedAt: z.string().datetime()
+}).strict();
+
+const suppliedSourcePropertySchema = z.object({
+  address: z.string().trim().min(1).max(300),
+  city: z.string().trim().min(1).max(100),
+  state: z.string().regex(/^[A-Z]{2}$/),
+  source: sourceSchema,
+  bedrooms: z.number().finite().nonnegative().optional(),
+  bathrooms: z.number().finite().nonnegative().optional(),
+  squareFeet: z.number().finite().positive().optional(),
+  garageSpaces: z.number().int().nonnegative().optional(),
+  viewClaim: z.string().trim().max(500).optional()
+}).strict();
+
+const decisionCriterionSchema = z.discriminatedUnion("comparison", [
+  z.object({
+    id: z.string().trim().min(1), userText: z.string(), target: z.string(),
+    importance: z.enum(["must", "prefer", "open"]),
+    field: z.enum(["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt"]),
+    comparison: z.enum(["at-least", "at-most"]), threshold: z.number().finite().nonnegative()
+  }),
+  z.object({
+    id: z.string().trim().min(1), userText: z.string(), target: z.string(),
+    importance: z.enum(["must", "prefer", "open"]),
+    field: z.enum(["viewDescription", "availability"]),
+    comparison: z.literal("requires-verification")
+  })
+]);
+
+export const sourcedEvidenceInputSchema = z.object({
+  properties: z.array(suppliedSourcePropertySchema).min(1).max(3).refine(items =>
+    new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
+    "Each supplied record needs a distinct source identity"),
+  criteria: z.array(decisionCriterionSchema).min(1).max(30).refine(items =>
+    new Set(items.map(item => item.id)).size === items.length, "Criterion IDs must be unique"),
+  reviewedAt: z.string().datetime()
+}).strict();
+
+export type SourcedEvidenceInput = z.infer<typeof sourcedEvidenceInputSchema>;
+
+function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
+  const source = { provider: input.source.publisher, recordId: input.source.recordId,
+    observedAt: input.source.observedAt };
+  const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
+  return {
+    provider: input.source.publisher,
+    sourceId: input.source.recordId,
+    address: input.address, city: input.city, state: input.state,
+    availability: "unknown",
+    ...(input.bedrooms === undefined ? {} : { bedrooms: numeric(input.bedrooms) }),
+    ...(input.bathrooms === undefined ? {} : { bathrooms: numeric(input.bathrooms) }),
+    ...(input.squareFeet === undefined ? {} : { squareFeet: numeric(input.squareFeet) }),
+    ...(input.garageSpaces === undefined ? {} : { garageSpaces: numeric(input.garageSpaces) }),
+    ...(input.viewClaim ? { viewDescription: { value: input.viewClaim, source } } : {})
+  };
+}
+
+export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
+  const data = sourcedEvidenceInputSchema.parse(input);
+  const records = data.properties.map(toRecord);
+  const criteria = data.criteria as PropertyCriterion[];
+  const reviews = records.map(record => evaluatePropertyDecision(record, criteria, data.reviewedAt));
+  const comparison = records.length > 1
+    ? compareProperties(records.map(record => ({ record, fetchedAt: data.reviewedAt })), criteria)
+    : undefined;
+  const sourceLedger = data.properties.map((property, index) => ({
+    property: reviews[index].property.address,
+    url: property.source.url,
+    publisher: property.source.publisher,
+    reference: property.source.recordId,
+    observedAt: property.source.observedAt,
+    // Not silently reinterpreted as listing update time or fact verification time.
+    provenance: "caller-supplied-source-reference",
+    independentlyInspectedByHomeLens: false
+  }));
+  const rows = data.criteria.map((criterion, index) => ({
+    criterion: criterion.userText,
+    importance: criterion.importance,
+    findings: reviews.map((review, propertyIndex) => ({
+      address: review.property.address,
+      status: review.criteria[index].status,
+      ...(review.criteria[index].actual === undefined ? {} : { actual: review.criteria[index].actual }),
+      explanation: review.criteria[index].explanation,
+      nextAction: review.criteria[index].nextAction ?? null,
+      sourceUrl: data.properties[propertyIndex].source.url
+    }))
+  }));
+  const plain = [
+    "HomeLens evidence review of " + reviews.length + " explicitly supplied sourced property record(s).",
+    "LIMITATION: HomeLens did not retrieve these URLs or inspect photographs; cited attributes were supplied by the caller. A URL alone is not evidence that the claimed attribute appears on the linked page.",
+    "No listing availability was independently confirmed. Missing or ambiguous requirements remain unknown.",
+    ...rows.map(row => row.criterion + " (" + row.importance + "): " +
+      row.findings.map(f => f.address + " = " + f.status +
+        (f.actual === undefined ? "" : " (" + f.actual + ")") +
+        (f.nextAction ? "; next: " + f.nextAction : "") +
+        " [reported source: " + f.sourceUrl + "]").join(" | ")),
+    "Source ledger: " + sourceLedger.map(s => s.property + " — " + s.publisher +
+      " (" + s.observedAt + ") " + s.url).join(" | ")
+  ].join("\n");
+  return {
+    content: [{ type: "text" as const, text: plain }],
+    structuredContent: {
+      kind: "sourced-property-review",
+      criteria: data.criteria,
+      properties: reviews,
+      ...(comparison ? { comparison } : {}),
+      rows,
+      sourceLedger,
+      reviewedAt: data.reviewedAt,
+      limitation: "Caller-supplied observations; source URLs and photographs were not inspected by HomeLens.",
+      listingAvailability: "unknown"
+    }
+  };
+}
