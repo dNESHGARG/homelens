@@ -5,7 +5,18 @@ type Criterion = { id: string; title: string; target: string; importance: Import
 type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
 type DecisionDetail = { criterion: { id: string; userText: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
-type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput) };
+type ComparisonOutput = {
+  kind: "property-comparison";
+  properties: PropertyDecisionOutput[];
+  rows: { criterion: { id: string; userText: string; importance: Importance }; cells: {
+    propertyKey: string; status: DecisionDetail["status"]; actual?: number; explanation: string;
+    sourceReferences: { provider: string; reference: string; observedAt: string }[]; nextAction?: string
+  }[] }[];
+  summaries: { propertyKey: string; verifiedMusts: number; contradictedMusts: number;
+    unknownMusts: number; conflictingMusts: number; excluded: boolean }[];
+  disclosure: string;
+};
+type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput) };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -31,6 +42,7 @@ let activeTab = "exact";
 let connected = false;
 let requestPending = false;
 let assessedProperty: PropertyDecisionOutput | undefined;
+let comparison: ComparisonOutput | undefined;
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -114,6 +126,43 @@ function showTab(tab: string): void {
     verify: "Properties missing evidence about a must-have will appear here, separate from confirmed matches."
   };
   const results = $<HTMLDivElement>("#results");
+  if (comparison) {
+    const items = comparison.properties.map((property, index) => ({
+      property, key: property.property.provider + ":" + property.property.sourceId, index
+    }));
+    const table = element("div", "result-layout");
+    const heading = element("strong", "", "Compare " + items.length + " supplied properties");
+    const intro = element("p", "helper", comparison.disclosure);
+    const headers = element("div", "compare-row");
+    headers.append(element("strong", "", "Criterion"));
+    for (const item of items) {
+      const cell = element("div", "");
+      cell.append(element("strong", "", item.property.property.address),
+        element("p", "helper", "Property " + (item.index + 1) + ": " + item.key),
+        element("p", "helper", "Attribute fit: " + item.property.classification.replaceAll("-", " ")));
+      headers.append(cell);
+    }
+    table.append(headers);
+    for (const row of comparison.rows) {
+      const line = element("div", "compare-row");
+      line.append(element("strong", "", row.criterion.userText +
+        (row.criterion.importance === "must" ? " · Required" : " · Preference")));
+      for (const cell of row.cells) {
+        const wrapper = element("div", "compare-cell");
+        wrapper.append(element("strong", "", cell.status),
+          element("p", "", cell.explanation));
+        for (const source of cell.sourceReferences) {
+          wrapper.append(element("p", "helper", source.provider + "/" + source.reference +
+            " · observed " + source.observedAt));
+        }
+        if (cell.nextAction) wrapper.append(element("p", "helper", "Verify: " + cell.nextAction));
+        line.append(wrapper);
+      }
+      table.append(line);
+    }
+    results.replaceChildren(heading, intro, table);
+    return;
+  }
   const group = assessedProperty?.classification === "confirmed-property-fit" ? "exact" :
     assessedProperty?.classification === "known-mismatch" ? "near" : "verify";
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
@@ -151,9 +200,18 @@ function showTab(tab: string): void {
 function render(result: PreviewResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  if ("kind" in response && response.kind === "property-comparison") {
+    comparison = response;
+    assessedProperty = undefined;
+    $<HTMLSpanElement>("#data-indicator").textContent = "Comparison · supplied evidence";
+    showTab("verify");
+    updateStatus("Compared supplied properties. Active listing status is unknown; no overall winner inferred.");
+    return;
+  }
   if ("property" in response && Array.isArray(response.criteria)) {
     // Render explicitly handed-off evidence. This does not create a listing or map pin.
     assessedProperty = response;
+    comparison = undefined;
     $<HTMLSpanElement>("#data-indicator").textContent = "Supplied property evidence";
     const group = assessedProperty.classification === "confirmed-property-fit" ? "exact" :
       assessedProperty.classification === "known-mismatch" ? "near" : "verify";
@@ -162,6 +220,8 @@ function render(result: PreviewResult): void {
     return;
   }
   if (!("criteria" in response) || Array.isArray(response.criteria)) return;
+  comparison = undefined;
+  assessedProperty = undefined;
   if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
     selectMode(response.criteria.transaction);
   }
