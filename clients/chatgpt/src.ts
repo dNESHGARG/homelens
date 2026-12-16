@@ -1,14 +1,15 @@
-import { App } from "@modelcontextprotocol/ext-apps";
+import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
 type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
-type DecisionDetail = { criterion: { id: string; userText: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
+type DecisionDetail = { criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
 type ComparisonOutput = {
   kind: "property-comparison";
+  criteria: DecisionDetail["criterion"][];
   properties: PropertyDecisionOutput[];
-  rows: { criterion: { id: string; userText: string; importance: Importance }; cells: {
+  rows: { criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; cells: {
     propertyKey: string; status: DecisionDetail["status"]; actual?: number; explanation: string;
     sourceReferences: { provider: string; reference: string; observedAt: string }[]; nextAction?: string
   }[] }[];
@@ -29,13 +30,7 @@ const summary = $<HTMLDivElement>("#summary");
 const status = $<HTMLDivElement>("#status");
 const submit = $<HTMLButtonElement>("#submit");
 const newForm = $<HTMLFormElement>("#new-criterion");
-const defaults: Criterion[] = [
-  { id: "beds", title: "Bedrooms", target: "3–4", importance: "must", sourceSupport: "unknown" },
-  { id: "baths", title: "Bathrooms", target: "3+", importance: "must", sourceSupport: "unknown" },
-  { id: "area", title: "Living area", target: "2,000+ sq ft", importance: "prefer", sourceSupport: "unknown" },
-  { id: "garage", title: "Garage", target: "2+ cars", importance: "must", sourceSupport: "unknown" },
-  { id: "view", title: "Sunset water view", target: "Bay sunset view", importance: "prefer", sourceSupport: "unknown" }
-];
+const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
 let search: SearchState = { transaction: "buy", city: "Oakland", criteria: cloneDefaults() };
 let activeTab = "exact";
@@ -112,55 +107,86 @@ function selectMode(mode: "buy" | "rent"): void {
   });
   renderSummary();
 }
+/** Decision tools carry the active criteria; never display unrelated fixture defaults. */
+function syncDecisionCriteria(items: DecisionDetail["criterion"][]): void {
+  search.criteria = items.map(item => ({
+    id: item.id,
+    title: item.userText.trim() || item.field,
+    target: item.target,
+    importance: item.importance,
+    sourceSupport: "unknown" as const
+  }));
+  renderCriteria();
+}
+function evidenceDetails(sources: { provider: string; reference: string; observedAt: string }[], explanation: string, nextAction?: string): HTMLElement {
+  const details = element("details", "evidence-details");
+  const trigger = element("summary", "", "Evidence & next steps");
+  const info = element("div", "evidence-body");
+  info.append(element("p", "", explanation));
+  if (sources.length) {
+    for (const source of sources) info.append(element("p", "helper",
+      "Source-reported observation (not independently checked): " + source.provider + "/" +
+      source.reference + " · " + source.observedAt));
+  } else info.append(element("p", "helper", "No independently verified supporting evidence."));
+  if (nextAction) info.append(element("p", "helper", "Next: " + nextAction));
+  details.append(trigger, info);
+  return details;
+}
 function showTab(tab: string): void {
   activeTab = tab;
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
     button.setAttribute("aria-selected", String(button.dataset.tab === tab));
   });
-  const headings: Record<string, string> = {
-    exact: "No confirmed matches yet", near: "No near matches yet", verify: "Nothing to verify yet"
-  };
-  const descriptions: Record<string, string> = {
-    exact: "No properties have been retrieved. Confirmed matches require evidence for every must-have.",
-    near: "Once live listings are available, homes with known trade-offs will be shown here without changing your criteria.",
-    verify: "Properties missing evidence about a must-have will appear here, separate from confirmed matches."
-  };
   const results = $<HTMLDivElement>("#results");
   if (comparison) {
+    const toggle = element("button", "secondary comparison-edit-toggle", "Edit criteria");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(document.body.classList.contains("criteria-expanded")));
+    toggle.addEventListener("click", () => {
+      const expanded = document.body.classList.toggle("criteria-expanded");
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "Hide criteria" : "Edit criteria";
+    });
+    const table = element("div", "comparison-table");
+    table.setAttribute("role", "table");
+    table.style.setProperty("--property-count", String(comparison.properties.length));
     const items = comparison.properties.map((property, index) => ({
       property, key: property.property.provider + ":" + property.property.sourceId, index
     }));
-    const table = element("div", "result-layout");
-    const heading = element("strong", "", "Compare " + items.length + " supplied properties");
-    const intro = element("p", "helper", comparison.disclosure);
-    const headers = element("div", "compare-row");
-    headers.append(element("strong", "", "Criterion"));
+    const header = element("div", "comparison-row comparison-header");
+    header.setAttribute("role", "row");
+    header.append(element("strong", "", "Requirement"));
     for (const item of items) {
-      const cell = element("div", "");
-      cell.append(element("strong", "", item.property.property.address),
-        element("p", "helper", "Property " + (item.index + 1) + ": " + item.key),
-        element("p", "helper", "Attribute fit: " + item.property.classification.replaceAll("-", " ")));
-      headers.append(cell);
+      const head = element("div", "comparison-property");
+      head.append(element("strong", "", item.property.property.address),
+        element("small", "", "Property " + (item.index + 1) + " · " +
+          item.property.classification.replaceAll("-", " ")));
+      header.append(head);
     }
-    table.append(headers);
+    table.append(header);
     for (const row of comparison.rows) {
-      const line = element("div", "compare-row");
-      line.append(element("strong", "", row.criterion.userText +
-        (row.criterion.importance === "must" ? " · Required" : " · Preference")));
-      for (const cell of row.cells) {
-        const wrapper = element("div", "compare-cell");
-        wrapper.append(element("strong", "", cell.status),
-          element("p", "", cell.explanation));
-        for (const source of cell.sourceReferences) {
-          wrapper.append(element("p", "helper", source.provider + "/" + source.reference +
-            " · observed " + source.observedAt));
-        }
-        if (cell.nextAction) wrapper.append(element("p", "helper", "Verify: " + cell.nextAction));
+      const line = element("div", "comparison-row");
+      line.setAttribute("role", "row");
+      line.append(element("strong", "comparison-label", row.criterion.userText +
+        (row.criterion.importance === "must" ? " · Required" : " · Preferred")));
+      for (const [index, cell] of row.cells.entries()) {
+        const wrapper = element("div", "comparison-cell");
+        wrapper.append(element("span", "comparison-cell-name", items[index].property.property.address));
+        const statusLabel = cell.status === "verified" ? "Source-supported" :
+          cell.status === "unknown" ? "Needs verification" : cell.status;
+        wrapper.append(element("strong", "evidence-status evidence-" + cell.status, statusLabel));
+        if (cell.actual !== undefined) wrapper.append(element("span", "actual", String(cell.actual)));
+        wrapper.append(evidenceDetails(cell.sourceReferences, cell.explanation, cell.nextAction));
         line.append(wrapper);
       }
       table.append(line);
     }
-    results.replaceChildren(heading, intro, table);
+    results.replaceChildren(
+      toggle,
+      element("strong", "", "Side-by-side · " + items.length + " supplied properties"),
+      element("p", "helper", "Source-supported means reported by the supplied evidence, not independently verified. No market-wide winner is established."),
+      table
+    );
     return;
   }
   const group = assessedProperty?.classification === "confirmed-property-fit" ? "exact" :
@@ -171,26 +197,34 @@ function showTab(tab: string): void {
   });
   if (assessedProperty && tab === group) {
     const heading = element("strong", "", assessedProperty.property.address);
-    const label = element("p", "", "Property attribute assessment: " + assessedProperty.classification.replaceAll("-", " ") + ". Availability: not verified.");
-    const caption = element("p", "", "Source: " + assessedProperty.property.provider + " / " + assessedProperty.property.sourceId);
-    const list = element("div", "result-layout");
+    const label = element("p", "helper", "Attribute assessment: " +
+      assessedProperty.classification.replaceAll("-", " ") +
+      ". Source reports are not independently validated; listing availability is unknown.");
+    const list = element("div", "compact-evidence-list");
     for (const item of assessedProperty.criteria) {
-      const card = element("div", "criterion");
-      card.append(element("strong", "", item.criterion.userText + " — " + item.status),
-        element("p", "", item.explanation));
-      for (const observation of item.evidence) {
-        const source = observation.source;
-        card.append(element("p", "helper", source.provider + " / " + source.reference + ", observed " + source.observedAt));
-      }
-      if (item.nextAction) card.append(element("p", "helper", "Verify: " + item.nextAction));
+      const card = element("div", "compact-evidence-row");
+      const headline = element("div", "evidence-headline");
+      headline.append(element("strong", "", item.criterion.userText),
+        element("span", "evidence-status evidence-" + item.status,
+          item.status === "verified" ? "Source-supported" :
+          item.status === "unknown" ? "Needs verification" : item.status));
+      card.append(headline, evidenceDetails(item.evidence.map(e => e.source), item.explanation, item.nextAction));
       list.append(card);
     }
     const warnings = element("p", "helper", assessedProperty.dataWarnings.length
       ? "Data limitations: " + assessedProperty.dataWarnings.join("; ")
       : "Property record only; listing activity is not established.");
-    results.replaceChildren(heading, label, caption, list, warnings);
+    results.replaceChildren(heading, label, list, warnings);
     return;
   }
+  const headings: Record<string, string> = {
+    exact: "No confirmed matches yet", near: "No near matches yet", verify: "Nothing to verify yet"
+  };
+  const descriptions: Record<string, string> = {
+    exact: "No properties have been retrieved. Confirmed matches require evidence for every must-have.",
+    near: "Homes with known trade-offs will appear here without changing your criteria.",
+    verify: "Properties missing evidence about a must-have appear here."
+  };
   results.replaceChildren(
     element("div", "empty-art", "⌂"),
     element("strong", "", headings[tab] || headings.exact),
@@ -203,6 +237,9 @@ function render(result: PreviewResult): void {
   if ("kind" in response && response.kind === "property-comparison") {
     comparison = response;
     assessedProperty = undefined;
+    document.body.classList.add("comparison-mode");
+    document.body.classList.remove("criteria-expanded");
+    syncDecisionCriteria(response.criteria);
     $<HTMLSpanElement>("#data-indicator").textContent = "Comparison · supplied evidence";
     showTab("verify");
     updateStatus("Compared supplied properties. Active listing status is unknown; no overall winner inferred.");
@@ -212,6 +249,8 @@ function render(result: PreviewResult): void {
     // Render explicitly handed-off evidence. This does not create a listing or map pin.
     assessedProperty = response;
     comparison = undefined;
+    document.body.classList.remove("comparison-mode", "criteria-expanded");
+    syncDecisionCriteria(response.criteria.map(item => item.criterion));
     $<HTMLSpanElement>("#data-indicator").textContent = "Supplied property evidence";
     const group = assessedProperty.classification === "confirmed-property-fit" ? "exact" :
       assessedProperty.classification === "known-mismatch" ? "near" : "verify";
@@ -222,6 +261,7 @@ function render(result: PreviewResult): void {
   if (!("criteria" in response) || Array.isArray(response.criteria)) return;
   comparison = undefined;
   assessedProperty = undefined;
+  document.body.classList.remove("comparison-mode", "criteria-expanded");
   if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
     selectMode(response.criteria.transaction);
   }
@@ -258,7 +298,44 @@ newForm.addEventListener("submit", event => {
   search.criteria.push({ id: "custom-" + String(Date.now()) + "-" + String(search.criteria.length), title, target, importance, sourceSupport: "unknown" });
   newForm.reset(); newForm.hidden = true; renderCriteria();
 });
-const app = new App({ name: "HomeLens", version: "0.2.0" });
+const app = new App({ name: "HomeLens", version: "0.2.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+
+/** Respect host-provided typography, colors, appearance, and display modes.
+ * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
+ */
+function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): void {
+  if (!context) return;
+  document.documentElement.dataset.host = "embedded";
+  if (context.theme) {
+    document.documentElement.dataset.theme = context.theme;
+    applyDocumentTheme(context.theme);
+  }
+  if (context.styles?.variables) applyHostStyleVariables(context.styles.variables);
+  if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
+  const inset = context.safeAreaInsets;
+  if (inset) {
+    const main = document.querySelector<HTMLElement>("main");
+    if (main) {
+      main.style.paddingTop = "max(12px, " + inset.top + "px)";
+      main.style.paddingRight = "max(12px, " + inset.right + "px)";
+      main.style.paddingBottom = "max(12px, " + inset.bottom + "px)";
+      main.style.paddingLeft = "max(12px, " + inset.left + "px)";
+    }
+  }
+  const fullscreen = document.querySelector<HTMLButtonElement>("#expand-view");
+  if (fullscreen) {
+    fullscreen.hidden = !context.availableDisplayModes?.includes("fullscreen");
+    fullscreen.textContent = context.displayMode === "fullscreen" ? "Exit expanded view" : "Expand view";
+  }
+  document.documentElement.dataset.displayMode = context.displayMode || "inline";
+}
+app.onhostcontextchanged = context => applyHostAppearance(context);
+$<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
+  const context = app.getHostContext();
+  const desired = context?.displayMode === "fullscreen" ? "inline" : "fullscreen";
+  if (!context?.availableDisplayModes?.includes(desired)) return;
+  await app.requestDisplayMode({ mode: desired });
+});
 app.ontoolresult = value => render(value as PreviewResult);
 submit.addEventListener("click", async () => {
   search.city = city.value.trim();
@@ -276,6 +353,7 @@ submit.addEventListener("click", async () => {
 });
 renderCriteria(); showTab(activeTab);
 app.connect().then(() => {
+  applyHostAppearance(app.getHostContext());
   connected = true;
   updateStatus("Connected. Edit criteria and review your search. Live property retrieval is not yet enabled.");
 }).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));

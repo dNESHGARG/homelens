@@ -20,3 +20,14 @@ Use a spreadsheet/report with item-level raw observations, not a fabricated winn
 ## Gate
 
 Do not claim HomeLens is better until measured. Candidate improvement is a hypothesis and should be rejected if evidence does not justify complexity or recurring provider costs.
+
+
+## Live UI observation and next controlled run — 2026-12-16
+
+- Plain ChatGPT can generate editable requirements and detailed housing research without the HomeLens MCP widget; custom generated controls are not a differentiator by themselves.
+- HomeLens Enhanced successfully connected to ChatGPT Desktop and invoked search-preview, evidence-evaluation and comparison MCP tools on fictional inputs.
+- The live search-preview showed five mandatory criteria accurately, but appeared as a large light-themed embedded page in ChatGPT dark mode, unlike ChatGPT's native generated controls.
+- Earlier comparison runs showed only Property A inside the narrow widget; both houses appeared in ordinary ChatGPT narrative below it. A committed responsive-widget change remains **unverified by live screenshots of a comparison**.
+- These observations are qualitative and cannot establish comparative claim accuracy or product superiority.
+
+**Next experiment:** Choose 2–3 real properties with permitted source links and identical source evidence available to both approaches. Run baseline ChatGPT versus ChatGPT + HomeLens with the same five constraints and compare (1) wrong/missing hard requirements, (2) unsupported Bay Bridge view and garage claims, (3) source provenance and freshness, (4) appropriate unknowns, (5) actionable next verification steps, and (6) number of interactions needed for a usable decision. Explicitly separate user-provided facts from verified original sources and score both methods with the same rubric.

@@ -20,3 +20,38 @@ test("user can adjust requirements and buy or rent without hardwired source", ()
   assert.match(src, /selectMode/);
   assert.doesNotMatch(src, /RENTCAST_API_KEY|api\.rentcast\.io/);
 });
+
+test("decision widgets derive criteria from tool results instead of fictional defaults", () => {
+  assert.match(src, /const defaults: Criterion\[\] = \[\]/);
+  assert.match(src, /syncDecisionCriteria\(response\.criteria\)/);
+  assert.match(src, /syncDecisionCriteria\(response\.criteria\.map\(item => item\.criterion\)\)/);
+  assert.doesNotMatch(src, /Sunset water view|Bay sunset view|3–4/);
+});
+test("comparison is a compact, evidence-aware matrix rather than tall evidence cards", () => {
+  assert.match(src, /comparison-table/);
+  assert.match(src, /comparison\.properties\.length/);
+  assert.match(src, /evidenceDetails\(cell\.sourceReferences/);
+  assert.match(src, /details", "evidence-details"/);
+  assert.match(src, /Source-supported means reported by the supplied evidence, not independently verified/);
+  assert.match(html, /\.comparison-row/);
+  assert.match(html, /\.compact-evidence-row/);
+});
+
+test("host-adaptive widget uses MCP host colors, typography and supported display modes", () => {
+  assert.match(src, /applyHostStyleVariables\(context\.styles\.variables\)/);
+  assert.match(src, /applyHostFonts\(context\.styles\.css\.fonts\)/);
+  assert.match(src, /app\.getHostContext\(\)/);
+  assert.match(src, /app\.requestDisplayMode/);
+  assert.match(src, /context\.availableDisplayModes/);
+  assert.match(html, /id="expand-view"/);
+  assert.match(html, /\[data-host="embedded"\]/);
+  assert.match(html, /var\(--color-text-primary/);
+});
+test("comparison prioritizes usable width and stacks both properties in narrow host frames", () => {
+  assert.match(src, /comparison-mode/);
+  assert.match(src, /criteria-expanded/);
+  assert.match(src, /comparison-cell-name/);
+  assert.match(html, /body\.comparison-mode \.shell/);
+  assert.match(html, /body\.comparison-mode \.comparison-row\{min-width:0;grid-template-columns:1fr\}/);
+  assert.match(html, /body\.comparison-mode \.shell > section\[aria-label="Search criteria"\]\{display:none\}/);
+});

@@ -6,11 +6,104 @@
 :root{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:light dark;--ink:var(--color-text-primary,#172d2b);--muted:var(--color-text-secondary,#627270);--bg:var(--color-background-primary,#f8faf7);--panel:var(--color-background-secondary,#eef3ef);--line:color-mix(in srgb,var(--ink) 13%,transparent);--accent:#217864;--accent-soft:#e3f3ed;--warn:#ae6c19;--radius:16px}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.56}main{max-width:1070px;margin:0 auto;padding:22px 24px 30px}.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:10px;font-weight:750;color:var(--accent)}h1{font-size:clamp(24px,3.4vw,33px);letter-spacing:-.045em;line-height:1.12;margin:8px 0 8px}h2{font-size:15px;letter-spacing:-.02em;margin:0}p{margin:0;line-height:1.55}.sub{color:var(--muted);font-size:13px;max-width:680px}.top{display:flex;align-items:start;justify-content:space-between;gap:16px;margin-bottom:20px}.logo{display:flex;align-items:center;gap:9px;font-weight:750;letter-spacing:-.03em}.mark{width:29px;height:29px;border-radius:10px;background:var(--accent);color:white;display:grid;place-items:center;font-size:17px}.mode{display:flex;border:1px solid var(--line);padding:3px;border-radius:11px;background:var(--panel);gap:2px}.mode button{border:0;background:transparent;padding:8px 13px;border-radius:8px;font-size:13px;font-weight:650;color:var(--muted)}.mode button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px #0002}
 .shell{display:grid;grid-template-columns:minmax(250px,350px) minmax(0,1fr);gap:16px}.panel{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.panel-pad{padding:18px}.panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.count{font-size:11px;color:var(--muted);white-space:nowrap}.pill{display:inline-flex;gap:5px;align-items:center;font-size:10px;padding:5px 8px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-weight:700}.form-label{display:block;font-weight:700;font-size:11px;margin-bottom:7px;color:var(--muted)}.field{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);outline-offset:2px}.search-row{margin-bottom:16px}.rule{height:1px;background:var(--line);margin:16px 0}.criterion{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:9px}.criterion-top{display:flex;justify-content:space-between;align-items:center;gap:6px}.criterion-title{font-size:12px;font-weight:750}.criterion-controls{display:flex;gap:6px;align-items:center}.criterion-controls select{font-size:11px;padding:6px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg)}.criterion-controls button{border:0;background:transparent;color:var(--muted);padding:4px 6px;border-radius:7px;font-size:16px}.criterion-controls button:hover{background:var(--panel)}.criterion-target{display:flex;align-items:center;gap:8px;margin-top:10px}.criterion-target input{width:100%;min-width:0;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:12px}.criterion-meta{font-size:10px;color:var(--muted);margin-top:7px}.secondary{color:var(--accent);background:transparent;border:1px dashed color-mix(in srgb,var(--accent) 47%,transparent);font-size:12px;border-radius:10px;padding:9px 11px;font-weight:700}.secondary:hover{background:var(--panel)}.primary{width:100%;background:var(--accent);color:#fff;font-size:13px;font-weight:750;border:0;border-radius:11px;padding:13px 14px}.primary:hover{filter:brightness(.95)}.helper{font-size:11px;color:var(--muted);margin-top:9px}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}.summary span{padding:6px 9px;background:var(--panel);border-radius:8px;font-size:11px;font-weight:650}.tabs{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--panel);margin-bottom:16px}.tabs button{border:0;background:transparent;border-radius:8px;padding:9px 10px;font-size:11px;font-weight:700;color:var(--muted);flex:1}.tabs button[aria-selected=true]{color:var(--ink);background:var(--bg);box-shadow:0 1px 4px #0001}.empty{border:1px dashed var(--line);border-radius:13px;padding:36px 22px;text-align:center;background:color-mix(in srgb,var(--panel) 48%,transparent)}.empty-art{width:58px;height:58px;margin:0 auto 16px;border:1px solid var(--line);border-radius:17px;display:grid;place-items:center;font-size:29px;background:var(--bg)}.empty strong{display:block;font-size:14px;margin-bottom:8px}.empty p{font-size:12px;color:var(--muted);max-width:390px;margin:auto}.map{border:1px solid var(--line);background:radial-gradient(circle at 35% 20%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 50%),var(--panel);border-radius:13px;height:206px;display:grid;place-items:center;text-align:center;padding:18px}.map strong{font-size:13px}.map p{font-size:11px;color:var(--muted);max-width:270px;margin:6px auto 0}.result-layout{display:grid;gap:16px}.flag{font-size:11px;color:var(--warn);font-weight:700}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}#status{font-size:12px;color:var(--muted);line-height:1.5;margin:12px 0}#status[role=alert]{color:#b34036}.text-button{font-size:11px;color:var(--accent);background:transparent;border:0;font-weight:750;padding:4px}.new-criterion{display:grid;gap:7px;padding:11px;border:1px dashed var(--line);border-radius:12px;margin-top:10px}.new-criterion[hidden]{display:none}.new-criterion-buttons{display:flex;gap:7px}.new-criterion-buttons button{flex:1}.notice{padding:10px 12px;background:var(--panel);border-radius:10px;font-size:11px;color:var(--muted);margin-top:16px}.result-actions{display:flex;gap:8px}.result-actions button{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:7px 10px;color:var(--ink);font-size:11px;font-weight:700}.compare-row{display:grid;grid-template-columns:minmax(115px,.8fr) repeat(3,minmax(140px,1fr));gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}.compare-row:has(> :nth-child(3):last-child){grid-template-columns:minmax(115px,.8fr) repeat(2,minmax(140px,1fr))}.compare-cell{min-width:0}.compare-cell p{font-size:11px;margin-top:5px}.compare-row strong{font-size:12px}#results:has(.compare-row){text-align:left;overflow-x:auto;padding:16px}.compare-row>.helper{font-size:10px}
+/* Decision views: compact, source-aware, responsive property comparison. */
+.comparison-table{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.comparison-row{display:grid;grid-template-columns:minmax(125px,.85fr) repeat(var(--property-count,2),minmax(140px,1fr));align-items:stretch;border-bottom:1px solid var(--line);gap:0;font-size:12px}
+.comparison-row:last-child{border-bottom:0}
+.comparison-row>*{min-width:0;padding:10px;border-right:1px solid var(--line);overflow-wrap:anywhere}
+.comparison-row>*:last-child{border-right:0}
+.comparison-header{background:var(--panel)}
+.comparison-property small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.comparison-label{font-size:11px}
+.comparison-cell{display:grid;align-content:start;gap:5px}
+.actual{font-size:11px;color:var(--muted)}
+.evidence-status{font-size:11px;font-weight:750}
+.evidence-verified{color:var(--accent)}
+.evidence-unknown,.evidence-conflicting{color:var(--warn)}
+.evidence-contradicted{color:#b34036}
+.evidence-details{font-size:11px;color:var(--muted)}
+.evidence-details summary{cursor:pointer;font-size:10px;color:var(--accent);font-weight:700}
+.evidence-body{padding:7px 0 0;line-height:1.45}
+.evidence-body p{margin:5px 0;overflow-wrap:anywhere}
+.compact-evidence-list{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;margin-top:10px}
+.compact-evidence-row{padding:11px 12px;border-bottom:1px solid var(--line)}
+.compact-evidence-row:last-child{border-bottom:0}
+.evidence-headline{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:5px}
+#results:has(.comparison-table){padding:14px;text-align:left;overflow-x:auto}
+@media(max-width:700px){.comparison-table{overflow-x:auto}.comparison-row{min-width:570px}}
+
 @media(max-width:700px){.compare-row{min-width:620px}main{padding:15px}.shell{grid-template-columns:1fr}.top{flex-wrap:wrap}.panel-pad{padding:14px}.map{height:150px}}
 @media(prefers-color-scheme:dark){:root{--accent:#8fd8bd;--accent-soft:#16382f;--warn:#efc37e}}
+
+/* Theme tokens: runtime host values win in embedded mode; HomeLens fallback stays standalone. */
+:root{
+  --ink:var(--color-text-primary,#172d2b);
+  --muted:var(--color-text-secondary,#627270);
+  --bg:var(--color-background-primary,#f8faf7);
+  --panel:var(--color-background-secondary,#eef3ef);
+  --accent:var(--color-text-link,#217864);
+}
+:root[data-host="embedded"]{
+  font-family:var(--font-sans,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+  --ink:var(--color-text-primary,var(--foreground,#181818));
+  --muted:var(--color-text-secondary,#666);
+  --bg:var(--color-background-primary,var(--background,#fff));
+  --panel:var(--color-background-secondary,#f5f5f5);
+  --accent:var(--color-text-link,var(--color-text-primary,#181818));
+  --line:var(--color-border-primary,color-mix(in srgb,var(--ink) 13%,transparent));
+}
+:root[data-host="embedded"] body{font-family:inherit;background:var(--bg);color:var(--ink)}
+:root[data-host="embedded"] .mark{background:var(--ink);color:var(--bg)}
+:root[data-host="embedded"] .primary{background:var(--ink);color:var(--bg)}
+:root[data-host="embedded"] .secondary{color:var(--ink);border:1px solid var(--line)}
+:root[data-host="embedded"] .evidence-verified{color:var(--ink)}
+:root[data-host="embedded"] .evidence-details summary{color:var(--ink)}
+:root[data-theme="dark"]{color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light}
+/* Fill the width actually granted by the host iframe. There is no assumption
+   that an inline widget is as wide as the ChatGPT desktop window. */
+html,body{width:100%;min-width:0}
+main{max-width:none;width:100%;padding:clamp(10px,2vw,22px)}
+.shell{min-width:0;grid-template-columns:minmax(0,350px) minmax(0,1fr)}
+.shell>*{min-width:0}
+.result-layout{min-width:0}
+#results{min-width:0}
+.comparison-table{width:100%;max-width:100%;overflow:visible}
+.comparison-row{grid-template-columns:minmax(0,1fr) repeat(var(--property-count,2),minmax(0,1fr));min-width:0}
+.comparison-cell-name{display:none}
+.comparison-edit-toggle{display:block;margin-bottom:12px}
+body.comparison-mode .shell{grid-template-columns:minmax(0,1fr)}
+body.comparison-mode .shell > section[aria-label="Search criteria"]{display:none}
+body.comparison-mode.criteria-expanded .shell > section[aria-label="Search criteria"]{display:block}
+body.comparison-mode .result-layout > section:last-child{display:none}
+body.comparison-mode .panel{border:0}
+body.comparison-mode .panel-pad{padding:10px}
+body.comparison-mode #results:has(.comparison-table){padding:8px 0;overflow:visible}
+body.comparison-mode .tabs{display:none}
+body.comparison-mode .comparison-table{margin-top:14px}
+body.comparison-mode .comparison-row>*{padding:12px 10px}
+body.comparison-mode .comparison-header{background:var(--panel)}
+body.comparison-mode .comparison-property small{font-size:11px}
+@container (max-width:540px){.comparison-row{grid-template-columns:1fr}}
+@media(max-width:650px){
+  .shell{grid-template-columns:1fr}
+  body.comparison-mode .comparison-row{min-width:0;grid-template-columns:1fr}
+  body.comparison-mode .comparison-header{display:none}
+  body.comparison-mode .comparison-row{border-bottom:1px solid var(--line);padding:10px 0}
+  body.comparison-mode .comparison-row>*{border:0;padding:5px 10px}
+  body.comparison-mode .comparison-label{font-size:12px}
+  body.comparison-mode .comparison-cell{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);align-items:start;gap:4px}
+  body.comparison-mode .comparison-cell-name{display:block;grid-row:span 3;font-size:11px;font-weight:650;color:var(--muted)}
+  body.comparison-mode .comparison-cell .evidence-details{grid-column:2}
+  body.comparison-mode .comparison-cell .actual{grid-column:2}
+}
+@media(min-width:651px){
+  body.comparison-mode.criteria-expanded .shell{grid-template-columns:minmax(0,280px) minmax(0,1fr)}
+}
+#expand-view[hidden]{display:none}
 </style>
 </head><body><main>
-<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
+<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
 <div class="shell"><section class="panel panel-pad" aria-label="Search criteria">
  <div class="panel-header"><h2>Your criteria</h2><span class="count" id="criteria-count"></span></div>
  <div class="search-row"><label class="form-label" for="city">Where are you looking?</label><input class="field" id="city" value="Oakland" maxlength="100" placeholder="City or region"></div>

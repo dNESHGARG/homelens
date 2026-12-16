@@ -81,3 +81,36 @@ HomeLens differentiates through **trustworthy listing evidence + decision intell
 - Longer-term: authorized multi-source reconciliation and revalidation. Do not promise provider-independent factual accuracy with one source.
 
 The product should not imply knowledge of Hiring Cafe's proprietary implementation; data normalization and freshness are an observed competitive-quality benchmark to investigate.
+
+
+## 2026-12-16 — Live ChatGPT decision-widget acceptance findings
+
+ChatGPT Desktop successfully invoked `preview_home_search`, `evaluate_property_evidence`, and `compare_property_evidence` through the HomeLens Enhanced MCP tunnel. Screenshots of this test exposed three P0 user-facing regressions.
+
+- **Criteria parity across tool calls:** Evaluation/comparison widgets must render the criteria actually supplied to that tool (target, importance, order, identity), never a disconnected set of demo defaults. Cross-turn continuity depends on the calling ChatGPT model passing the same criteria again; the MCP server remains stateless and must not claim persisted search memory.
+- **Decision comparison:** For 2–3 supplied candidates, show properties as comparable columns and criteria as compact rows. Surface differences and hard-requirement unknowns without burying them in repeated text. Source details and next verification actions may expand on request.
+- **Provenance language:** `verified` in the internal deterministic decision status means a sourced observation meets a declared numeric criterion; it is **not independent real-world verification**. The product UI must say “source-supported” or otherwise clearly distinguish user-provided scenario claims, provider observations, independently inspected proof, and unknowns. In particular, descriptions of photos that the system has not examined cannot prove a Bay Bridge view.
+- **Acceptance:** Replaying the Oakland five-must-have scenario shows five must-haves in preview, evaluation and comparison; both homes are visible in the comparison matrix; Property A's bridge view remains unknown; Property B's reported photo evidence is not asserted independently checked; no live listings or provider calls are fabricated.
+- **Deployment:** Changes to the widget require a rebuild and local MCP-server restart; ChatGPT may cache registered widget assets, so confirm the displayed version before accepting the live result.
+
+
+## Host-adaptive UI (2026-12-16)
+
+- **One decision engine, multiple visual shells.** The MCP core remains host-agnostic. The embedded widget uses supplied host theme, font and appearance tokens (ChatGPT in ChatGPT, Claude in Claude), while a future standalone website may use HomeLens-branded design tokens. Do not hardcode a ChatGPT identity by name when the host protocol provides capabilities.
+- **True host-contained responsiveness.** Fill the actual width of the host-provided widget frame; do not claim control over ChatGPT's surrounding chat-column width. Where supported, offer a fullscreen/expanded mode via the MCP display-mode protocol. At narrow widths, stack comparison per criterion so every property remains visible without horizontal scrolling; in expanded views use columns.
+- **Decision-first layout.** In comparisons, maximize result area and collapse the long editable-criteria panel behind an accessible toggle. Preserve all criteria and allow edits without data loss. Avoid oversized empty map placeholders when no verified coordinates exist.
+- **Accessibility and confidence:** native buttons, clear focus and labels, readable light/dark contrast, explicit source-supported versus independently verified wording, and expandable provenance.
+- **Acceptance:** test inline narrow frame and expanded wide frame, light/dark host context, 2- and 3-property comparisons, criteria toggle, and no hidden off-screen candidates. Host adaptation is subject to capabilities exposed by ChatGPT and Claude; don't imply either host guarantees full-screen availability.
+
+
+## Product-direction decision — native host UI, specialized evidence engine (2026-12-16)
+
+**Decision:** ChatGPT (and eventually Claude) should handle ordinary conversational presentation, source links, maps and generated interactive controls where available. HomeLens must not duplicate those generic capabilities solely to display its own branded search page. The HomeLens value proposition is reliable, reproducible property evaluation: retained user constraints, explicit source provenance, evidence confidence, conflicts, changed observations, decision trade-offs and a verification plan.
+
+**Core versus Enhanced boundary:** HomeLens MCP tools remain the accountable decision layer. Structured, host-renderable outputs should be the default; reserve a custom MCP widget for a genuinely differentiated interaction that the host cannot render adequately, such as a claim-by-claim comparison or evidence inspection. The existing large search widget is a test prototype, not the mandatory product interface. A standalone HomeLens website may have its own branding later, and Claude should use native Claude styles if a supported host UI is built.
+
+**User-observed test:** In ChatGPT Desktop, both the custom HomeLens preview and ChatGPT's own dark-themed editable search controls were demonstrated. The custom preview showed the correct five mandatory Oakland requirements but still appeared as a separate large light-themed page inside dark ChatGPT. This demonstrates MCP invocation and criteria handling, **not** parity with host-native styling, responsive comparison or superior experience.
+
+**Data and UX rule:** Never restrict ChatGPT's ordinary allowed search/discovery merely to force a HomeLens-branded UI. Synthetic/no-provider tests are explicitly fixture tests, not the full product experience. Do not claim Enhanced can see ambient ChatGPT web or listing results; handoff must be explicit. Every user-facing evidence status must distinguish a report from independently verified property facts.
+
+**Acceptance gate:** Demonstrate the same source-permitted real-property task without and with HomeLens, score source-backed precision, requirement preservation, useful verification actions, decision reproducibility and user effort. If no measurable benefit emerges, trim the feature rather than build more UI.

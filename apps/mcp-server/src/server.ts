@@ -148,7 +148,10 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
 export function createHomeLensServer(): McpServer {
   const server = new McpServer({ name: "homelens", version: "0.2.0" });
 
-  registerAppResource(server, WIDGET_URI, WIDGET_URI, { mimeType: RESOURCE_MIME_TYPE },
+  registerAppResource(server, WIDGET_URI, WIDGET_URI, {
+    mimeType: RESOURCE_MIME_TYPE,
+    _meta: { ui: { prefersBorder: false, availableDisplayModes: ["inline", "fullscreen"] } }
+  },
     async () => ({
       contents: [{
         uri: WIDGET_URI,
