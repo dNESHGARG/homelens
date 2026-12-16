@@ -31,7 +31,9 @@ export class SharedMonthlyRequestBudget implements RequestBudget {
   private readonly fetcher: typeof fetch;
   private readonly clock: () => Date;
   private readonly namespace: string;
-  constructor(private readonly config: SharedBudgetConfig) {
+  private readonly config: SharedBudgetConfig;
+  constructor(config: SharedBudgetConfig) {
+    this.config = config;
     const url = new URL(config.redisRestUrl);
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("Redis endpoint must be a plain HTTPS URL");
     if (!config.redisRestToken.trim()) throw new Error("Redis secret is required");

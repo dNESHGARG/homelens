@@ -10,7 +10,9 @@ export interface AggregatedPropertySearch {
   possibleDuplicates: { sources: string[]; reason: string }[];
 }
 export class ParallelPropertyRepository {
-  constructor(private readonly providers: readonly PropertyRecordProvider[]) {
+  private readonly providers: readonly PropertyRecordProvider[];
+  constructor(providers: readonly PropertyRecordProvider[]) {
+    this.providers = providers;
     if (new Set(providers.map(provider => provider.id)).size !== providers.length) throw new Error("Duplicate provider ID");
   }
   async search(query: Readonly<PropertySearch>): Promise<AggregatedPropertySearch> {
