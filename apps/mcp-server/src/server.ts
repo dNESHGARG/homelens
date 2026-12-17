@@ -23,7 +23,7 @@ export const previewCriterionSchema = z.object({
 }).strict();
 
 export const previewInputSchema = z.object({
-  transaction: z.enum(["buy", "rent"]),
+  transaction: z.enum(["buy", "rent", "both"]),
   city: z.string().trim().min(2).max(100),
   criteria: z.array(previewCriterionSchema).max(30).default([])
     .refine(values => new Set(values.map(value => value.id)).size === values.length, "Criterion IDs must be unique")
