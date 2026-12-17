@@ -187,77 +187,97 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
   }
 }
 
+/** The active target, not a past sentence ("I prefer..."), names the control. */
+function rankCriterionLabel(criterion: RankCriterion): string {
+  const number = criterion.threshold?.toLocaleString("en-US");
+  const compare = criterion.comparison === "at-most" ? "At most " : "At least ";
+  const numericLabels: Record<string,string> = {
+    bedrooms: "bedrooms", bathrooms: "bathrooms", squareFeet: "sq ft living area",
+    garageSpaces: "garage spaces", lotSize: "sq ft lot", yearBuilt: "year built"
+  };
+  if (number !== undefined && criterion.field in numericLabels) {
+    return compare + number + " " + numericLabels[criterion.field];
+  }
+  return criterion.target.trim() || criterion.userText.trim() || "Requirement";
+}
 function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", "Properties · " + ranking.results.length);
+  const heading = element("strong", "", ranking.results.length + " properties");
   const notice = element("p", "helper",
-    "Based on caller-supplied historical records. HomeLens did not inspect the linked sources; current availability is unknown.");
+    "Property facts are caller-supplied, not independently checked. Market availability unknown unless specifically sourced.");
   const criteriaPanel = element("div", "compact-evidence-list");
   for (const criterion of ranking.criteria) {
     const row = element("div", "compact-evidence-row");
-    row.style.textAlign = "left";
     const top = element("div", "evidence-headline");
-    top.append(element("strong", "criterion-title", criterion.userText));
+    const title = rankCriterionLabel(criterion);
+    top.append(element("strong", "criterion-title", title));
     const selector = element("select");
-    selector.setAttribute("aria-label", criterion.userText + " importance");
-    selector.style.maxWidth = "145px";
+    selector.setAttribute("aria-label", title + " importance");
     for (const [value, label] of [["must", "Must have"], ["prefer", "Good to have"], ["open", "Not needed"]]) {
       const option = element("option", "", label); option.value = value;
-      option.selected = criterion.importance === value;
-      selector.append(option);
+      option.selected = criterion.importance === value; selector.append(option);
     }
     selector.addEventListener("change", () => {
       if (!ranking || rankingBusy) return;
       const modified = ranking.criteria.map(item => item.id === criterion.id
-        ? {...item, importance: selector.value as Importance}
-        : item);
+        ? {...item, importance: selector.value as Importance} : item);
       void updateRankedCriteria(modified);
     });
     top.append(selector);
-    row.append(top, element("p", "helper", criterion.target));
-    criteriaPanel.append(row);
+    row.append(top); criteriaPanel.append(row);
   }
-  const list = element("div", "compact-evidence-list");
+  const list = element("div", "property-list");
   for (const result of ranking.results) {
-    const row = element("div", "compact-evidence-row");
-    row.style.textAlign = "left";
+    const property = ranking.properties.find(item =>
+      item.source.publisher === result.decision.property.provider &&
+      item.source.recordId === result.decision.property.sourceId);
+    const card = element("article", "property-card");
     const head = element("div", "evidence-headline");
-    const address = element("a", "", result.decision.property.address);
+    const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
-    head.append(address);
-    const eligibility = result.eligibility === "eligible" ? "Eligible" :
+    const eligibility = result.eligibility === "eligible" ? "Physical criteria supported" :
       result.eligibility === "needs-verification" ? "Needs verification" :
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
-    head.append(element("strong", "evidence-status", eligibility));
-    row.append(head);
-    const fit = result.preferenceFit;
-    if (result.eligibility === "eligible" && fit.percent !== null) {
-      row.append(element("p", "helper", "Preferred criteria supported: " + fit.percent + "%"));
+    head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
+    card.append(head);
+    if (property) {
+      const facts = [
+        property.bedrooms === undefined ? undefined : property.bedrooms + " beds",
+        property.bathrooms === undefined ? undefined : property.bathrooms + " baths",
+        property.squareFeet === undefined ? undefined : property.squareFeet.toLocaleString("en-US") + " sq ft",
+        property.garageSpaces === undefined ? undefined : property.garageSpaces + " garage spaces"
+      ].filter((item): item is string => !!item);
+      if (facts.length) card.append(element("p", "property-facts", facts.join(" · ")));
     }
-    const unresolved = result.decision.criteria.filter(item =>
-      item.criterion.importance === "must" &&
+    const unmet = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
+      item.status === "contradicted");
+    const unknown = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
       (item.status === "unknown" || item.status === "conflicting"));
-    if (unresolved.length) row.append(element("p", "helper",
-      "Verification needed: " + unresolved.map(item => item.criterion.userText).join("; ")));
-    for (const detail of result.decision.criteria.filter(c => c.criterion.importance !== "open")) {
-      const p = element("p", "evidence-status evidence-" + detail.status,
-        detail.criterion.userText + ": " +
-        (detail.status === "verified" ? "Source-supported" :
-         detail.status === "contradicted" ? "Does not meet requirement" :
-         detail.status === "conflicting" ? "Conflicting evidence" : "Unknown"));
-      row.append(p);
+    if (unmet.length) card.append(element("p", "property-warning",
+      "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    if (unknown.length) card.append(element("p", "property-warning",
+      "Check: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    if (result.eligibility === "eligible" && result.preferenceFit.percent !== null) {
+      card.append(element("p", "helper", "Optional preferences supported: " + result.preferenceFit.percent + "%"));
     }
-    const source = element("details", "evidence-details");
-    source.append(element("summary", "", "Source & evidence limitations"));
+    card.append(element("p", "property-market", "Market status: unknown"));
+    const details = element("details", "evidence-details");
+    details.append(element("summary", "", "View evidence, source and next steps"));
     const body = element("div", "evidence-body");
-    body.append(element("p", "", result.source.publisher + " · " + result.source.observedAt));
-    for (const detail of result.decision.criteria.filter(c => c.status !== "verified")) {
-      body.append(element("p", "", detail.criterion.userText + ": " + detail.explanation));
+    for (const detail of result.decision.criteria.filter(item => item.criterion.importance !== "open")) {
+      const title = rankCriterionLabel(detail.criterion as RankCriterion);
+      const label = detail.status === "verified" ? "Source-supported" :
+        detail.status === "contradicted" ? "Contradicted" :
+        detail.status === "conflicting" ? "Conflicting evidence" : "Unknown";
+      body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
+      if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
     }
-    source.append(body);
-    row.append(source);
-    list.append(row);
+    const source = element("a", "", "Original source: " + result.source.publisher);
+    source.href = result.source.url; source.target = "_blank"; source.rel = "noopener noreferrer";
+    body.append(source, element("p", "helper", "Observed " + result.source.observedAt +
+      " · HomeLens has not independently inspected this page."));
+    details.append(body); card.append(details); list.append(card);
   }
   results.replaceChildren(heading, notice, criteriaPanel, list);
 }
