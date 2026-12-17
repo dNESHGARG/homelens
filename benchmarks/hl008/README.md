@@ -79,3 +79,14 @@ Both baseline responses preserved the five mandatory constraints, refused an exa
 Baseline 2 also used the word "conflicting" for B's 4 total vs 3 full + 1 half bathrooms even though those observations can be consistent under common bathroom counting. It reported an inconsistent C tally of 3 supported + 1 contradicted + 2 unknown (=6 outcomes for five mandatory criteria), while its detailed criterion table has two supported, one contradicted and two unresolved. These are qualitative observations only and are **not** pre-entered into the scorer.
 
 **Control for assisted runs:** `review_sourced_properties` requires real HTTPS source URLs. Do not invent or derive a URL from a Redfin record ID. Audit original URLs and input the exact same audited source packet into both modes before claiming a fair paired comparison. Keep raw unmodified ChatGPT transcripts as the primary evidence artifacts.
+
+
+## Assisted-run blocker — user-supplied ChatGPT output (2026-12-16)
+
+The attempted `HL008-A` HomeLens-assisted run **did not invoke** `review_sourced_properties`. ChatGPT reported that the frozen input supplied all five criteria and three property claims but did not supply the original HTTPS source URLs or actual source observation timestamps. It declined to synthesize URLs or timestamps and produced a separately labeled **manual ChatGPT assessment**, not HomeLens tool output. This is correct fail-closed behavior and should count as a **blocked attempted run**, not an executed HomeLens result or an accuracy win.
+
+The manual analysis reported A=4 supported/1 unknown, B=4 supported/1 unknown, C=2 supported/2 unknown/1 contradicted, no exact matches; those counts are **not deterministic tool output from this attempt**. Archive location of the original pasted response is the conversation attachment, not a manually assigned score in `runs.json`.
+
+**Required benchmark correction:** The original HL008-A baseline packet omitted real source URLs and observation times, so it is insufficient for `review_sourced_properties`. We must not invent them, use sale dates as timestamps, or weaken the schema solely to force a passing tool call. First audit original reachable HTTPS URLs and capture which claims each URL actually supports plus the date the source was observed. Create a **versioned, equally supplied audited packet** for baseline and assisted modes and restart a comparable pair. The two already captured baseline responses remain useful qualitative observations but **must not be scored as the matched audited-source baseline** unless input evidence is identical.
+
+Next steps: audit sources; freeze a `v2` packet with exact links and times; run both baseline and HomeLens against v2 in fresh conversations; capture raw outputs; score only comparable pairs.
