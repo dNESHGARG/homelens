@@ -11,7 +11,7 @@ import { evaluatePropertyQuality } from "../../data/src/property-quality.ts";
 export type NumericField = "bedrooms" | "bathrooms" | "squareFeet" | "lotSize" | "garageSpaces" | "yearBuilt";
 export type PropertyCriterion =
   | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number })
-  | (DecisionCriterion & { field: "viewDescription" | "availability"; comparison: "requires-verification" });
+  | (DecisionCriterion & { field: "viewDescription" | "availability" | "qualitative"; comparison: "requires-verification" });
 
 export interface PropertyCriterionResult {
   criterion: PropertyCriterion;
@@ -55,7 +55,7 @@ function evidenceFor(
 function validCriterion(c: PropertyCriterion): void {
   if (!c.id.trim()) throw new Error("Criterion ID required");
   if (c.comparison === "requires-verification") {
-    if (c.field !== "viewDescription" && c.field !== "availability")
+    if (c.field !== "viewDescription" && c.field !== "availability" && c.field !== "qualitative")
       throw new Error("Unsupported verification field");
     return;
   }
@@ -93,9 +93,9 @@ export function evaluatePropertyDecision(
       details.push({ criterion, status: "unknown",
         explanation: field === "availability"
           ? "A property record does not establish active sale or rental availability"
-          : "A description alone cannot independently verify the requested view",
+          : field === "viewDescription" ? "A description alone cannot independently verify the requested view" : "No supported source observation establishes this qualitative requirement",
         evidence: [], nextAction: field === "availability"
-          ? "Check an authorized, current listing source" : "Verify view with attributed listing evidence or an inspection" });
+          ? "Check an authorized, current listing source" : field === "viewDescription" ? "Verify view with attributed listing evidence or an inspection" : "Collect explicitly attributed evidence for " + criterion.userText });
       continue;
     }
     // The comparison discriminator narrows the union to quantitative criteria.
