@@ -328,8 +328,14 @@ function renderRanking(): void {
       "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
     if (unknown.length) content.append(element("p", "property-warning",
       "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    if (result.eligibility === "eligible" && result.preferenceFit.percent !== null) {
-      content.append(element("p", "helper", "Preferences supported: " + result.preferenceFit.percent + "%"));
+    const preferred = result.decision.criteria.filter(item => item.criterion.importance === "prefer");
+    if (preferred.length) {
+      const supported = preferred.filter(item => item.status === "verified").length;
+      const unresolved = preferred.filter(item =>
+        item.status === "unknown" || item.status === "conflicting").length;
+      const contradicted = preferred.filter(item => item.status === "contradicted").length;
+      content.append(element("p", "helper", "Preferred: " + supported + " supported · " +
+        unresolved + " unverified · " + contradicted + " not met"));
     }
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));
