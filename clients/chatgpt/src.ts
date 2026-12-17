@@ -165,6 +165,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected ranking result");
     ranking = updated;
+    syncDecisionCriteria(updated.criteria);
     showTab("exact");
     updateStatus("Priorities updated. Property observations and source references are unchanged.");
   } catch {
@@ -342,6 +343,14 @@ function render(result: PreviewResult): void {
   if (!response) return;
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
     ranking = response; comparison = undefined; assessedProperty = undefined;
+    // Hydrate the visible workspace from the same tool output as the ranking.
+    // Property facts are never inferred, and no search/provider request is made.
+    syncDecisionCriteria(response.criteria);
+    const knownCities = [...new Set(response.properties.map(item => item.city.trim()).filter(Boolean))];
+    if (knownCities.length === 1) {
+      city.value = knownCities[0];
+      renderSummary();
+    }
     document.body.classList.add("comparison-mode");
     document.body.classList.remove("criteria-expanded");
     $<HTMLSpanElement>("#data-indicator").textContent = "Sourced ranking · availability unknown";
