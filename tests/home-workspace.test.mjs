@@ -259,3 +259,82 @@ test("eligibility ranking retains excluded candidates and explains their mismatc
     c.criterion.id==="area" && c.status==="contradicted"));
   assert.equal(output.discoveryAudit.retained,3);
 });
+
+test("HL-012B proposes at most three prioritized evidence investigations without browsing", () => {
+  const input = original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Has a patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  let session = startHomeWorkspace(input).structuredContent;
+  assert.ok(session.investigationPlan.length > 0);
+  assert.ok(session.investigationPlan.length <= 3);
+  assert.ok(session.investigationPlan.every(x=>x.automaticLookupPerformed===false));
+  assert.ok(session.investigationPlan.some(x=>x.requirement==="Patio"));
+  assert.ok(session.investigationPlan.every(x=>!x.propertyAddress.startsWith("Terra")));
+  assert.equal(session.investigationLedger.filter(x=>x.criterionId==="patio").length,3);
+  assert.equal(status(session,"Harbor"),"needs-verification");
+});
+test("HL-012B accepts attributed source claims without inventing patio verification", () => {
+  const input = original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Has a patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const session = startHomeWorkspace(input).structuredContent;
+  const originalRecord = structuredClone(session.properties[0]);
+  const claim = {
+    key:"patio",label:"Patio mentioned",value:"Patio pictured in public listing",
+    category:"feature",qualifier:"reported",source:{
+      url:"https://example.org/patio-report",publisher:"Public source",recordId:"patio-1",
+      observedAt:timestamp
+    }
+  };
+  const updated = revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim
+  }]);
+  assert.equal(updated.workspace.revision,2);
+  assert.equal(status(updated,"Harbor"),"needs-verification");
+  assert.deepEqual(updated.properties[0].dossier.claims,[claim]);
+  assert.equal(updated.properties[0].squareFeet,originalRecord.squareFeet);
+  assert.equal(updated.investigationPlan.some(x=>
+    x.propertySourceId==="Harbor" && x.criterionId==="patio"),false);
+  assert.ok(updated.investigationLedger.some(x=>
+    x.propertySourceId==="Harbor" && x.criterionId==="patio" &&
+    x.stillUnverified && x.evidenceCollected.length===1));
+  assert.throws(()=>revise(updated,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim
+  }]),/Duplicate evidence/);
+  const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
+  assert.equal(reread.workspace.revision,2);
+  assert.deepEqual(reread.properties[0].dossier.claims,[claim]);
+});
+test("HL-012B rejects unattributed, unrelated and stale investigation claims atomically", () => {
+  const session = startHomeWorkspace(original()).structuredContent;
+  const claim = {
+    key:"patio",label:"Patio",value:true,category:"feature",
+    source:{url:"https://example.org/patio",publisher:"Public source",
+      recordId:"patio-2",observedAt:timestamp}
+  };
+  assert.throws(()=>revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Unknown publisher",
+    propertySourceId:"Harbor",claim
+  }]),/Unknown property/);
+  assert.throws(()=>revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim:{...claim,source:{...claim.source,url:"http://unsafe.example.org"}} 
+  }]));
+  assert.equal(getHomeWorkspace({sessionId:session.workspace.sessionId})
+    .structuredContent.workspace.revision,1);
+  const updated = revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim
+  }]);
+  assert.throws(()=>revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Girvin",claim
+  }]),/STALE_WORKSPACE_REVISION/);
+  assert.deepEqual(updated.properties[1].dossier,undefined);
+});
