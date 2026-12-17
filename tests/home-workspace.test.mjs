@@ -153,3 +153,43 @@ test("lossless dossier rejects unattributed or insecure claims rather than silen
   delete input.properties[0].dossier.claims[0].source.recordId;
   assert.throws(() => startHomeWorkspace(input));
 });
+
+test("discovery manifest tracks omission and individual lost fields through reranking", () => {
+  const input = original();
+  const selected = input.properties[0];
+  selected.dossier = {claims:[{
+    key:"askingPrice", label:"Asking price", value:850000, units:"USD",
+    category:"price", source:selected.source
+  }]};
+  input.discoveryAudit = {candidates:[
+    { address:selected.address, publisher:selected.source.publisher, recordId:selected.source.recordId,
+      discoveredFields:["address","bedrooms","bathrooms","squareFeet","garageSpaces","askingPrice","condition"] },
+    { address:input.properties[1].address, publisher:input.properties[1].source.publisher,
+      recordId:input.properties[1].source.recordId, discoveredFields:["address","bedrooms"] },
+    { address:input.properties[2].address, publisher:input.properties[2].source.publisher,
+      recordId:input.properties[2].source.recordId, discoveredFields:["address","bedrooms"] },
+    { address:"Other Discovered Home",publisher:"Source registry",recordId:"discovered-4",
+      discoveredFields:["address","yearBuilt"],
+      omittedReason:"Source did not report bathrooms" }
+  ]};
+  const initial = startHomeWorkspace(input).structuredContent;
+  assert.equal(initial.discoveryAudit.discovered,4);
+  assert.equal(initial.discoveryAudit.transmitted,3);
+  assert.equal(initial.discoveryAudit.retained,3);
+  assert.equal(initial.discoveryAudit.omitted,1);
+  const harbor = initial.discoveryAudit.candidates.find(x=>x.identity==="Source registry:Harbor");
+  assert.ok(harbor.retainedFields.includes("askingPrice"));
+  assert.deepEqual(harbor.missingFields,["condition"]);
+  const omitted = initial.discoveryAudit.candidates.find(x=>x.identity==="Source registry:discovered-4");
+  assert.equal(omitted.disposition,"omitted");
+  assert.match(omitted.reason,/bathrooms/);
+  const refined = revise(initial,[{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  assert.deepEqual(refined.discoveryAudit,initial.discoveryAudit);
+});
+test("without discovery manifest, HomeLens reports unknown discovered/omitted totals",()=>{
+  const output = startHomeWorkspace(original()).structuredContent.discoveryAudit;
+  assert.equal(output.status,"not-provided");
+  assert.equal(output.discovered,null);
+  assert.equal(output.omitted,null);
+  assert.equal(output.retained,3);
+});
