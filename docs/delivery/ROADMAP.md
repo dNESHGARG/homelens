@@ -164,3 +164,14 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 - Discovery audits are caller reported; incomplete records show unknown totals rather than asserting 100% search completeness. Combined buy/rent search is not restricted to active listings, and unconfirmed status remains unknown.
 - User-facing widget displays Both/Buy/Rent and category counts, while property cards distinguish purchase and rental candidates. Follow-up search expansion is still HL-012B; toggling transaction intent preserves candidates rather than making unsupported claims of new discovery.
 - **Validation gate:** `npm run check && npm run build:widget`; start a mixed Oakland search, inspect a $9,995/month rental and a $699,000 sale candidate, then switch Both→Rent→Both and verify revision, all sourced records, correct units and preserved criteria. Ensure no false purchase-price-per-sq-ft label for rentals.
+
+
+### HL-012A closeout: prioritized galleries without loss (December 17)
+- The discovery audit and entire sourced dossier remain unchanged when filtering the main gallery.
+- Main gallery defaults to source-supported physical matches, with switches for Needs evidence, Falls short, and All candidates. Retains every candidate, even if below the threshold, instead of forcing a 12-card horizontal scan.
+- A new source handoff resets the visible gallery to Physical matches rather than preserving a prior session's scroll/category state.
+- Each property card leads with purchase/rental classification, attributed asking price or monthly rent, reported market status, essential physical attributes and top relevant context. Full sourced description and claims are accessible under Evidence & source.
+- A single property may contain both a sourced asking price and a sourced monthly rent. Keep both; never divide monthly rent as a purchase price or present a derived monthly cost as all-in without mandatory fees.
+- The workspace distinguishes physical eligibility from listing status. Pending, sold and off-market information must not be silently treated as a failure of physical requirements, nor as confirmed availability.
+- Caution: source handoff remains limited to 12 candidate records; larger inventories need a future paginated repository and explicit transferred/omitted handling. This is not a claim of exhaustive market coverage.
+- Release smoke: verify 12 candidate packet with multiple fails and needs-evidence homes, carousel initially shows physical matches, All exposes the full 12, discovery audit still shows all, price labels correct for sale/rent, and Both→Rent→Both preserves full dossier.
