@@ -68,3 +68,14 @@ Reject an unearned differentiation claim. Prefer HomeLens only if comparable cas
 ```
 
 **These values are a schema illustration only. Zero does not mean a baseline run happened. Never use the sample as actual measurements.**
+
+
+## Initial baseline observation — 2026-12-16
+
+Two user-provided baseline responses for HL008-A are preserved in `runs/HL008-A-baseline-1.md` (signed-in ChatGPT Desktop) and `runs/HL008-A-baseline-2.md` (unsigned-in Chrome incognito). These are transcript transcriptions; model/settings may not be controlled, and no manual claim-level accuracy scoring has been completed.
+
+Both baseline responses preserved the five mandatory constraints, refused an exact-match designation, retained A and B for verification, identified C's 1,594 sq ft shortfall and refused to infer current sale availability. Baseline 1 labeled C's explicit historical Bay Bridge advertisement as *source-supported but unverified*; baseline 2 labeled the same requirement *unknown*. This demonstrates why an explicit distinction between **claim attribution** and **requirement verification** is needed.
+
+Baseline 2 also used the word "conflicting" for B's 4 total vs 3 full + 1 half bathrooms even though those observations can be consistent under common bathroom counting. It reported an inconsistent C tally of 3 supported + 1 contradicted + 2 unknown (=6 outcomes for five mandatory criteria), while its detailed criterion table has two supported, one contradicted and two unresolved. These are qualitative observations only and are **not** pre-entered into the scorer.
+
+**Control for assisted runs:** `review_sourced_properties` requires real HTTPS source URLs. Do not invent or derive a URL from a Redfin record ID. Audit original URLs and input the exact same audited source packet into both modes before claiming a fair paired comparison. Keep raw unmodified ChatGPT transcripts as the primary evidence artifacts.
