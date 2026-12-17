@@ -268,8 +268,17 @@ function renderRanking(): void {
     const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
     const prices = claims.filter(claim => claim.category === "price");
     const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
-    const renderClaimValue = (claim: typeof claims[number]) =>
-      String(claim.value) + (claim.units ? " " + claim.units : "");
+    const renderClaimValue = (claim: typeof claims[number]) => {
+      const currency = claim.units?.trim().toUpperCase();
+      if (claim.category === "price" && typeof claim.value === "number" && currency &&
+          /^[A-Z]{3}$/.test(currency)) {
+        try {
+          return new Intl.NumberFormat("en-US", { style: "currency", currency,
+            maximumFractionDigits: 0 }).format(claim.value);
+        } catch { /* retain the attributed raw number on invalid currency codes */ }
+      }
+      return String(claim.value) + (claim.units ? " " + claim.units : "");
+    };
 
     const head = element("div", "evidence-headline");
     const address = element("a", "property-address", result.decision.property.address);
@@ -282,6 +291,16 @@ function renderRanking(): void {
     if (prices.length) {
       const currentPrice = prices[0];
       content.append(element("p", "property-price", currentPrice.label + ": " + renderClaimValue(currentPrice)));
+      if (typeof currentPrice.value === "number" && currentPrice.value >= 0 &&
+          property?.squareFeet !== undefined && property.squareFeet > 0 &&
+          currentPrice.key === "askingPrice") {
+        const unit = currentPrice.units?.trim().toUpperCase();
+        const unitPrice = currentPrice.value / property.squareFeet;
+        const shown = unit === "USD" ? "$" + Math.round(unitPrice).toLocaleString("en-US")
+          : Math.round(unitPrice).toLocaleString("en-US") + (unit ? " " + unit : "");
+        content.append(element("p", "helper", "Calculated asking price per sq ft: " + shown +
+          " (using source-reported price and area)"));
+      }
     }
     if (market) {
       content.append(element("p", "property-market", "Reported " + market.label + ": " +
