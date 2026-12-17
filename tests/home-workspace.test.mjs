@@ -338,3 +338,40 @@ test("HL-012B rejects unattributed, unrelated and stale investigation claims ato
   }]),/STALE_WORKSPACE_REVISION/);
   assert.deepEqual(updated.properties[1].dossier,undefined);
 });
+
+test("HL-012B records inconclusive source research once without wasting later lookups", () => {
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Has a patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const session=startHomeWorkspace(input).structuredContent;
+  const planned=session.investigationPlan.find(x=>x.criterionId==="patio");
+  assert.ok(planned);
+  const operation={
+    type:"record-investigation-attempt",propertyPublisher:planned.propertyPublisher,
+    propertySourceId:planned.propertySourceId,criterionId:"patio",outcome:"not-found"
+  };
+  const updated=revise(session,[operation]);
+  assert.equal(updated.workspace.revision,2);
+  assert.equal(updated.investigationAttempts.length,1);
+  assert.equal(updated.investigationAttempts[0].outcome,"not-found");
+  assert.equal(updated.investigationPlan.some(x=>
+    x.criterionId==="patio" &&
+    x.propertySourceId===planned.propertySourceId),false);
+  assert.equal(status(updated,"Harbor"),"needs-verification");
+  assert.deepEqual(updated.properties,session.properties);
+  assert.throws(()=>revise(updated,[operation]),/already recorded/);
+  const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
+  assert.deepEqual(reread.investigationAttempts,updated.investigationAttempts);
+});
+test("HL-012B rejects invalid investigation batches without changing prior state",()=>{
+  const initial=startHomeWorkspace(original()).structuredContent;
+  const failure=[{
+    type:"record-investigation-attempt",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",criterionId:"nonexistent",outcome:"not-found"
+  }];
+  assert.throws(()=>revise(initial,failure),/Unknown property or criterion/);
+  assert.equal(getHomeWorkspace({sessionId:initial.workspace.sessionId})
+    .structuredContent.workspace.revision,1);
+});
