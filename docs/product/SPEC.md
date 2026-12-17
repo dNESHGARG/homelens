@@ -1,11 +1,11 @@
 # HomeLens Product Specification
-**Version:** 0.5 decision intelligence  | **Updated:** 2026-12-16  | **Status:** approved product direction; incremental implementation
+**Version:** 0.6 evidence-aware interactive search  | **Updated:** 2026-12-17  | **Status:** approved product direction; incremental implementation
 
 ## Purpose
 Build a **ChatGPT plugin/app** for finding US homes that fit any user's criteria. It must work **inside ChatGPT**, not just as a backend or separate website. ChatGPT is the canonical experience. Same MCP core may support Claude via an independently replaceable client adapter.
 
 ## Differentiation and positioning
-Ordinary ChatGPT can already show property listings, photos, maps, near matches and sold/off-market research without HomeLens. **HomeLens is a property decision and verification layer, not a generic search wrapper.** See [competitive baseline and product promises](DIFFERENTIATION.md). Prove benefit in controlled comparisons rather than assuming more UI or providers makes a better product.
+Ordinary ChatGPT can already show property listings, photos, maps, near matches and sold/off-market research without HomeLens. **HomeLens is an interactive, evidence-aware home finder: it combines authorized discovery, normalized evidence, user-controlled eligibility and explainable ranking. It is not a generic search wrapper.** See [competitive baseline and product promises](DIFFERENTIATION.md). Prove benefit in controlled comparisons rather than assuming more UI or providers makes a better product.
 
 ## Jobs to be done
 - Find homes for **buying or renting** with natural-language criteria.
@@ -114,3 +114,25 @@ ChatGPT Desktop successfully invoked `preview_home_search`, `evaluate_property_e
 **Data and UX rule:** Never restrict ChatGPT's ordinary allowed search/discovery merely to force a HomeLens-branded UI. Synthetic/no-provider tests are explicitly fixture tests, not the full product experience. Do not claim Enhanced can see ambient ChatGPT web or listing results; handoff must be explicit. Every user-facing evidence status must distinguish a report from independently verified property facts.
 
 **Acceptance gate:** Demonstrate the same source-permitted real-property task without and with HomeLens, score source-backed precision, requirement preservation, useful verification actions, decision reproducibility and user effort. If no measurable benefit emerges, trim the feature rather than build more UI.
+
+## 2026-12-17 — Product discovery decision and delivery acceptance
+
+**Original brief remains authoritative:** ChatGPT plugin to find US homes with arbitrary user criteria, regardless of whether they are currently for sale. The differentiated user experience is more important than additional architectural scaffolding.
+
+**Baseline observations:** In three paired user-run scenarios (Oakland Bay Bridge/outdoor view P01, Sacramento accessible primary suite P02, Chicago true-cost rentals P04), ordinary ChatGPT already supplied relevant sourced homes, photographs, maps, comparison tables and uncertainty notes. P01 revealed potentially stale or mis-associated facts; P02 showed that single-story is not equivalent to a fully step-free route; P04 demonstrated ambiguous and differently scoped mandatory-fee totals. These are hypotheses for targeted validation, not measured HomeLens superiority.
+
+**Product definition:** HomeLens is an evidence-aware US home finder inside ChatGPT. It accepts user-controlled Must / Good to have / Not needed priorities, normalizes explicit source observations, computes deterministic eligibility and explainable preference fit, and provides consistent refinable property results.
+
+**Functional contracts**
+1. **Criterion ownership:** Preserve original user text, typed comparable numeric criteria where possible, and qualitative requirements without assuming a simple keyword proves them. Each criterion has stable identity, importance and optional explicit preference weight. Ignore Not needed criteria in eligibility and score.
+2. **Source integrity:** Each observed field retains publisher, source record ID and true observation timestamp; source links and photos belong to the correct property. Unknown or conflicting claims never receive positive match credit. The caller's observation time is not a provider-update timestamp or independent inspection.
+3. **Eligibility:** Required source-supported thresholds yield eligible; required missing/qualitative verification yields needs-verification; a known requirement failure yields known mismatch; invalid property identity yields excluded. Always distinguish source-reported support from independent verification and do not misstate active market status.
+4. **Preference fit:** Compute (source-supported preference weight / total configured preference weight), with unresolved weight reported separately; unweighted preferences count as one. No preference weights means score null, not 100%. These figures are NOT accuracy, confidence or likelihood of user satisfaction. A hard mismatch never outranks an eligible property.
+5. **Refinement:** Re-evaluate immutable property observations whenever a priority/weight changes; no rediscovery is needed for purely local re-ranking. Conversational and UI changes must eventually share versioned criteria; a UI mock or schema alone does not fulfill this.
+6. **Presentation:** Sourced clickable property identities, sorted eligibility groups, preference score explanation and criterion-level evidence/unknowns; use native ChatGPT cards/maps where effective. A custom widget is justified only for meaningful direct user interaction.
+7. **Discovery:** A ChatGPT host source search must explicitly pass sourced candidate observations into the MCP tool, or an authorized provider adapter must independently retrieve them. MCP has no ambient access to host browsing results. No synthetic real listings and no unverified availability promises.
+8. **Cost arithmetic:** When rental totals are offered, separate monthly mandatory, optional, one-time and annualized costs with source provenance; reconcile displayed subtotals before asserting budget eligibility. Unreported mandatory costs keep eligibility unresolved.
+
+**Evidence-based acceptance demo:** A real P01-like home search in ChatGPT, credible sourced candidate handoff, ranking based on immutable observations, a changed Must/Prefer/Open criterion resulting in deterministic reordering, explanation of why each candidate moved, and no falsely verified view/availability. P02/P04 become focused regression scenarios for qualitative/financial unknowns. Do not call a source-handoff evaluator a complete autonomous discovery engine.
+
+**Out of scope for the immediate release, but preserve module boundaries:** additional providers, persistence, automatic monitoring, separate map platform, neighborhood scoring, accounts and standalone web application. See [product positioning](DIFFERENTIATION.md).
