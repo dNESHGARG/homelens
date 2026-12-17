@@ -245,7 +245,8 @@ function renderRanking(): void {
   const results = $<HTMLDivElement>("#results");
   const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
   const notice = element("p", "helper",
-    "Property facts are caller-supplied, not independently checked. Market availability unknown unless specifically sourced.");
+    "Property facts are caller-supplied, not independently checked. " +
+    "Listing availability is only source-reported when attributed.");
   const criteriaPanel = element("div", "compact-evidence-list");
   for (const criterion of ranking.criteria) {
     const row = element("div", "compact-evidence-row");
@@ -608,7 +609,12 @@ function renderRanking(): void {
     " both · " + transactionCounts.unknown +
     " transaction type unconfirmed. All " + ranking.results.length +
     " records remain available in the All tab and discovery trail.");
-  results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, galleryControls, list, counts, auditPanel);
+  const orderExplainer = element("p", "helper",
+    "Order: physical requirements first, then supported preferences. " +
+    "Ties use stable source identities, not cheapest price. " +
+    "Reported sale/rental availability is separate from physical eligibility.");
+  results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, orderExplainer,
+    galleryControls, list, counts, auditPanel);
   refreshNavigation();
 }
 
