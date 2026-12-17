@@ -347,7 +347,11 @@ function renderRanking(): void {
   };
   const move = (direction: number) => {
     const index = Math.max(0, Math.min(cards.length - 1, selectedIndex() + direction));
-    cards[index]?.scrollIntoView({behavior: "smooth", block: "nearest", inline: "start"});
+    const card = cards[index];
+    if (!card) return;
+    // Scroll only the gallery's horizontal axis. scrollIntoView can scroll
+    // parent containers as well, jumping the surrounding ChatGPT transcript.
+    list.scrollTo({ left: card.offsetLeft - list.offsetLeft, behavior: "smooth" });
   };
   previous.addEventListener("click", () => move(-1));
   next.addEventListener("click", () => move(1));
@@ -461,6 +465,9 @@ function showTab(tab: string): void {
 function render(result: PreviewResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  // Host-supplied data may arrive after the iframe mounts; avoid briefly
+  // displaying the generic search preview as though it were the active workspace.
+  document.body.classList.add("workspace-ready");
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
     ranking = response; comparison = undefined; assessedProperty = undefined;
     // Hydrate the visible workspace from the same tool output as the ranking.
