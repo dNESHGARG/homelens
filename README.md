@@ -15,7 +15,7 @@
 
 The developer tested HomeLens Enhanced through a connected ChatGPT Desktop MCP session, including a successful reported invocation of `review_sourced_properties` with real Oakland property source references. That demonstrates the host-to-tool handoff, **not** independent source verification or market-wide listing accuracy. Historical source-reported claims are not the same as physical inspection or verified active listings.
 
-The HL-008 benchmark work (PR #26 as of this update) stores fixed inputs, prior responses and an analysis harness under `benchmarks/` and `tests/`. These are reproducible evaluation artifacts, **never runtime inventory or product recommendations**. Early unassisted ChatGPT responses performed well; no head-to-head superiority result is claimed.
+The HL-008 benchmark ([clean-history PR #28](https://github.com/dNESHGARG/homelens/pull/28)) contains fixed scenarios, a historical source-packet example, a scoring script and tests under `benchmarks/`, `scripts/`, and `tests/`. These are **benchmark-only artifacts, never runtime inventory**. Full chat transcripts were deliberately omitted from the replacement branch. Early unassisted ChatGPT responses performed well; no head-to-head superiority result is claimed.
 
 ## Run locally
 
