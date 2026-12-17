@@ -32,12 +32,14 @@ const decisionCriterionSchema = z.discriminatedUnion("comparison", [
   z.object({
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
     importance: z.enum(["must", "prefer", "open"]),
+    weight: z.number().finite().min(0).max(100).optional(),
     field: z.enum(["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt"]),
     comparison: z.enum(["at-least", "at-most"]), threshold: z.number().finite().nonnegative()
   }),
   z.object({
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
     importance: z.enum(["must", "prefer", "open"]),
+    weight: z.number().finite().min(0).max(100).optional(),
     field: z.enum(["viewDescription", "availability"]),
     comparison: z.literal("requires-verification")
   })
