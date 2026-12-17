@@ -314,7 +314,12 @@ function renderRanking(): void {
     } else {
       content.append(element("p", "property-market", "Market status: unknown"));
     }
-    if (property?.dossier?.summary) content.append(element("p", "property-description", property.dossier.summary));
+    if (property?.dossier?.summary) {
+      const summarySection = element("p", "property-description");
+      summarySection.append(element("strong", "", "Source description (unverified): "));
+      summarySection.append(document.createTextNode(property.dossier.summary));
+      content.append(summarySection);
+    }
     if (highlights.length) content.append(element("p", "property-highlights",
       highlights.slice(0, 2).map(claim => claim.label + ": " + renderClaimValue(claim)).join(" · ")));
     if (property) {
@@ -431,7 +436,11 @@ function renderRanking(): void {
   galleryControls.append(galleryTitle, actions);
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
-  auditPanel.append(element("summary", "", "Discovery trail & retained information"));
+  auditPanel.append(element("summary", "", "Discovery trail · " +
+    (audit && audit.discovered !== null
+      ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
+      : ranking.properties.length + " retained · discovery totals unknown")));
+  if (audit && audit.status !== "not-provided") auditPanel.open = true;
   const auditBody = element("div", "discovery-audit-body");
   if (!audit || audit.status === "not-provided") {
     auditBody.append(element("p", "helper",
