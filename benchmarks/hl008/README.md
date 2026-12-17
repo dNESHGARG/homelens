@@ -90,3 +90,14 @@ The manual analysis reported A=4 supported/1 unknown, B=4 supported/1 unknown, C
 **Required benchmark correction:** The original HL008-A baseline packet omitted real source URLs and observation times, so it is insufficient for `review_sourced_properties`. We must not invent them, use sale dates as timestamps, or weaken the schema solely to force a passing tool call. First audit original reachable HTTPS URLs and capture which claims each URL actually supports plus the date the source was observed. Create a **versioned, equally supplied audited packet** for baseline and assisted modes and restart a comparable pair. The two already captured baseline responses remain useful qualitative observations but **must not be scored as the matched audited-source baseline** unless input evidence is identical.
 
 Next steps: audit sources; freeze a `v2` packet with exact links and times; run both baseline and HomeLens against v2 in fresh conversations; capture raw outputs; score only comparable pairs.
+
+
+## Assisted HL008-A v2 run — 2026-12-16
+
+The user reported a successful `review_sourced_properties` call in ChatGPT Desktop with the audited-link v2 packet. A normalized transcription is saved as `runs/HL008-A-homelens-v2-1.md`. The separate chat tool trace was not independently inspected in the repository, so this is **user-reported tool success**.
+
+Outcome reported: 0 confirmed matches; 2 requiring verification (A, B); 1 known mismatch (C). All 15 criteria accounted for: 10 supported on supplied values, 4 unknown (all views and C bathrooms), 1 contradicted (C interior area). The output retained historical-only availability, identified marketing claims as unverified, and treated garage numbers as source-supported, not physical inspections.
+
+Do **not** pair or score this v2 assisted run against the old v1 ChatGPT baseline transcripts: they lack the links and timestamp supplied in v2. Re-run baseline with exactly `source-packet-v2.json` and no HomeLens, archive raw output, then manually adjudicate claim-level scores. The assistant's analysis of the response is not a measured precision statistic.
+
+Potential communication concern: "HomeLens verified garage-space count" can be misread as independent physical checking; the response clarified it was a numeric threshold comparison. Preserve the distinction in future presentation.
