@@ -4,10 +4,16 @@
 
 > ChatGPT can already find and compare homes. HomeLens aims to make each decision reproducible, source-attributed, and explicit about what remains unknown. A measurable advantage over ordinary ChatGPT has **not yet been established**.
 
+## Product direction
+
+HomeLens is an interactive, evidence-aware US home finder inside ChatGPT. Users can describe unusual criteria, classify them as Must have / Good to have / Not needed, inspect source-supported versus unresolved facts, and adjust priorities for explainable property rankings. See [product spec](docs/product/SPEC.md) and [baseline research](docs/product/DIFFERENTIATION.md).
+
+**Important:** HomeLens is not yet a complete independent listing search. The current Enhanced MCP path requires ChatGPT or another authorized caller to pass sourced property observations explicitly; a source URL is not independent proof that the service inspected the page.
+
 ## Current capabilities
 
 - **Core (skills-only package)** — `plugins/homelens/` contains the portable behavioral workflow for natural-language home discovery and evidence-aware assessment using the host's authorized tools. No HomeLens server is required for these instructions; availability of host tools varies.
-- **Enhanced (MCP server)** — `apps/mcp-server/` exposes `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
+- **Enhanced (MCP server)** — `apps/mcp-server/` exposes `review_sourced_properties`, `rank_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
 - **Search preview** — `preview_home_search` and `clients/chatgpt/` demonstrate editable criteria and evidence views. This is deliberately a **preview**, not a live property search; no fake listings or map pins are returned.
 - **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public Enhanced MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
 

@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildRankedSourcedProperties, sourcedRankingInputSchema } from "../packages/application/src/sourced-evidence.ts";
+
+const observedAt = "2026-12-16T18:00:00.000Z";
+const reviewedAt = "2026-12-17T18:00:00.000Z";
+const source = id => ({
+  url: "https://example.org/property/" + id,
+  publisher: "Illustrative Registry",
+  recordId: id,
+  observedAt
+});
+const property = (id, bedrooms, garageSpaces, squareFeet) => ({
+  address: id + " Example St",
+  city: "Sacramento",
+  state: "CA",
+  source: source(id),
+  bedrooms,
+  ...(garageSpaces === undefined ? {} : { garageSpaces }),
+  squareFeet
+});
+const numeric = (id, field, threshold, importance, weight) => ({
+  id, userText: id, target: String(threshold), importance, field,
+  comparison: "at-least", threshold,
+  ...(weight === undefined ? {} : {weight})
+});
+const input = () => ({
+  reviewedAt,
+  properties: [
+    property("A", 3, 2, 2200),
+    property("B", 3, 1, 2600),
+    property("C", 3, undefined, 2000),
+    property("D", 4, 2, 2100)
+  ],
+  criteria: [
+    numeric("beds", "bedrooms", 3, "must"),
+    numeric("garage", "garageSpaces", 2, "must"),
+    numeric("space", "squareFeet", 2300, "prefer", 3)
+  ]
+});
+
+test("hard mismatch never outranks eligible homes despite higher preference fit", () => {
+  const result = buildRankedSourcedProperties(input()).structuredContent;
+  assert.equal(result.kind, "ranked-sourced-properties");
+  assert.deepEqual(result.results.map(x => x.decision.property.address),
+    ["A Example St", "D Example St", "C Example St", "B Example St"]);
+  assert.deepEqual(result.results.map(x => x.eligibility),
+    ["eligible","eligible","needs-verification","known-mismatch"]);
+  assert.equal(result.results[3].preferenceFit.percent, 100);
+  assert.equal(result.results[0].preferenceFit.percent, 0);
+  assert.equal(result.listingAvailability, "unknown");
+});
+
+test("re-ranking from updated priorities leaves property observations unchanged", () => {
+  const before = input();
+  const original = structuredClone(before.properties);
+  const first = buildRankedSourcedProperties(before).structuredContent;
+  const modified = { ...before, criteria: before.criteria.map(c =>
+    c.id === "garage" ? {...c, importance: "prefer", weight: 3} : c) };
+  const second = buildRankedSourcedProperties(modified).structuredContent;
+  assert.deepEqual(before.properties, original);
+  assert.deepEqual(modified.properties, original);
+  assert.equal(first.results.find(x => x.decision.property.address === "B Example St").eligibility, "known-mismatch");
+  assert.equal(second.results.find(x => x.decision.property.address === "B Example St").eligibility, "eligible");
+  assert.equal(second.results.find(x => x.decision.property.address === "B Example St").preferenceFit.percent, 50);
+});
+
+test("unknown preferred requirements receive no credit, and report unresolved weight", () => {
+  const value = input();
+  value.criteria = [
+    numeric("beds","bedrooms",3,"must"),
+    numeric("garage","garageSpaces",2,"prefer",2),
+    numeric("space","squareFeet",2300,"prefer",1)
+  ];
+  const result = buildRankedSourcedProperties(value).structuredContent;
+  const c = result.results.find(x => x.decision.property.address === "C Example St");
+  assert.equal(c.preferenceFit.supportedWeight,0);
+  assert.equal(c.preferenceFit.unresolvedWeight,2);
+  assert.equal(c.preferenceFit.possibleWeight,3);
+});
+
+test("no preferences returns null rather than a manufactured perfect score", () => {
+  const value = input();
+  value.criteria = value.criteria.filter(c => c.importance === "must");
+  const result = buildRankedSourcedProperties(value).structuredContent;
+  assert.ok(result.results.every(x => x.preferenceFit.percent === null));
+});
+
+test("open criteria don't affect eligibility or preference scoring", () => {
+  const value = input();
+  value.criteria = [numeric("beds","bedrooms",3,"must"), numeric("garage","garageSpaces",2,"open")];
+  const result = buildRankedSourcedProperties(value).structuredContent;
+  assert.ok(result.results.every(x => x.eligibility === "eligible"));
+  assert.ok(result.results.every(x => x.preferenceFit.percent === null));
+});
+
+test("source links and observation timestamps are retained, never independently verified", () => {
+  const result = buildRankedSourcedProperties(input()).structuredContent;
+  const source = result.results[0].source;
+  assert.match(source.url,/^https:\/\//);
+  assert.equal(source.observedAt,observedAt);
+  assert.equal(source.independentlyInspectedByHomeLens,false);
+});
+
+test("malformed identity, URL, weights, and duplicate source IDs are rejected", () => {
+  const badWeight = input();
+  badWeight.criteria[2].weight = 101;
+  assert.equal(sourcedRankingInputSchema.safeParse(badWeight).success,false);
+  const badURL = input();
+  badURL.properties[1].source.url = "http://example.org/property/B";
+  assert.equal(sourcedRankingInputSchema.safeParse(badURL).success,false);
+  const duplicate = input();
+  duplicate.properties[1].source.recordId = "A";
+  assert.equal(sourcedRankingInputSchema.safeParse(duplicate).success,false);
+  const negative = input();
+  negative.properties[0].garageSpaces = -1;
+  assert.equal(sourcedRankingInputSchema.safeParse(negative).success,false);
+});
