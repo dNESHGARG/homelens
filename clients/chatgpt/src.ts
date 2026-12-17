@@ -2,7 +2,7 @@ import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
-type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
+type SearchState = { transaction: "buy" | "rent" | "both"; city: string; criteria: Criterion[] };
 type DecisionDetail = { criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
 type ComparisonOutput = {
@@ -25,6 +25,7 @@ type RankingOutput = {
   properties: RankProperty[];
   reviewedAt: string;
   workspace?: { sessionId: string; revision: number; persistence: "process-local" };
+  transactionIntent?: "buy" | "rent" | "both";
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
     discovered: number | null; transmitted: number; retained: number; omitted: number | null;
@@ -118,13 +119,13 @@ function renderCriteria(): void {
 function renderSummary(): void {
   search.city = city.value.trim();
   const chips = [
-    (search.transaction === "buy" ? "Buying" : "Renting") + " · " + (search.city || "Choose location"),
+    (search.transaction === "buy" ? "Buying" : search.transaction === "rent" ? "Renting" : "Buy or rent") + " · " + (search.city || "Choose location"),
     search.criteria.filter(item => item.importance === "must").length + " must-haves",
     search.criteria.filter(item => item.importance === "prefer").length + " preferences"
   ];
   summary.replaceChildren(...chips.map(text => element("span", "", text)));
 }
-function selectMode(mode: "buy" | "rent"): void {
+function selectMode(mode: "buy" | "rent" | "both"): void {
   search.transaction = mode;
   document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
@@ -173,7 +174,8 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
           }))
         } }
       : { name: "rank_sourced_properties", arguments: {
-          properties: original.properties, criteria: items, reviewedAt: original.reviewedAt
+          properties: original.properties, criteria: items, reviewedAt: original.reviewedAt,
+          transactionIntent: original.transactionIntent ?? "both"
         } };
     if (!updates.length && original.workspace) return;
     const output = await app.callServerTool(tool);
@@ -183,6 +185,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
       throw new Error("Unexpected ranking result");
     ranking = updated;
     syncDecisionCriteria(updated.criteria);
+    selectMode(updated.transactionIntent ?? "both");
     showTab("exact");
     updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
@@ -295,17 +298,25 @@ function renderRanking(): void {
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
     if (prices.length) {
-      const currentPrice = prices[0];
-      content.append(element("p", "property-price", currentPrice.label + ": " + renderClaimValue(currentPrice)));
-      if (typeof currentPrice.value === "number" && currentPrice.value >= 0 &&
+      const chosen = prices.find(claim => claim.key === "askingPrice" || claim.key === "monthlyRent") ?? prices[0];
+      const unit = chosen.units?.trim().toUpperCase();
+      const isMonthly = chosen.key === "monthlyRent" || chosen.key === "advertisedRent" ||
+        /monthly|per month|\/mo/i.test(chosen.label);
+      const priceText = renderClaimValue(chosen);
+      content.append(element("p", "property-price",
+        (isMonthly ? "Monthly advertised rent" : chosen.label) + ": " + priceText +
+        (isMonthly ? "/month" : "")));
+      if (typeof chosen.value === "number" && chosen.value >= 0 &&
           property?.squareFeet !== undefined && property.squareFeet > 0 &&
-          currentPrice.key === "askingPrice") {
-        const unit = currentPrice.units?.trim().toUpperCase();
-        const unitPrice = currentPrice.value / property.squareFeet;
-        const shown = unit === "USD" ? "$" + Math.round(unitPrice).toLocaleString("en-US")
-          : Math.round(unitPrice).toLocaleString("en-US") + (unit ? " " + unit : "");
-        content.append(element("p", "helper", "Calculated asking price per sq ft: " + shown +
-          " (using source-reported price and area)"));
+          (chosen.key === "askingPrice" || isMonthly)) {
+        const amount = chosen.value / property.squareFeet;
+        const shown = unit === "USD" ? "$" + Math.round(amount).toLocaleString("en-US")
+          : Math.round(amount).toLocaleString("en-US") + (unit ? " " + unit : "");
+        content.append(element("p", "helper",
+          isMonthly ? "Calculated monthly rent per sq ft: " + shown + "/sq ft/month" +
+            " (required rental fees may be unreported)"
+            : "Calculated asking price per sq ft: " + shown + "/sq ft" +
+            " (based on source-reported asking price and living area)"));
       }
     }
     if (market) {
@@ -588,6 +599,7 @@ function render(result: PreviewResult): void {
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
     syncDecisionCriteria(response.criteria);
+    selectMode(response.transactionIntent ?? "both");
     const knownCities = [...new Set(response.properties.map(item => item.city.trim()).filter(Boolean))];
     if (knownCities.length === 1) {
       city.value = knownCities[0];
