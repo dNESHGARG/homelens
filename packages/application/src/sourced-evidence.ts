@@ -9,7 +9,7 @@ import type { PropertyCriterion } from "./property-decision.ts";
  * An explicit web-to-HomeLens handoff. The caller must have read the source.
  * A URL is a provenance pointer, never proof that HomeLens inspected the page.
  */
-const sourceSchema = z.object({
+export const sourceSchema = z.object({
   url: z.string().url().refine(url => new URL(url).protocol === "https:", "Use an HTTPS source URL"),
   publisher: z.string().trim().min(1).max(100),
   recordId: z.string().trim().min(1).max(120),
@@ -21,7 +21,7 @@ const sourceSchema = z.object({
  * attributes. Preserve all these claims across reranking and session updates.
  * Claims report what sources SAY; they are not automatically verified facts.
  */
-const dossierClaimSchema = z.object({
+export const dossierClaimSchema = z.object({
   key: z.string().trim().min(1).max(80),
   label: z.string().trim().min(1).max(120),
   value: z.union([z.string().trim().min(1).max(1600), z.number().finite(), z.boolean()]),
