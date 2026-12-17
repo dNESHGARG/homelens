@@ -17,7 +17,22 @@ type ComparisonOutput = {
     unknownMusts: number; conflictingMusts: number; excluded: boolean }[];
   disclosure: string;
 };
-type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput) };
+type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string };
+type RankingOutput = {
+  kind: "ranked-sourced-properties";
+  criteria: RankCriterion[];
+  properties: RankProperty[];
+  reviewedAt: string;
+  results: {
+    decision: PropertyDecisionOutput;
+    eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
+    preferenceFit: { percent: number | null; supportedWeight: number; possibleWeight: number; unresolvedWeight: number };
+    source: { url: string; publisher: string; observedAt: string };
+    reasons: string[];
+  }[];
+};
+type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -38,6 +53,8 @@ let connected = false;
 let requestPending = false;
 let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
+let ranking: RankingOutput | undefined;
+let rankingBusy = false;
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -132,12 +149,101 @@ function evidenceDetails(sources: { provider: string; reference: string; observe
   details.append(trigger, info);
   return details;
 }
+/** Re-evaluate the same caller-supplied observations. No new discovery or source rewriting. */
+async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
+  if (!ranking || rankingBusy || !connected) return;
+  rankingBusy = true;
+  const original = ranking;
+  updateStatus("Recalculating from the same source observations…");
+  try {
+    const output = await app.callServerTool({
+      name: "rank_sourced_properties",
+      arguments: {properties: original.properties, criteria: items, reviewedAt: original.reviewedAt}
+    });
+    if (output.isError) throw new Error("Tool error");
+    const updated = (output as PreviewResult).structuredContent;
+    if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
+      throw new Error("Unexpected ranking result");
+    ranking = updated;
+    showTab("exact");
+    updateStatus("Priorities updated. Property observations and source references are unchanged.");
+  } catch {
+    updateStatus("Could not update the ranking. Previous results are preserved.", true);
+    showTab("exact");
+  } finally {
+    rankingBusy = false;
+  }
+}
+
+function renderRanking(): void {
+  if (!ranking) return;
+  const results = $<HTMLDivElement>("#results");
+  const heading = element("strong", "", "Ranked properties · " + ranking.results.length);
+  const notice = element("p", "helper",
+    "Source-supported is not independently verified. Availability unknown. Preference % is weighted support, not confidence.");
+  const criteriaPanel = element("div", "compact-evidence-list");
+  for (const criterion of ranking.criteria) {
+    const row = element("div", "compact-evidence-row");
+    const label = element("span", "criterion-title", criterion.userText + " · " + criterion.target);
+    const controls = element("div", "criterion-controls");
+    controls.style.marginTop = "8px";
+    const selector = element("select");
+    selector.setAttribute("aria-label", criterion.userText + " importance");
+    for (const [value, text] of [["must", "Must have"],["prefer","Good to have"],["open","Not needed"]]) {
+      const option = element("option", "", text); option.value = value;
+      option.selected = criterion.importance === value; selector.append(option);
+    }
+    const weight = element("input");
+    weight.type = "number"; weight.min = "0"; weight.max = "100"; weight.step = "1";
+    weight.value = String(criterion.weight ?? 1); weight.style.width = "65px";
+    weight.setAttribute("aria-label", criterion.userText + " preference weight");
+    weight.disabled = criterion.importance !== "prefer";
+    const apply = () => {
+      if (!ranking || rankingBusy) return;
+      const parsed = Number(weight.value);
+      if (criterion.importance === "prefer" && (!Number.isFinite(parsed) || parsed < 0 || parsed > 100)) {
+        updateStatus("Preference weight must be between 0 and 100.", true); return;
+      }
+      void updateRankedCriteria(ranking.criteria.map(item => item.id === criterion.id
+        ? {...item, importance: selector.value as Importance,
+          ...(selector.value === "prefer" ? {weight: parsed} : {weight: undefined})}
+        : item));
+    };
+    selector.addEventListener("change", apply);
+    weight.addEventListener("change", apply);
+    controls.append(selector, weight);
+    row.append(label, controls); criteriaPanel.append(row);
+  }
+  const list = element("div", "compact-evidence-list");
+  for (const [index, result] of ranking.results.entries()) {
+    const row = element("div", "compact-evidence-row");
+    const address = element("a", "", String(index + 1) + ". " + result.decision.property.address);
+    address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
+    const fit = result.preferenceFit;
+    row.append(address,
+      element("p", "helper", "Eligibility: " + result.eligibility.replaceAll("-"," ") +
+        " · Preference fit: " + (fit.percent === null ? "not scored" : fit.percent + "% supported") +
+        " · Unresolved preference weight: " + fit.unresolvedWeight),
+      element("p", "helper", "Source: " + result.source.publisher + " · observed " + result.source.observedAt));
+    for (const detail of result.decision.criteria.filter(c => c.criterion.importance !== "open")) {
+      row.append(element("p", "evidence-status evidence-" + detail.status,
+        detail.criterion.userText + " — " + (detail.status === "verified" ? "source-supported" : detail.status)));
+    }
+    list.append(row);
+  }
+  results.replaceChildren(
+    heading, notice, element("p", "helper", "Change priorities below to re-rank the same properties."),
+    criteriaPanel, list
+  );
+}
+
 function showTab(tab: string): void {
   activeTab = tab;
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
     button.setAttribute("aria-selected", String(button.dataset.tab === tab));
   });
   const results = $<HTMLDivElement>("#results");
+  if (ranking) { renderRanking(); return; }
   if (comparison) {
     const toggle = element("button", "secondary comparison-edit-toggle", "Edit criteria");
     toggle.type = "button";
@@ -234,6 +340,16 @@ function showTab(tab: string): void {
 function render(result: PreviewResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  if ("kind" in response && response.kind === "ranked-sourced-properties") {
+    ranking = response; comparison = undefined; assessedProperty = undefined;
+    document.body.classList.add("comparison-mode");
+    document.body.classList.remove("criteria-expanded");
+    $<HTMLSpanElement>("#data-indicator").textContent = "Sourced ranking · availability unknown";
+    showTab("exact");
+    updateStatus("Ranked caller-supplied properties. Change priorities to recompute.");
+    return;
+  }
+  ranking = undefined;
   if ("kind" in response && response.kind === "property-comparison") {
     comparison = response;
     assessedProperty = undefined;
