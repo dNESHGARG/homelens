@@ -18,7 +18,7 @@ function prune(): void {
   for (const [id, session] of sessions) {
     if (now - session.updatedAt > TTL_MS) sessions.delete(id);
   }
-  while (sessions.size >= MAX_SESSIONS) {
+  while (sessions.size > MAX_SESSIONS) {
     const oldest = sessions.keys().next().value;
     if (!oldest) break;
     sessions.delete(oldest);
@@ -27,11 +27,29 @@ function prune(): void {
 function clone<T>(value: T): T { return structuredClone(value); }
 function output(id: string, workspace: Workspace) {
   const ranked = buildRankedSourcedProperties(workspace.input);
+  const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
+    result.decision.criteria
+      .filter(detail => detail.criterion.importance !== "open" &&
+        (detail.status === "unknown" || detail.status === "conflicting"))
+      .map(detail => ({
+        propertyAddress: result.decision.property.address,
+        propertySourceId: result.decision.property.sourceId,
+        criterionId: detail.criterion.id,
+        requirement: detail.criterion.userText,
+        importance: detail.criterion.importance,
+        status: detail.status,
+        eligibility: result.eligibility,
+        nextAction: detail.nextAction ?? "Locate attributable evidence"
+      }))
+  ).sort((a, b) =>
+    (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
+    (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
   return {
     ...ranked,
     structuredContent: {
       ...ranked.structuredContent,
-      workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const }
+      workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
+      evidenceGaps
     }
   };
 }
@@ -42,6 +60,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput) {
   const id = randomUUID();
   const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now() };
   sessions.set(id, session);
+  prune();
   return output(id, session);
 }
 
