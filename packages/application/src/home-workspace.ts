@@ -34,6 +34,7 @@ function output(id: string, workspace: Workspace) {
       .map(detail => ({
         propertyAddress: result.decision.property.address,
         propertySourceId: result.decision.property.sourceId,
+        propertyPublisher: result.decision.property.provider,
         criterionId: detail.criterion.id,
         requirement: detail.criterion.userText,
         importance: detail.criterion.importance,
@@ -55,6 +56,7 @@ function output(id: string, workspace: Workspace) {
       .map(detail => ({
         propertyAddress: property.address,
         propertySourceId: property.source.recordId,
+        propertyPublisher: property.source.publisher,
         criterionId: detail.criterion.id,
         evidenceCollected: (property.dossier?.claims ?? [])
           .filter(claim => claim.key === detail.criterion.id)
@@ -76,12 +78,14 @@ function output(id: string, workspace: Workspace) {
       gap.eligibility !== "excluded" &&
       !investigationLedger.some(entry =>
         entry.propertySourceId === gap.propertySourceId &&
+        entry.propertyPublisher === gap.propertyPublisher &&
         entry.criterionId === gap.criterionId && entry.evidenceCollected.length > 0))
     .slice(0, 3)
     .map((gap, index) => ({
       priority: index + 1,
       propertyAddress: gap.propertyAddress,
       propertySourceId: gap.propertySourceId,
+      propertyPublisher: gap.propertyPublisher,
       criterionId: gap.criterionId,
       requirement: gap.requirement,
       reason: gap.status === "conflicting"
