@@ -98,7 +98,13 @@ function output(id: string, workspace: Workspace) {
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
       "use refine_home_workspace to add or update criteria without resetting earlier edits. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
-      ". No new listing discovery or independent source verification." }],
+      ". No new listing discovery or independent source verification. " +
+      "INVESTIGATION PLAN (up to 3, using the host's authorized public-search tools, not an MCP lookup): " +
+      (investigationPlan.length
+        ? investigationPlan.map(plan => plan.priority + ". " + plan.task).join(" | ")
+        : "No uninvestigated top-priority source gaps selected.") +
+      " Attach findings with refine_home_workspace attach-evidence; do not invent evidence or " +
+      "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
