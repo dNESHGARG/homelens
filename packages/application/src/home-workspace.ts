@@ -83,10 +83,10 @@ function output(id: string, workspace: Workspace) {
   const investigationPlan = evidenceGaps
     .filter(gap => gap.eligibility !== "known-mismatch" &&
       gap.eligibility !== "excluded" &&
-      !investigationLedger.some(entry =>
-        entry.propertySourceId === gap.propertySourceId &&
-        entry.propertyPublisher === gap.propertyPublisher &&
-        entry.criterionId === gap.criterionId && entry.evidenceCollected.length > 0) &&
+      // A descriptive source report is NOT resolution of a mandatory
+      // qualitative requirement. Keep suggesting corroboration until a
+      // criterion is actually assessed as supported, contradicted or an
+      // explicit research attempt is recorded.
       !workspace.attempts.some(attempt =>
         attempt.propertySourceId === gap.propertySourceId &&
         attempt.propertyPublisher === gap.propertyPublisher &&
@@ -100,10 +100,18 @@ function output(id: string, workspace: Workspace) {
       criterionId: gap.criterionId,
       requirement: gap.requirement,
       reason: gap.status === "conflicting"
-        ? "Conflicting source evidence" : "Missing attributable evidence",
-      task: "Search authorized public property descriptions or records for " +
-        gap.requirement + " at " + gap.propertyAddress +
-        ". Cite exact HTTPS evidence and observation time. If not established, retain unknown.",
+        ? "Conflicting source evidence"
+        : investigationLedger.some(entry =>
+            entry.propertySourceId === gap.propertySourceId &&
+            entry.propertyPublisher === gap.propertyPublisher &&
+            entry.criterionId === gap.criterionId &&
+            entry.evidenceCollected.length > 0)
+          ? "Source-reported, but mandatory requirement remains unverified"
+          : "Missing attributable evidence",
+      task: "Investigate " + gap.requirement + " at " + gap.propertyAddress +
+        " using authorized public sources. Distinguish a listing claim from " +
+        "stronger corroboration, cite HTTPS evidence and observation time. " +
+        "If still not established, retain needs-verification.",
       automaticLookupPerformed: false
     }));
   return {
