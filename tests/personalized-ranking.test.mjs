@@ -116,3 +116,26 @@ test("malformed identity, URL, weights, and duplicate source IDs are rejected", 
   negative.properties[0].garageSpaces = -1;
   assert.equal(sourcedRankingInputSchema.safeParse(negative).success,false);
 });
+
+test("optional property photos require explicit authorized display and HTTPS provenance", () => {
+  const candidate = input();
+  candidate.properties[0].photo = {
+    url: "https://images.example.org/authorized-home.jpg",
+    sourceUrl: "https://example.org/property/A",
+    attribution: "Licensed property media",
+    displayAuthorized: true
+  };
+  const ranked = buildRankedSourcedProperties(candidate).structuredContent;
+  assert.deepEqual(ranked.properties[0].photo, candidate.properties[0].photo);
+  const withoutPermission = structuredClone(candidate);
+  delete withoutPermission.properties[0].photo.displayAuthorized;
+  assert.equal(sourcedRankingInputSchema.safeParse(withoutPermission).success, false);
+  const insecure = structuredClone(candidate);
+  insecure.properties[0].photo.url = "http://images.example.org/home.jpg";
+  assert.equal(sourcedRankingInputSchema.safeParse(insecure).success, false);
+  const noAttribution = structuredClone(candidate);
+  noAttribution.properties[0].photo.attribution = "";
+  assert.equal(sourcedRankingInputSchema.safeParse(noAttribution).success, false);
+  const noPhoto = input();
+  assert.equal(sourcedRankingInputSchema.safeParse(noPhoto).success, true);
+});
