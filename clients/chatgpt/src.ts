@@ -40,7 +40,7 @@ type RankingOutput = {
     reasons: string[];
   }[];
 };
-type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
+type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent" | "both"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -479,9 +479,6 @@ function renderRanking(): void {
     card.append(content); list.append(card);
   }
   const galleryControls = element("div", "gallery-controls");
-  const breakdown = " · " + transactionCounts.sale + " purchase · " +
-    transactionCounts.rental + " rental" +
-    (transactionCounts.unknown ? " · " + transactionCounts.unknown + " unclassified" : "");
   const galleryTitle = element("span", "gallery-counter",
     activePropertyGroup === "all" ? "All candidates · " + visibleResults.length
       : availableSection.label + " · " + visibleResults.length);
@@ -737,7 +734,8 @@ function render(result: PreviewResult): void {
   comparison = undefined;
   assessedProperty = undefined;
   document.body.classList.remove("comparison-mode", "criteria-expanded");
-  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
+  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent" ||
+      response.criteria.transaction === "both") {
     selectMode(response.criteria.transaction);
   }
   if (typeof response.criteria.city === "string") {
