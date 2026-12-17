@@ -103,3 +103,53 @@ test("required qualitative evidence remains unknown, never fabricated",()=>{
   assert.equal(status(updated,"Terra"),"known-mismatch");
   assert.ok(updated.evidenceGaps.some(g=>g.criterionId==="patio"));
 });
+
+test("lossless dossier keeps every attributed observation through conversational refinements", () => {
+  const input = original();
+  const claimSource = {
+    url: "https://example.org/properties/Harbor/details",
+    publisher: "Property inventory",
+    recordId: "Harbor-details",
+    observedAt: timestamp
+  };
+  input.properties[0].dossier = {
+    summary: "Historic property with a large garden; condition deserves review.",
+    coordinates: { latitude: 37.81, longitude: -122.22, source: claimSource },
+    claims: [
+      { key: "askingPrice", label: "Asking price", value: 850000, units: "USD", category: "price", source: claimSource },
+      { key: "listingStatus", label: "Status", value: "pending", category: "market", source: claimSource },
+      { key: "lotArea", label: "Lot size", value: 7500, units: "sq ft", category: "physical", source: claimSource },
+      { key: "yearBuilt", label: "Built", value: 1927, category: "physical", source: claimSource },
+      { key: "condition", label: "Condition", value: "Needs renovation", category: "condition", source: claimSource },
+      { key: "neighborhood", label: "Neighborhood", value: "Oakland Hills", category: "neighborhood", source: claimSource },
+      { key: "parking", label: "Driveway parking", value: 2, units: "spaces", category: "feature", source: claimSource }
+    ]
+  };
+  const initial = startHomeWorkspace(input).structuredContent;
+  assert.equal(initial.properties[0].dossier.claims.length, 7);
+  let changed = revise(initial, [{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  changed = revise(changed, [{type:"add",criterion:{
+    id:"patio",userText:"Patio",target:"Patio exists",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  }}]);
+  const originalDossier = input.properties[0].dossier;
+  const retained = changed.properties.find(p=>p.source.recordId==="Harbor");
+  assert.deepEqual(retained.dossier, originalDossier);
+  assert.equal(changed.results.length, 3);
+  assert.equal(changed.results.find(r=>r.source.recordId==="Harbor").eligibility,"needs-verification");
+  const reread = getHomeWorkspace({sessionId:changed.workspace.sessionId}).structuredContent;
+  assert.deepEqual(reread.properties.find(p=>p.source.recordId==="Harbor").dossier, originalDossier);
+});
+
+test("lossless dossier rejects unattributed or insecure claims rather than silently removing them", () => {
+  const input = original();
+  input.properties[0].dossier = {
+    claims: [{key:"price",label:"Price",value:850000,category:"price",source:{
+      url:"http://example.org/not-secure",publisher:"Example",recordId:"price-1",observedAt:timestamp
+    }}]
+  };
+  assert.throws(() => startHomeWorkspace(input));
+  input.properties[0].dossier.claims[0].source.url = "https://example.org/secure";
+  delete input.properties[0].dossier.claims[0].source.recordId;
+  assert.throws(() => startHomeWorkspace(input));
+});
