@@ -359,7 +359,8 @@ function renderRanking(): void {
     const content = element("div", "property-card-content");
     const claims = property?.dossier?.claims ?? [];
     const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
-    const prices = claims.filter(claim => claim.category === "price");
+    const prices = claims.filter(claim => claim.category === "price" ||
+      (claim.category === "rental" && ["monthlyRent", "advertisedRent"].includes(claim.key)));
     const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
@@ -387,26 +388,33 @@ function renderRanking(): void {
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
-    if (prices.length) {
-      const chosen = prices.find(claim => claim.key === "askingPrice" || claim.key === "monthlyRent") ?? prices[0];
-      const unit = chosen.units?.trim().toUpperCase();
-      const isMonthly = chosen.key === "monthlyRent" || chosen.key === "advertisedRent" ||
-        /monthly|per month|\/mo/i.test(chosen.label);
-      const priceText = renderClaimValue(chosen);
+    // A property may genuinely be offered for both sale and rent. Display
+    // both reported amounts, independently, instead of choosing one and
+    // silently hiding the other. All other claims remain in the evidence dossier.
+    const primaryPrices = prices.filter(claim =>
+      claim.key === "askingPrice" || claim.key === "monthlyRent" ||
+      claim.key === "advertisedRent");
+    const priceClaims = primaryPrices.length ? primaryPrices : prices.slice(0, 2);
+    for (const claim of priceClaims) {
+      const currency = claim.units?.trim().toUpperCase();
+      const isMonthly = claim.key === "monthlyRent" ||
+        claim.key === "advertisedRent" || /monthly|per month|\\/mo/i.test(claim.label);
       content.append(element("p", "property-price",
-        (isMonthly ? "Monthly advertised rent" : chosen.label) + ": " + priceText +
-        (isMonthly ? "/month" : "")));
-      if (typeof chosen.value === "number" && chosen.value >= 0 &&
+        (isMonthly ? "Advertised rent" : claim.label) + ": " +
+        renderClaimValue(claim) + (isMonthly ? " / month" : "")));
+      if (typeof claim.value === "number" && claim.value >= 0 &&
           property?.squareFeet !== undefined && property.squareFeet > 0 &&
-          (chosen.key === "askingPrice" || isMonthly)) {
-        const amount = chosen.value / property.squareFeet;
-        const shown = unit === "USD" ? "$" + Math.round(amount).toLocaleString("en-US")
-          : Math.round(amount).toLocaleString("en-US") + (unit ? " " + unit : "");
-        content.append(element("p", "helper",
-          isMonthly ? "Calculated monthly rent per sq ft: " + shown + "/sq ft/month" +
-            " (required rental fees may be unreported)"
-            : "Calculated asking price per sq ft: " + shown + "/sq ft" +
-            " (based on source-reported asking price and living area)"));
+          currency && /^[A-Z]{3}$/.test(currency) &&
+          (claim.key === "askingPrice" || isMonthly)) {
+        const perFoot = claim.value / property.squareFeet;
+        const computed = new Intl.NumberFormat("en-US", {
+          style: "currency", currency, maximumFractionDigits: 2
+        }).format(perFoot);
+        content.append(element("p", "helper", isMonthly
+          ? "Advertised monthly rent per sq ft: " + computed +
+              "/sq ft/month (required fees may be unreported)"
+          : "Asking price per sq ft: " + computed +
+              "/sq ft (calculated from source-reported price and area)"));
       }
     }
     if (market) {
