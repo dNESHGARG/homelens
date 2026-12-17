@@ -10,7 +10,14 @@ import type { SourcedRankingInput } from "./sourced-evidence.ts";
  */
 const MAX_SESSIONS = 100;
 const TTL_MS = 6 * 60 * 60 * 1000;
-type Workspace = { input: SourcedRankingInput; revision: number; updatedAt: number };
+type InvestigationAttempt = {
+  propertySourceId: string; propertyPublisher: string; criterionId: string;
+  outcome: "not-found" | "source-inaccessible"; checkedAt: string
+};
+type Workspace = {
+  input: SourcedRankingInput; revision: number; updatedAt: number;
+  attempts: InvestigationAttempt[]
+};
 const sessions = new Map<string, Workspace>();
 
 function prune(): void {
@@ -79,7 +86,11 @@ function output(id: string, workspace: Workspace) {
       !investigationLedger.some(entry =>
         entry.propertySourceId === gap.propertySourceId &&
         entry.propertyPublisher === gap.propertyPublisher &&
-        entry.criterionId === gap.criterionId && entry.evidenceCollected.length > 0))
+        entry.criterionId === gap.criterionId && entry.evidenceCollected.length > 0) &&
+      !workspace.attempts.some(attempt =>
+        attempt.propertySourceId === gap.propertySourceId &&
+        attempt.propertyPublisher === gap.propertyPublisher &&
+        attempt.criterionId === gap.criterionId))
     .slice(0, 3)
     .map((gap, index) => ({
       priority: index + 1,
@@ -114,7 +125,8 @@ function output(id: string, workspace: Workspace) {
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
       evidenceGaps,
       investigationPlan,
-      investigationLedger
+      investigationLedger,
+      investigationAttempts: clone(workspace.attempts)
     }
   };
 }
@@ -123,7 +135,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput) {
   const input = sourcedRankingInputSchema.parse(raw);
   prune();
   const id = randomUUID();
-  const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now() };
+  const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now(), attempts: [] };
   sessions.set(id, session);
   prune();
   return output(id, session);
@@ -156,10 +168,17 @@ const attachClaim = z.object({
   propertyPublisher: z.string().trim().min(1),
   claim: dossierClaimSchema
 }).strict();
+const recordAttempt = z.object({
+  type: z.literal("record-investigation-attempt"),
+  propertySourceId: z.string().trim().min(1),
+  propertyPublisher: z.string().trim().min(1),
+  criterionId: z.string().trim().min(1),
+  outcome: z.enum(["not-found", "source-inaccessible"])
+}).strict();
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction, attachClaim])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction, attachClaim, recordAttempt])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -180,6 +199,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
   const next = clone(current.input);
+  const attempts = clone(current.attempts);
   for (const operation of data.operations) {
     if (operation.type === "add") {
       if (next.criteria.some(c => c.id === operation.criterion.id)) throw new Error("Criterion ID already exists");
@@ -191,6 +211,26 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (operation.weight !== undefined) criterion.weight = operation.weight;
     } else if (operation.type === "set-transaction") {
       next.transactionIntent = operation.transactionIntent;
+    } else if (operation.type === "record-investigation-attempt") {
+      const knownProperty = next.properties.some(p =>
+        p.source.recordId === operation.propertySourceId &&
+        p.source.publisher === operation.propertyPublisher);
+      const knownCriterion = next.criteria.some(c => c.id === operation.criterionId);
+      if (!knownProperty || !knownCriterion)
+        throw new Error("Unknown property or criterion for investigation attempt");
+      if (attempts.some(attempt =>
+        attempt.propertySourceId === operation.propertySourceId &&
+        attempt.propertyPublisher === operation.propertyPublisher &&
+        attempt.criterionId === operation.criterionId))
+        throw new Error("An investigation attempt is already recorded");
+      if (attempts.length >= 100) throw new Error("Investigation-attempt limit reached");
+      attempts.push({
+        propertySourceId: operation.propertySourceId,
+        propertyPublisher: operation.propertyPublisher,
+        criterionId: operation.criterionId,
+        outcome: operation.outcome,
+        checkedAt: new Date().toISOString()
+      });
     } else if (operation.type === "attach-evidence") {
       const property = next.properties.find(p =>
         p.source.recordId === operation.propertySourceId &&
@@ -217,7 +257,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   // Parse and evaluate before committing: errors cannot corrupt the prior session.
   const valid = sourcedRankingInputSchema.parse(next);
   buildRankedSourcedProperties(valid);
-  const updated: Workspace = { input: clone(valid), revision: current.revision + 1, updatedAt: Date.now() };
+  const updated: Workspace = { input: clone(valid), revision: current.revision + 1, updatedAt: Date.now(), attempts };
   sessions.delete(data.sessionId);
   sessions.set(data.sessionId, updated);
   return output(data.sessionId, updated);
