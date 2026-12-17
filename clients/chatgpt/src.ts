@@ -243,7 +243,7 @@ function rankCriterionLabel(criterion: RankCriterion): string {
 function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", ranking.results.length + " properties");
+  const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
   const notice = element("p", "helper",
     "Property facts are caller-supplied, not independently checked. Market availability unknown unless specifically sourced.");
   const criteriaPanel = element("div", "compact-evidence-list");
@@ -274,9 +274,11 @@ function renderRanking(): void {
     const statusText = claims
       .filter(c => c.category === "market" && c.key === "listingStatus")
       .map(c => String(c.value).toLowerCase()).join(" ");
-    const sale = claims.some(c => c.key === "askingPrice") ||
+    const dualListing = /for sale (?:or|and) rent|for rent (?:or|and) sale/.test(statusText);
+    const sale = dualListing || claims.some(c => c.key === "askingPrice") ||
       /for sale|pending sale|sale pending/.test(statusText);
-    const rental = claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
+    const rental = dualListing ||
+      claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
       /for rent|rental|lease available/.test(statusText);
     if (sale && rental) return "both";
     return rental ? "rental" : sale ? "sale" : "unknown";
