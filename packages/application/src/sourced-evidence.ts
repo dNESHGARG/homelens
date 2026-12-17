@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { evaluatePropertyDecision } from "./property-decision.ts";
 import { compareProperties } from "./property-comparison.ts";
+import { rankPropertyDecisions } from "./personalized-ranking.ts";
 import type { PropertyRecord } from "../../data/src/property-records.ts";
 import type { PropertyCriterion } from "./property-decision.ts";
 
@@ -124,6 +125,58 @@ export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
       reviewedAt: data.reviewedAt,
       limitation: "Caller-supplied observations; source URLs and photographs were not inspected by HomeLens.",
       listingAvailability: "unknown"
+    }
+  };
+}
+
+/** Ranking accepts more sourced candidates than the 2–3-property comparison widget. */
+export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
+  properties: z.array(suppliedSourcePropertySchema).min(1).max(12).refine(items =>
+    new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
+    "Each supplied record needs a distinct source identity")
+});
+
+export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
+
+/** Repeatable recomputation from unchanged observations when priorities/weights change. */
+export function buildRankedSourcedProperties(input: SourcedRankingInput) {
+  const data = sourcedRankingInputSchema.parse(input);
+  const criteria = data.criteria as PropertyCriterion[];
+  const decisions = data.properties.map(item => evaluatePropertyDecision(toRecord(item), criteria, data.reviewedAt));
+  const ranked = rankPropertyDecisions(decisions, criteria);
+  const byIdentity = new Map(data.properties.map(item => [item.source.publisher + ":" + item.source.recordId, item]));
+  const results = ranked.map(item => {
+    const key = item.decision.property.provider + ":" + item.decision.property.sourceId;
+    const property = byIdentity.get(key)!;
+    return {
+      ...item,
+      source: {
+        url: property.source.url, publisher: property.source.publisher,
+        observedAt: property.source.observedAt, recordId: property.source.recordId,
+        independentlyInspectedByHomeLens: false
+      }
+    };
+  });
+  const text = [
+    "HomeLens ranked " + results.length + " caller-supplied properties using immutable source observations.",
+    "Eligibility is separate from preference fit. Percentages represent the fraction of configured preference weight supported by supplied source evidence, NOT confidence or probability.",
+    "Source URLs were not fetched or verified by HomeLens. Active sale/rental availability remains unknown.",
+    ...results.map((result, index) =>
+      (index + 1) + ". " + result.decision.property.address + " — " + result.eligibility +
+      ", preferences " + (result.preferenceFit.percent === null ? "not scored" : result.preferenceFit.percent + "% supported") +
+      " (" + result.preferenceFit.unresolvedWeight + " unresolved weight)" +
+      ", source: " + result.source.url)
+  ].join("\n");
+  return {
+    content: [{ type: "text" as const, text }],
+    structuredContent: {
+      kind: "ranked-sourced-properties" as const,
+      criteria: data.criteria,
+      properties: data.properties,
+      reviewedAt: data.reviewedAt,
+      results,
+      listingAvailability: "unknown" as const,
+      limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."
     }
   };
 }
