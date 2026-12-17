@@ -25,7 +25,15 @@ const suppliedSourcePropertySchema = z.object({
   bathrooms: z.number().finite().nonnegative().optional(),
   squareFeet: z.number().finite().positive().optional(),
   garageSpaces: z.number().int().nonnegative().optional(),
-  viewClaim: z.string().trim().max(500).optional()
+  viewClaim: z.string().trim().max(500).optional(),
+  /** Optional image supplied by the caller with an explicit authorized-use declaration.
+   * The source URL alone is not permission to embed a photo. */
+  photo: z.object({
+    url: z.string().url().refine(url => new URL(url).protocol === "https:", "Photo must use HTTPS"),
+    sourceUrl: z.string().url().refine(url => new URL(url).protocol === "https:", "Image source must use HTTPS"),
+    attribution: z.string().trim().min(1).max(200),
+    displayAuthorized: z.literal(true)
+  }).strict().optional()
 }).strict();
 
 const decisionCriterionSchema = z.discriminatedUnion("comparison", [
