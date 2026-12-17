@@ -63,6 +63,7 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
+let activePropertyGroup: "eligible" | "needs-verification" | "known-mismatch" | "all" = "eligible";
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -285,10 +286,45 @@ function renderRanking(): void {
     return classifyTransaction(property);
   };
   for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
+  // The full source-backed ranking remains in memory. Tabs change only the
+  // visible gallery, never the dossier, discovery audit or session contents.
+  const sections = [
+    {id: "eligible" as const, label: "Matches", count: ranking.results.filter(r => r.eligibility === "eligible").length},
+    {id: "needs-verification" as const, label: "Verify", count: ranking.results.filter(r => r.eligibility === "needs-verification").length},
+    {id: "known-mismatch" as const, label: "Not a match", count: ranking.results.filter(r =>
+      r.eligibility === "known-mismatch" || r.eligibility === "excluded").length},
+    {id: "all" as const, label: "All", count: ranking.results.length}
+  ];
+  const currentSection = sections.find(x => x.id === activePropertyGroup)!;
+  const availableSection = currentSection.count > 0 ? currentSection :
+    sections.find(x => x.id === "needs-verification" && x.count > 0) ??
+    sections.find(x => x.id === "known-mismatch" && x.count > 0) ??
+    sections[3];
+  activePropertyGroup = availableSection.id;
+  const visibleResults = ranking.results.filter(result =>
+    activePropertyGroup === "all" ||
+    (activePropertyGroup === "known-mismatch"
+      ? result.eligibility === "known-mismatch" || result.eligibility === "excluded"
+      : result.eligibility === activePropertyGroup));
+  const categoryTabs = element("div", "property-groups");
+  categoryTabs.setAttribute("role", "group");
+  categoryTabs.setAttribute("aria-label", "Property match category");
+  for (const section of sections) {
+    const tab = element("button", "property-group-button", section.label + " · " + section.count);
+    tab.type = "button";
+    tab.disabled = section.count === 0;
+    tab.setAttribute("aria-pressed", String(section.id === activePropertyGroup));
+    tab.addEventListener("click", () => {
+      if (section.id === activePropertyGroup) return;
+      activePropertyGroup = section.id;
+      renderRanking();
+    });
+    categoryTabs.append(tab);
+  }
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
-  for (const result of ranking.results) {
+  for (const result of visibleResults) {
     const property = ranking.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
       item.source.recordId === result.decision.property.sourceId);
@@ -457,9 +493,10 @@ function renderRanking(): void {
   const breakdown = " · " + transactionCounts.sale + " purchase · " +
     transactionCounts.rental + " rental" +
     (transactionCounts.unknown ? " · " + transactionCounts.unknown + " unclassified" : "");
-  const galleryTitle = element("span", "gallery-counter", "Properties · " +
-    ranking.results.length + breakdown);
-  const galleryPosition = element("span", "gallery-position", "1 of " + ranking.results.length);
+  const galleryTitle = element("span", "gallery-counter",
+    activePropertyGroup === "all" ? "All candidates · " + visibleResults.length
+      : availableSection.label + " · " + visibleResults.length);
+  const galleryPosition = element("span", "gallery-position", "1 of " + visibleResults.length);
   galleryPosition.setAttribute("aria-live", "polite");
   const actions = element("div", "gallery-actions");
   const previous = element("button", "gallery-arrow", "‹");
@@ -541,7 +578,11 @@ function renderRanking(): void {
       "Discovery counts are caller-reported, not independently observed by HomeLens."));
   }
   auditPanel.append(auditBody);
-  results.replaceChildren(heading, notice, criteriaPanel, galleryControls, list, auditPanel);
+  const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
+    transactionCounts.rental + " rental · " + transactionCounts.unknown +
+    " transaction type unconfirmed. All " + ranking.results.length +
+    " records remain available in the All tab and discovery trail.");
+  results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, galleryControls, list, counts, auditPanel);
   refreshNavigation();
 }
 
