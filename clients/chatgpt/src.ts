@@ -269,17 +269,19 @@ function renderRanking(): void {
   }
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
-  const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "unknown" => {
+  const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "both" | "unknown" => {
     const claims = p?.dossier?.claims ?? [];
-    const status = claims.find(c => c.category === "market" && c.key === "listingStatus");
-    const statusText = status ? String(status.value).toLowerCase() : "";
-    if (claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
-        /for rent|rental|lease available/.test(statusText)) return "rental";
-    if (claims.some(c => c.key === "askingPrice") || /for sale|pending sale|sale pending/.test(statusText))
-      return "sale";
-    return "unknown";
+    const statusText = claims
+      .filter(c => c.category === "market" && c.key === "listingStatus")
+      .map(c => String(c.value).toLowerCase()).join(" ");
+    const sale = claims.some(c => c.key === "askingPrice") ||
+      /for sale|pending sale|sale pending/.test(statusText);
+    const rental = claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
+      /for rent|rental|lease available/.test(statusText);
+    if (sale && rental) return "both";
+    return rental ? "rental" : sale ? "sale" : "unknown";
   };
-  const transactionCounts = {sale: 0, rental: 0, unknown: 0};
+  const transactionCounts = {sale: 0, rental: 0, both: 0, unknown: 0};
   const classifyResult = (result: RankingOutput["results"][number]) => {
     const property = ranking!.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
@@ -287,41 +289,6 @@ function renderRanking(): void {
     return classifyTransaction(property);
   };
   for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
-  // The full source-backed ranking remains in memory. Tabs change only the
-  // visible gallery, never the dossier, discovery audit or session contents.
-  const sections = [
-    {id: "eligible" as const, label: "Matches", count: ranking.results.filter(r => r.eligibility === "eligible").length},
-    {id: "needs-verification" as const, label: "Verify", count: ranking.results.filter(r => r.eligibility === "needs-verification").length},
-    {id: "known-mismatch" as const, label: "Not a match", count: ranking.results.filter(r =>
-      r.eligibility === "known-mismatch" || r.eligibility === "excluded").length},
-    {id: "all" as const, label: "All", count: ranking.results.length}
-  ];
-  const currentSection = sections.find(x => x.id === activePropertyGroup)!;
-  const availableSection = currentSection.count > 0 ? currentSection :
-    sections.find(x => x.id === "needs-verification" && x.count > 0) ??
-    sections.find(x => x.id === "known-mismatch" && x.count > 0) ??
-    sections[3];
-  activePropertyGroup = availableSection.id;
-  const visibleResults = ranking.results.filter(result =>
-    activePropertyGroup === "all" ||
-    (activePropertyGroup === "known-mismatch"
-      ? result.eligibility === "known-mismatch" || result.eligibility === "excluded"
-      : result.eligibility === activePropertyGroup));
-  const categoryTabs = element("div", "property-groups");
-  categoryTabs.setAttribute("role", "group");
-  categoryTabs.setAttribute("aria-label", "Property match category");
-  for (const section of sections) {
-    const tab = element("button", "property-group-button", section.label + " · " + section.count);
-    tab.type = "button";
-    tab.disabled = section.count === 0;
-    tab.setAttribute("aria-pressed", String(section.id === activePropertyGroup));
-    tab.addEventListener("click", () => {
-      if (section.id === activePropertyGroup) return;
-      activePropertyGroup = section.id;
-      renderRanking();
-    });
-    categoryTabs.append(tab);
-  }
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
@@ -380,7 +347,8 @@ function renderRanking(): void {
     const head = element("div", "evidence-headline");
     const transactionKind = classifyTransaction(property);
     const transactionLabel = transactionKind === "sale" ? "Purchase candidate" :
-      transactionKind === "rental" ? "Rental candidate" : "Transaction type unconfirmed";
+      transactionKind === "rental" ? "Rental candidate" :
+      transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
     content.append(element("p", "property-market", transactionLabel));
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
@@ -600,7 +568,8 @@ function renderRanking(): void {
   }
   auditPanel.append(auditBody);
   const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
-    transactionCounts.rental + " rental · " + transactionCounts.unknown +
+    transactionCounts.rental + " rental · " + transactionCounts.both +
+    " both · " + transactionCounts.unknown +
     " transaction type unconfirmed. All " + ranking.results.length +
     " records remain available in the All tab and discovery trail.");
   results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, galleryControls, list, counts, auditPanel);
