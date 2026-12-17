@@ -18,7 +18,7 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; units?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
@@ -264,6 +264,13 @@ function renderRanking(): void {
     }
     card.append(media);
     const content = element("div", "property-card-content");
+    const claims = property?.dossier?.claims ?? [];
+    const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
+    const prices = claims.filter(claim => claim.category === "price");
+    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
+    const renderClaimValue = (claim: typeof claims[number]) =>
+      String(claim.value) + (claim.units ? " " + claim.units : "");
+
     const head = element("div", "evidence-headline");
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
@@ -272,6 +279,19 @@ function renderRanking(): void {
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
+    if (prices.length) {
+      const currentPrice = prices[0];
+      content.append(element("p", "property-price", currentPrice.label + ": " + renderClaimValue(currentPrice)));
+    }
+    if (market) {
+      content.append(element("p", "property-market", "Reported " + market.label + ": " +
+        renderClaimValue(market) + " · " + market.source.publisher));
+    } else {
+      content.append(element("p", "property-market", "Market status: unknown"));
+    }
+    if (property?.dossier?.summary) content.append(element("p", "property-description", property.dossier.summary));
+    if (highlights.length) content.append(element("p", "property-highlights",
+      highlights.slice(0, 2).map(claim => claim.label + ": " + renderClaimValue(claim)).join(" · ")));
     if (property) {
       const facts = [
         property.bedrooms === undefined ? undefined : property.bedrooms + " beds",
@@ -292,7 +312,6 @@ function renderRanking(): void {
     if (result.eligibility === "eligible" && result.preferenceFit.percent !== null) {
       content.append(element("p", "helper", "Preferences supported: " + result.preferenceFit.percent + "%"));
     }
-    content.append(element("p", "property-market", "Market status not established"));
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));
     const body = element("div", "evidence-body");
@@ -305,6 +324,27 @@ function renderRanking(): void {
         detail.status === "conflicting" ? "Conflicting" : "Unknown";
       body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
       if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
+    }
+    // Retain all disclosed facts, not merely fields consumed by the ranking engine.
+    if (claims.length) {
+      const claimList = element("div", "dossier-claims");
+      claimList.append(element("strong", "", "Other reported property information"));
+      for (const claim of claims) {
+        const row = element("p", "", claim.label + ": " + renderClaimValue(claim) +
+          " (" + claim.qualifier + ", " + claim.source.publisher + ", " + claim.source.observedAt + ")");
+        const link = element("a", "", "Source");
+        link.href = claim.source.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        row.append(" · ", link);
+        claimList.append(row);
+      }
+      body.append(claimList);
+    }
+    if (property?.dossier?.coordinates) {
+      const c = property.dossier.coordinates;
+      body.append(element("p", "", "Reported coordinates: " + c.latitude + ", " + c.longitude));
+      const positionSource = element("a", "", "Coordinate source");
+      positionSource.href = c.source.url; positionSource.target = "_blank";
+      positionSource.rel = "noopener noreferrer"; body.append(positionSource);
     }
     const source = element("a", "", "View " + result.source.publisher + " record");
     source.href = result.source.url; source.target = "_blank"; source.rel = "noopener noreferrer";
