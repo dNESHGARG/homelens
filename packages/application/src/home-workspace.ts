@@ -45,7 +45,13 @@ function output(id: string, workspace: Workspace) {
     (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
     (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
   return {
-    ...ranked,
+    content: [{ type: "text" as const, text:
+      "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
+      ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
+      "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
+      "use refine_home_workspace to add or update criteria without resetting earlier edits. " +
+      "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
+      ". No new listing discovery or independent source verification." }],
     structuredContent: {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
