@@ -25,6 +25,12 @@ type RankingOutput = {
   properties: RankProperty[];
   reviewedAt: string;
   workspace?: { sessionId: string; revision: number; persistence: "process-local" };
+  discoveryAudit?: {
+    status: "not-provided" | "caller-reported" | "incomplete";
+    discovered: number | null; transmitted: number; retained: number; omitted: number | null;
+    candidates: {address:string;identity:string;disposition:string;reason:string|null;
+      discoveredFields:string[];retainedFields:string[];missingFields:string[]}[];
+  };
   results: {
     decision: PropertyDecisionOutput;
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
@@ -423,7 +429,42 @@ function renderRanking(): void {
   list.addEventListener("scroll", refreshNavigation, {passive:true});
   actions.append(previous, galleryPosition, next);
   galleryControls.append(galleryTitle, actions);
-  results.replaceChildren(heading, notice, criteriaPanel, galleryControls, list);
+  const auditPanel = element("details", "discovery-audit");
+  const audit = ranking.discoveryAudit;
+  auditPanel.append(element("summary", "", "Discovery trail & retained information"));
+  const auditBody = element("div", "discovery-audit-body");
+  if (!audit || audit.status === "not-provided") {
+    auditBody.append(element("p", "helper",
+      "Discovery inventory not supplied by ChatGPT. HomeLens retained " +
+      ranking.properties.length + " handed-off properties; total discovered and omissions cannot be verified."));
+  } else {
+    const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
+      " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
+      " · Omitted: " + audit.omitted);
+    auditBody.append(stats);
+    if (audit.status === "incomplete") auditBody.append(element("p", "property-warning",
+      "Incomplete inventory: some retained properties are absent from the supplied discovery manifest."));
+    for (const candidate of audit.candidates) {
+      const row = element("details", "discovery-audit-candidate");
+      const missingCount = candidate.missingFields.length;
+      row.append(element("summary", "", candidate.address + " — " + candidate.disposition +
+        (missingCount ? " · " + missingCount + " fields not transferred" : "")));
+      const inner = element("div", "evidence-body");
+      inner.append(element("p", "", "Discovery identity: " + candidate.identity));
+      if (candidate.reason) inner.append(element("p", "", "Reason: " + candidate.reason));
+      inner.append(element("p", "", "Discovered fields: " +
+        (candidate.discoveredFields.join(", ") || "Not reported")));
+      inner.append(element("p", "", "Retained fields: " +
+        (candidate.retainedFields.join(", ") || "None reported")));
+      if (missingCount) inner.append(element("p", "property-warning",
+        "Not transferred: " + candidate.missingFields.join(", ")));
+      row.append(inner); auditBody.append(row);
+    }
+    auditBody.append(element("p", "helper",
+      "Discovery counts are caller-reported, not independently observed by HomeLens."));
+  }
+  auditPanel.append(auditBody);
+  results.replaceChildren(heading, notice, criteriaPanel, galleryControls, list, auditPanel);
   refreshNavigation();
 }
 
