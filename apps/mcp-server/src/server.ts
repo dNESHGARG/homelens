@@ -151,7 +151,7 @@ export function createHomeLensServer(): McpServer {
 
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
-    _meta: { ui: { prefersBorder: false, availableDisplayModes: ["inline", "fullscreen"] } }
+    _meta: { ui: { prefersBorder: false } }
   },
     async () => ({
       contents: [{
@@ -168,7 +168,7 @@ export function createHomeLensServer(): McpServer {
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async (input) => buildSearchPreview(input));
-  registerAppTool(server, "review_sourced_properties", {
+  server.registerTool("review_sourced_properties", {
     title: "Review source-linked property evidence",
     description: "Evaluate 1–3 property records already observed in legitimate HTTPS source pages supplied explicitly by the caller. Source URL, publisher, source observation time and individual reported attributes are required. HomeLens does not open pages, inspect photographs, fetch new listings or establish active availability. Returns source-linked results for ChatGPT-native presentation, without a custom widget.",
     inputSchema: sourcedEvidenceInputSchema,
