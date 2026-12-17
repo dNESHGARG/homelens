@@ -364,7 +364,8 @@ function renderRanking(): void {
     const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
-      if (claim.category === "price" && typeof claim.value === "number" && currency &&
+      if ((claim.category === "price" || claim.category === "rental") &&
+          typeof claim.value === "number" && currency &&
           /^[A-Z]{3}$/.test(currency)) {
         try {
           return new Intl.NumberFormat("en-US", { style: "currency", currency,
@@ -398,7 +399,8 @@ function renderRanking(): void {
     for (const claim of priceClaims) {
       const currency = claim.units?.trim().toUpperCase();
       const isMonthly = claim.key === "monthlyRent" ||
-        claim.key === "advertisedRent" || /monthly|per month|\\/mo/i.test(claim.label);
+        claim.key === "advertisedRent" ||
+        /monthly|per month/i.test(claim.label) || claim.label.toLowerCase().includes("/mo");
       content.append(element("p", "property-price",
         (isMonthly ? "Advertised rent" : claim.label) + ": " +
         renderClaimValue(claim) + (isMonthly ? " / month" : "")));
