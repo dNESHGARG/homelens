@@ -175,11 +175,12 @@ export function createHomeLensServer(): McpServer {
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }, async input => buildSourcedEvidenceReview(input));
 
-  server.registerTool("rank_sourced_properties", {
+  registerAppTool(server, "rank_sourced_properties", {
     title: "Rank sourced properties against editable user priorities",
     description: "Rank 1–12 explicitly supplied, source-attributed US property records using must-have eligibility and explainable weighted preferences. The caller supplies real property observations, HTTPS references and timestamps. Set importance to must, prefer or open and optional weight for preferences. Reinvoke with changed criteria to rerank unchanged source records. HomeLens does not fetch URLs, search listings, inspect photos or verify market availability. The output is structured for ChatGPT-native rendering.",
     inputSchema: sourcedRankingInputSchema,
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildRankedSourcedProperties(input));
 
   registerAppTool(server, "evaluate_property_evidence", {
