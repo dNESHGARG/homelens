@@ -150,6 +150,15 @@ body.comparison-mode #results{text-align:left;min-width:0}
 .gallery-arrow:focus-visible,.property-carousel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .gallery-arrow:disabled{opacity:.32;cursor:not-allowed}
 .property-carousel{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+
+/* The iframe may mount before ontoolresult. Don't flash the generic
+   empty search UI as a misleading earlier property workspace. */
+body:not(.workspace-ready) main{display:none}
+body:not(.workspace-ready)::before{
+  content:"Loading HomeLens workspace…";
+  display:block;padding:18px 20px;
+  font-size:13px;color:var(--muted);
+}
 </style>
 </head><body><main>
 <header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
