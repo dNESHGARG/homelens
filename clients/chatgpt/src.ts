@@ -267,6 +267,24 @@ function renderRanking(): void {
   }
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
+  const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "unknown" => {
+    const claims = p?.dossier?.claims ?? [];
+    const status = claims.find(c => c.category === "market" && c.key === "listingStatus");
+    const statusText = status ? String(status.value).toLowerCase() : "";
+    if (claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
+        /for rent|rental|lease available/.test(statusText)) return "rental";
+    if (claims.some(c => c.key === "askingPrice") || /for sale|pending sale|sale pending/.test(statusText))
+      return "sale";
+    return "unknown";
+  };
+  const transactionCounts = {sale: 0, rental: 0, unknown: 0};
+  const classifyResult = (result: RankingOutput["results"][number]) => {
+    const property = ranking!.properties.find(item =>
+      item.source.publisher === result.decision.property.provider &&
+      item.source.recordId === result.decision.property.sourceId);
+    return classifyTransaction(property);
+  };
+  for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
@@ -319,6 +337,10 @@ function renderRanking(): void {
     };
 
     const head = element("div", "evidence-headline");
+    const transactionKind = classifyTransaction(property);
+    const transactionLabel = transactionKind === "sale" ? "Purchase candidate" :
+      transactionKind === "rental" ? "Rental candidate" : "Transaction type unconfirmed";
+    content.append(element("p", "property-market", transactionLabel));
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
     const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
@@ -430,7 +452,11 @@ function renderRanking(): void {
     card.append(content); list.append(card);
   }
   const galleryControls = element("div", "gallery-controls");
-  const galleryTitle = element("span", "gallery-counter", "Properties · " + ranking.results.length);
+  const breakdown = " · " + transactionCounts.sale + " purchase · " +
+    transactionCounts.rental + " rental" +
+    (transactionCounts.unknown ? " · " + transactionCounts.unknown + " unclassified" : "");
+  const galleryTitle = element("span", "gallery-counter", "Properties · " +
+    ranking.results.length + breakdown);
   const galleryPosition = element("span", "gallery-position", "1 of " + ranking.results.length);
   galleryPosition.setAttribute("aria-live", "polite");
   const actions = element("div", "gallery-actions");
