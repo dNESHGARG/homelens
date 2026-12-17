@@ -26,6 +26,19 @@ type RankingOutput = {
   reviewedAt: string;
   workspace?: { sessionId: string; revision: number; persistence: "process-local" };
   transactionIntent?: "buy" | "rent" | "both";
+  investigationPlan?: {
+    priority: number; propertyAddress: string; propertySourceId: string;
+    criterionId: string; requirement: string; reason: string;
+    task: string; automaticLookupPerformed: false
+  }[];
+  investigationLedger?: {
+    propertyAddress: string; propertySourceId: string; criterionId: string;
+    stillUnverified: true;
+    evidenceCollected: {
+      value: string | number | boolean; qualifier: string; sourceUrl: string;
+      publisher: string; observedAt: string
+    }[]
+  }[];
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
     discovered: number | null; transmitted: number; retained: number; omitted: number | null;
@@ -604,6 +617,53 @@ function renderRanking(): void {
       "Discovery counts are caller-reported, not independently observed by HomeLens."));
   }
   auditPanel.append(auditBody);
+  const investigation = element("details", "discovery-audit investigation-panel");
+  const plan = ranking.investigationPlan ?? [];
+  const ledger = ranking.investigationLedger ?? [];
+  investigation.append(element("summary", "",
+    "Evidence investigation · " + plan.length + " suggested · " +
+    ledger.filter(entry => entry.evidenceCollected.length > 0).length + " source reports recorded"));
+  const investigationBody = element("div", "discovery-audit-body");
+  if (!ranking.workspace) {
+    investigationBody.append(element("p", "helper",
+      "Investigation planning is available with a versioned HomeLens workspace."));
+  } else if (!plan.length) {
+    investigationBody.append(element("p", "helper",
+      "No additional source searches currently suggested. This does not establish that all property facts are verified."));
+  } else {
+    investigationBody.append(element("p", "helper",
+      "These are suggestions for ChatGPT's authorized source research, not searches already performed. " +
+      "Original evidence and uncertain requirements remain unchanged until attributable findings are supplied."));
+    for (const task of plan) {
+      const line = element("div", "investigation-task");
+      line.append(element("strong", "", task.priority + ". " +
+        task.propertyAddress + " · " + task.requirement));
+      line.append(element("p", "helper", task.reason + " · " + task.task));
+      investigationBody.append(line);
+    }
+  }
+  if (ledger.some(entry => entry.evidenceCollected.length > 0)) {
+    const recorded = element("details", "discovery-audit-candidate");
+    recorded.append(element("summary", "", "Collected source observations (not independently verified)"));
+    const evidence = element("div", "evidence-body");
+    for (const entry of ledger.filter(entry => entry.evidenceCollected.length > 0)) {
+      for (const claim of entry.evidenceCollected) {
+        const row = element("p", "helper",
+          entry.propertyAddress + " · " + entry.criterionId + ": " +
+          String(claim.value) + " (" + claim.qualifier + ", " +
+          claim.publisher + ", observed " + claim.observedAt + ") ");
+        const link = element("a", "", "View source");
+        link.href = claim.sourceUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        row.append(link);
+        evidence.append(row);
+      }
+    }
+    recorded.append(evidence);
+    investigationBody.append(recorded);
+  }
+  investigation.append(investigationBody);
   const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
     transactionCounts.rental + " rental · " + transactionCounts.both +
     " both · " + transactionCounts.unknown +
@@ -614,7 +674,7 @@ function renderRanking(): void {
     "Ties use stable source identities, not cheapest price. " +
     "Reported sale/rental availability is separate from physical eligibility.");
   results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, orderExplainer,
-    galleryControls, list, counts, auditPanel);
+    galleryControls, list, counts, investigation, auditPanel);
   refreshNavigation();
 }
 
