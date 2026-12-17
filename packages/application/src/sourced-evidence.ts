@@ -164,11 +164,66 @@ export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
   };
 }
 
+/**
+ * Optional discovery manifest reported by the caller. It is NOT a claim that
+ * HomeLens observed the broader search. The ledger makes handoff loss visible.
+ */
+const discoveryCandidateSchema = z.object({
+  address: z.string().trim().min(1).max(300),
+  publisher: z.string().trim().min(1).max(100),
+  recordId: z.string().trim().min(1).max(120),
+  discoveredFields: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
+  omittedReason: z.string().trim().min(1).max(500).optional()
+}).strict();
+const discoveryAuditSchema = z.object({
+  candidates: z.array(discoveryCandidateSchema).max(100).refine(items =>
+    new Set(items.map(c => c.publisher + ":" + c.recordId)).size === items.length,
+    "Duplicate discovery identity")
+}).strict();
+
+function summarizeDiscovery(
+  properties: z.infer<typeof suppliedSourcePropertySchema>[],
+  audit: z.infer<typeof discoveryAuditSchema> | undefined
+) {
+  if (!audit) return { status: "not-provided" as const, discovered: null,
+    transmitted: properties.length, retained: properties.length,
+    omitted: null, candidates: [] as {address:string; identity:string; disposition:string;
+      reason:string|null; discoveredFields:string[]; retainedFields:string[]; missingFields:string[]}[] };
+  const mapped = new Map(properties.map(p => [p.source.publisher + ":" + p.source.recordId, p]));
+  const candidates = audit.candidates.map(c => {
+    const identity = c.publisher + ":" + c.recordId;
+    const p = mapped.get(identity);
+    const retainedFields = p ? [
+      ...["address", "city", "state", "bedrooms", "bathrooms", "squareFeet",
+        "garageSpaces", "viewClaim", "photo", "dossier.summary", "dossier.coordinates"]
+        .filter(key => key.startsWith("dossier.") ?
+          key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
+          p[key as keyof typeof p] !== undefined),
+      ...(p.dossier?.claims.map(x => x.key) ?? [])
+    ] : [];
+    const missingFields = c.discoveredFields.filter(key => !retainedFields.includes(key));
+    return { address: c.address, identity, disposition: p ? "retained" : "omitted",
+      reason: p ? null : c.omittedReason ?? "No reason supplied by discovery caller",
+      discoveredFields: c.discoveredFields, retainedFields, missingFields };
+  });
+  const missing = properties.filter(p =>
+    !audit.candidates.some(c => c.publisher === p.source.publisher && c.recordId === p.source.recordId));
+  for (const p of missing) {
+    candidates.push({address:p.address,identity:p.source.publisher+":"+p.source.recordId,
+      disposition:"retained", reason:"Not included in caller discovery manifest",
+      discoveredFields:[],retainedFields:[],missingFields:[]});
+  }
+  return {status:missing.length?"incomplete":"caller-reported" as const,
+    discovered:audit.candidates.length,transmitted:properties.length,retained:properties.length,
+    omitted:candidates.filter(c => c.disposition==="omitted").length,candidates};
+}
+
 /** Ranking accepts more sourced candidates than the 2–3-property comparison widget. */
 export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(12).refine(items =>
     new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
-    "Each supplied record needs a distinct source identity")
+    "Each supplied record needs a distinct source identity"),
+  discoveryAudit: discoveryAuditSchema.optional()
 });
 
 export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
@@ -209,6 +264,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       criteria: data.criteria,
       properties: data.properties,
       reviewedAt: data.reviewedAt,
+      discoveryAudit: summarizeDiscovery(data.properties, data.discoveryAudit),
       results,
       listingAvailability: "unknown" as const,
       limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."
