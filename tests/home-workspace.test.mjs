@@ -132,7 +132,7 @@ test("lossless dossier keeps every attributed observation through conversational
     id:"patio",userText:"Patio",target:"Patio exists",importance:"must",
     field:"qualitative",comparison:"requires-verification"
   }}]);
-  const originalDossier = input.properties[0].dossier;
+  const originalDossier = initial.properties.find(p=>p.source.recordId==="Harbor").dossier;
   const retained = changed.properties.find(p=>p.source.recordId==="Harbor");
   assert.deepEqual(retained.dossier, originalDossier);
   assert.equal(changed.results.length, 3);
