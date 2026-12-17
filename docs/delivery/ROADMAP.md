@@ -91,3 +91,11 @@ Current boundary: fixture-based evaluation works inside ChatGPT; authorized live
 ## HL-012 — Budgeted evidence-gap investigation (next)
 
 Select the highest-impact unknown must-have facts on otherwise promising properties, retrieve through permitted provider/host handoffs, cache evidence with provenance and cost ceilings, and recalculate the same session. No implicit access to ChatGPT browsing and no inference from missing source claims. Begin with patio evidence for the Oakland three-property scenario.
+
+## 2026-12-17 — HL-011 swipeable property presentation refinement
+
+- The HomeLens ranking widget now uses horizontally scrollable, snap-aligned property cards; the criteria editor remains accessible above them.
+- Each card shows relevant known physical attributes, honest match/verification status, current market status **unknown** when not supplied, an explicit source link, and a compact expandable evidence section.
+- Source-supported criteria are summarized once (count), while only contradicted/unknown/conflicting criteria receive detailed explanations. No repeated four-line list of already-known positive facts.
+- An optional property photograph must be explicitly supplied via the source handoff with an HTTPS photo URL, HTTPS attribution source, nonempty attribution and `displayAuthorized: true`. Otherwise the card has a source-photo link and clearly labeled placeholder. **A link to a Redfin page is not permission to hotlink or copy its images.**
+- **Remaining gate:** run local typecheck, tests and widget build, then validate horizontal scrolling and image fallback in ChatGPT on desktop/mobile. Populate photos only when an authorized provider or permitted media handoff is available (HL-012). Do not claim photos already exist in the current source records.
