@@ -106,3 +106,34 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 - Live conversational refinement sequence has been observed to preserve all required priorities through garage → area → patio → mandatory patio → west-facing garden. Historical source records remain unchanged; unresolved qualitative must-haves remain needs-verification.
 - Photos shown by native ChatGPT are not automatically transferable into a HomeLens MCP iframe. ChatGPT's native presentation can use its own search/media capabilities, but our tool receives only source-record fields. HomeLens requires permitted photo URLs and accompanying attribution in its explicit handoff; otherwise display a source link. Source-content image URL alone is not a grant to redistribute or hotlink.
 - **Validation gate:** `npm run check && npm run build:widget` then restart MCP / reconnect host and confirm arrows, scroll position, host sizing and persistence; separately test a legitimately authorized photo handoff. Actual photo discovery/enrichment remains in HL-012.
+
+
+## HL-012 — Lossless Property Intelligence (P0, after HL-011 merge)
+
+**Contract:** Every meaningful sourced property observation handed to HomeLens must be retained with identity, source, observation time, value and uncertainty, even if it is not relevant to the current eligibility calculation or visible in the first card. Rendering is progressive (prioritize, collapse, expand) but ingestion must not silently discard useful facts. Provider-independent storage supports future authorized sources without relying exclusively on ChatGPT discovery.
+
+### Proven information-loss audit (native ChatGPT vs HL-011 sourced handoff)
+| Discovered property field | HL-011 state | HL-012 required behavior |
+|---|---|---|
+| Address, rooms, area, garage count | retained | retain and cite |
+| Asking price, currency, advertised rent | dropped | source-linked claim, observed date, price type, current-vs-historical meaning |
+| Listing/market state (active, contingent, pending, sold, off-market, unknown) | collapsed to unknown | dated and sourced status; no inference that absent listing = off-market |
+| Description, distinctiveness, patio/garden, renovation/condition issues | discarded unless used as view claim | preserve attributed descriptions and qualitative claims; don't confuse description with independently verified fact |
+| Lot size, construction year, property type, parking vs enclosed garage | discarded | sourced extensible attributes; do not silently equate parking spaces with garage spaces |
+| Neighborhood, schools, walkability, commute, surroundings | discarded | structured source-linked context without invented distances or scores |
+| Coordinates, map location | not supplied | sourced coordinates only, no fabricated pins |
+| Photos / attribution | optional explicitly authorized single photo; absent in current tests | authorized image metadata and alternative source links, rights-aware |
+| Public contact / rental cost terms | absent | source-linked business contact and line-item rental cost details, no homeowner contact inference |
+| Near matches and discovery candidates | limited to passed records | preserve rejected and close candidates as well; do not silently discard because ranking threshold failed |
+| Source URLs and observation times | retained | keep field/claim-level provenance, source independence, conflicts and history |
+
+### Acceptance criteria
+1. A candidate with asking price, listing state, lot size, year built, a condition warning, feature highlights, neighborhood context and a dated source keeps ALL facts through ingestion, ranking, get/refine workspace and display in an expandable dossier.
+2. A different source's contradictory observation is retained separately, not overwritten. Display conflicting/unknown clearly.
+3. Source-less, non-HTTPS, oversized or malformed claims are rejected explicitly at the boundary, never silently dropped.
+4. Primary card is user-first: current-status label (only if sourced), price where supplied, essential physical facts, personal requirements and top tradeoffs. Secondary details accessible, not repeated verbatim on every card.
+5. Sort by must-have eligibility and then preference evidence. Expose supported vs unresolved vs contradicted optional criteria, not a single misleading match/confidence percentage; absent evidence is not zero quality.
+6. Compare the same sourced packet in native ChatGPT and HomeLens and assert 100% of meaningful input observations remain queryable, 0 fabricated confirmations and 0 status inferred from missing listings.
+7. Keep enrichment budgeted, authorized, cached and provenance-safe. Photo, map and public contact integrations are independently gated by provider rights and quality.
+
+**Sequencing:** HL-012A lossless source handoff and dossier rendering + tests. HL-012B authorized media/map/market-state integration, automatic missing-must-have investigation and rental/contact enrichment. Neither layer may imply that a linked source has been independently verified by HomeLens.
