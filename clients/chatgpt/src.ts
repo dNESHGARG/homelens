@@ -2,7 +2,7 @@ import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
-type SearchState = { transaction: "buy" | "rent"; city: string; criteria: Criterion[] };
+type SearchState = { transaction: "buy" | "rent" | "both"; city: string; criteria: Criterion[] };
 type DecisionDetail = { criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
 type ComparisonOutput = {
@@ -18,13 +18,20 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; units?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
   workspace?: { sessionId: string; revision: number; persistence: "process-local" };
+  transactionIntent?: "buy" | "rent" | "both";
+  discoveryAudit?: {
+    status: "not-provided" | "caller-reported" | "incomplete";
+    discovered: number | null; transmitted: number; retained: number; omitted: number | null;
+    candidates: {address:string;identity:string;disposition:string;reason:string|null;
+      discoveredFields:string[];retainedFields:string[];missingFields:string[]}[];
+  };
   results: {
     decision: PropertyDecisionOutput;
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
@@ -33,7 +40,7 @@ type RankingOutput = {
     reasons: string[];
   }[];
 };
-type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
+type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent" | "both"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -48,7 +55,7 @@ const submit = $<HTMLButtonElement>("#submit");
 const newForm = $<HTMLFormElement>("#new-criterion");
 const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
-let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
+let search: SearchState = { transaction: "both", city: "", criteria: cloneDefaults() };
 let activeTab = "exact";
 let connected = false;
 let requestPending = false;
@@ -56,6 +63,8 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
+let activePropertyGroup: "eligible" | "needs-verification" | "known-mismatch" | "all" = "eligible";
+let activeWorkspaceIdentity = "";
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -112,18 +121,47 @@ function renderCriteria(): void {
 function renderSummary(): void {
   search.city = city.value.trim();
   const chips = [
-    (search.transaction === "buy" ? "Buying" : "Renting") + " · " + (search.city || "Choose location"),
+    (search.transaction === "buy" ? "Buying" : search.transaction === "rent" ? "Renting" : "Buy or rent") + " · " + (search.city || "Choose location"),
     search.criteria.filter(item => item.importance === "must").length + " must-haves",
     search.criteria.filter(item => item.importance === "prefer").length + " preferences"
   ];
   summary.replaceChildren(...chips.map(text => element("span", "", text)));
 }
-function selectMode(mode: "buy" | "rent"): void {
+function selectMode(mode: "buy" | "rent" | "both"): void {
   search.transaction = mode;
   document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   });
   renderSummary();
+}
+async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<void> {
+  if (!ranking || !ranking.workspace || !connected || rankingBusy) {
+    if (!ranking) selectMode(mode);
+    return;
+  }
+  if ((ranking.transactionIntent ?? "both") === mode) return;
+  rankingBusy = true;
+  try {
+    const result = await app.callServerTool({
+      name: "refine_home_workspace",
+      arguments: {
+        sessionId: ranking.workspace.sessionId,
+        expectedRevision: ranking.workspace.revision,
+        operations: [{ type: "set-transaction", transactionIntent: mode }]
+      }
+    });
+    if (result.isError) throw new Error("Transaction update failed");
+    const updated = (result as PreviewResult).structuredContent;
+    if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
+      throw new Error("Unexpected workspace response");
+    ranking = updated;
+    syncDecisionCriteria(updated.criteria);
+    selectMode(updated.transactionIntent ?? "both");
+    showTab("exact");
+    updateStatus("Search type updated. Sourced properties and requirements were preserved.");
+  } catch {
+    updateStatus("Could not change search type. The previous selection is preserved.", true);
+  } finally { rankingBusy = false; }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
 function syncDecisionCriteria(items: DecisionDetail["criterion"][]): void {
@@ -167,7 +205,8 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
           }))
         } }
       : { name: "rank_sourced_properties", arguments: {
-          properties: original.properties, criteria: items, reviewedAt: original.reviewedAt
+          properties: original.properties, criteria: items, reviewedAt: original.reviewedAt,
+          transactionIntent: original.transactionIntent ?? "both"
         } };
     if (!updates.length && original.workspace) return;
     const output = await app.callServerTool(tool);
@@ -177,6 +216,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
       throw new Error("Unexpected ranking result");
     ranking = updated;
     syncDecisionCriteria(updated.criteria);
+    selectMode(updated.transactionIntent ?? "both");
     showTab("exact");
     updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
@@ -203,9 +243,10 @@ function rankCriterionLabel(criterion: RankCriterion): string {
 function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", ranking.results.length + " properties");
+  const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
   const notice = element("p", "helper",
-    "Property facts are caller-supplied, not independently checked. Market availability unknown unless specifically sourced.");
+    "Property facts are caller-supplied, not independently checked. " +
+    "Listing availability is only source-reported when attributed.");
   const criteriaPanel = element("div", "compact-evidence-list");
   for (const criterion of ranking.criteria) {
     const row = element("div", "compact-evidence-row");
@@ -229,10 +270,69 @@ function renderRanking(): void {
   }
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
+  const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "both" | "unknown" => {
+    const claims = p?.dossier?.claims ?? [];
+    const statusText = claims
+      .filter(c => c.category === "market" && c.key === "listingStatus")
+      .map(c => String(c.value).toLowerCase()).join(" ");
+    const dualListing = /for sale (?:or|and) rent|for rent (?:or|and) sale/.test(statusText);
+    const sale = dualListing || claims.some(c => c.key === "askingPrice") ||
+      /for sale|pending sale|sale pending/.test(statusText);
+    const rental = dualListing ||
+      claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
+      /for rent|rental|lease available/.test(statusText);
+    if (sale && rental) return "both";
+    return rental ? "rental" : sale ? "sale" : "unknown";
+  };
+  const transactionCounts = {sale: 0, rental: 0, both: 0, unknown: 0};
+  const classifyResult = (result: RankingOutput["results"][number]) => {
+    const property = ranking!.properties.find(item =>
+      item.source.publisher === result.decision.property.provider &&
+      item.source.recordId === result.decision.property.sourceId);
+    return classifyTransaction(property);
+  };
+  for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
+  const sections = [
+    {id: "eligible" as const, label: "Physical matches", count:
+      ranking.results.filter(r => r.eligibility === "eligible").length},
+    {id: "needs-verification" as const, label: "Needs evidence", count:
+      ranking.results.filter(r => r.eligibility === "needs-verification").length},
+    {id: "known-mismatch" as const, label: "Falls short", count:
+      ranking.results.filter(r => r.eligibility === "known-mismatch" ||
+        r.eligibility === "excluded").length},
+    {id: "all" as const, label: "All candidates", count: ranking.results.length}
+  ];
+  const currentSection = sections.find(section => section.id === activePropertyGroup)!;
+  const availableSection = currentSection.count > 0 ? currentSection :
+    sections.find(section => section.id === "needs-verification" && section.count > 0) ??
+    sections.find(section => section.id === "known-mismatch" && section.count > 0) ??
+    sections[3];
+  activePropertyGroup = availableSection.id;
+  const visibleResults = ranking.results.filter(result =>
+    activePropertyGroup === "all" ||
+    (activePropertyGroup === "known-mismatch"
+      ? result.eligibility === "known-mismatch" || result.eligibility === "excluded"
+      : result.eligibility === activePropertyGroup));
+  const categoryTabs = element("div", "property-groups");
+  categoryTabs.setAttribute("role", "group");
+  categoryTabs.setAttribute("aria-label", "Filter properties by eligibility");
+  for (const section of sections) {
+    const tab = element("button", "property-group-button",
+      section.label + " · " + section.count);
+    tab.type = "button";
+    tab.disabled = section.count === 0;
+    tab.setAttribute("aria-pressed", String(section.id === activePropertyGroup));
+    tab.addEventListener("click", () => {
+      if (section.id === activePropertyGroup) return;
+      activePropertyGroup = section.id;
+      renderRanking();
+    });
+    categoryTabs.append(tab);
+  }
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
-  for (const result of ranking.results) {
+  for (const result of visibleResults) {
     const property = ranking.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
       item.source.recordId === result.decision.property.sourceId);
@@ -264,7 +364,32 @@ function renderRanking(): void {
     }
     card.append(media);
     const content = element("div", "property-card-content");
+    const claims = property?.dossier?.claims ?? [];
+    const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
+    const prices = claims.filter(claim => claim.category === "price" ||
+      (claim.category === "rental" && ["monthlyRent", "advertisedRent"].includes(claim.key)));
+    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
+    const renderClaimValue = (claim: typeof claims[number]) => {
+      const currency = claim.units?.trim().toUpperCase();
+      if ((claim.category === "price" || claim.category === "rental") &&
+          typeof claim.value === "number" && currency &&
+          /^[A-Z]{3}$/.test(currency)) {
+        try {
+          return new Intl.NumberFormat("en-US", { style: "currency", currency,
+            maximumFractionDigits: 0 }).format(claim.value);
+        } catch { /* retain the attributed raw number on invalid currency codes */ }
+      }
+      if (typeof claim.value === "number") return claim.value.toLocaleString("en-US") +
+        (claim.units ? " " + claim.units : claim.category === "price" ? " (currency unspecified)" : "");
+      return String(claim.value) + (claim.units ? " " + claim.units : "");
+    };
+
     const head = element("div", "evidence-headline");
+    const transactionKind = classifyTransaction(property);
+    const transactionLabel = transactionKind === "sale" ? "Purchase candidate" :
+      transactionKind === "rental" ? "Rental candidate" :
+      transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
+    content.append(element("p", "property-market", transactionLabel));
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
     const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
@@ -272,6 +397,56 @@ function renderRanking(): void {
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
+    // A property may genuinely be offered for both sale and rent. Display
+    // both reported amounts, independently, instead of choosing one and
+    // silently hiding the other. All other claims remain in the evidence dossier.
+    const primaryPrices = prices.filter(claim =>
+      claim.key === "askingPrice" || claim.key === "monthlyRent" ||
+      claim.key === "advertisedRent");
+    const priceClaims = primaryPrices.length ? primaryPrices : prices.slice(0, 2);
+    for (const claim of priceClaims) {
+      const currency = claim.units?.trim().toUpperCase();
+      const isMonthly = claim.key === "monthlyRent" ||
+        claim.key === "advertisedRent" ||
+        /monthly|per month/i.test(claim.label) || claim.label.toLowerCase().includes("/mo");
+      content.append(element("p", "property-price",
+        (isMonthly ? "Advertised rent" : claim.label) + ": " +
+        renderClaimValue(claim) + (isMonthly ? " / month" : "")));
+      if (typeof claim.value === "number" && claim.value >= 0 &&
+          property?.squareFeet !== undefined && property.squareFeet > 0 &&
+          currency && /^[A-Z]{3}$/.test(currency) &&
+          (claim.key === "askingPrice" || isMonthly)) {
+        const perFoot = claim.value / property.squareFeet;
+        const computed = new Intl.NumberFormat("en-US", {
+          style: "currency", currency, maximumFractionDigits: 2
+        }).format(perFoot);
+        content.append(element("p", "helper", isMonthly
+          ? "Advertised monthly rent per sq ft: " + computed +
+              "/sq ft/month (required fees may be unreported)"
+          : "Asking price per sq ft: " + computed +
+              "/sq ft (calculated from source-reported price and area)"));
+      }
+    }
+    if (market) {
+      content.append(element("p", "property-market", "Reported " + market.label + ": " +
+        renderClaimValue(market) + " · " + market.source.publisher));
+    } else {
+      content.append(element("p", "property-market", "Market status: unknown"));
+    }
+    if (property?.dossier?.summary && highlights.length === 0) {
+      const summarySection = element("p", "property-description");
+      summarySection.append(element("strong", "", "Source description (unverified): "));
+      const overview = property.dossier.summary;
+      summarySection.append(document.createTextNode(
+        overview.length > 180 ? overview.slice(0, 177) + "…" : overview
+      ));
+      content.append(summarySection);
+    }
+    if (highlights.length) {
+      const first = highlights[0];
+      content.append(element("p", "property-highlights",
+        first.label + ": " + renderClaimValue(first)));
+    }
     if (property) {
       const facts = [
         property.bedrooms === undefined ? undefined : property.bedrooms + " beds",
@@ -289,10 +464,15 @@ function renderRanking(): void {
       "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
     if (unknown.length) content.append(element("p", "property-warning",
       "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    if (result.eligibility === "eligible" && result.preferenceFit.percent !== null) {
-      content.append(element("p", "helper", "Preferences supported: " + result.preferenceFit.percent + "%"));
+    const preferred = result.decision.criteria.filter(item => item.criterion.importance === "prefer");
+    if (preferred.length) {
+      const supported = preferred.filter(item => item.status === "verified").length;
+      const unresolved = preferred.filter(item =>
+        item.status === "unknown" || item.status === "conflicting").length;
+      const contradicted = preferred.filter(item => item.status === "contradicted").length;
+      content.append(element("p", "helper", "Preferred: " + supported + " supported · " +
+        unresolved + " unverified · " + contradicted + " not met"));
     }
-    content.append(element("p", "property-market", "Market status not established"));
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));
     const body = element("div", "evidence-body");
@@ -306,6 +486,31 @@ function renderRanking(): void {
       body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
       if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
     }
+    if (property?.dossier?.summary) {
+      body.append(element("p", "", "Full source description (not independently verified): " +
+        property.dossier.summary));
+    }
+    // Retain all disclosed facts, not merely fields consumed by the ranking engine.
+    if (claims.length) {
+      const claimList = element("div", "dossier-claims");
+      claimList.append(element("strong", "", "Other reported property information"));
+      for (const claim of claims) {
+        const row = element("p", "", claim.label + ": " + renderClaimValue(claim) +
+          " (" + claim.qualifier + ", " + claim.source.publisher + ", " + claim.source.observedAt + ")");
+        const link = element("a", "", "Source");
+        link.href = claim.source.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        row.append(" · ", link);
+        claimList.append(row);
+      }
+      body.append(claimList);
+    }
+    if (property?.dossier?.coordinates) {
+      const c = property.dossier.coordinates;
+      body.append(element("p", "", "Reported coordinates: " + c.latitude + ", " + c.longitude));
+      const positionSource = element("a", "", "Coordinate source");
+      positionSource.href = c.source.url; positionSource.target = "_blank";
+      positionSource.rel = "noopener noreferrer"; body.append(positionSource);
+    }
     const source = element("a", "", "View " + result.source.publisher + " record");
     source.href = result.source.url; source.target = "_blank"; source.rel = "noopener noreferrer";
     body.append(source, element("p", "helper", "Observed " + result.source.observedAt +
@@ -314,8 +519,10 @@ function renderRanking(): void {
     card.append(content); list.append(card);
   }
   const galleryControls = element("div", "gallery-controls");
-  const galleryTitle = element("span", "gallery-counter", "Properties · " + ranking.results.length);
-  const galleryPosition = element("span", "gallery-position", "1 of " + ranking.results.length);
+  const galleryTitle = element("span", "gallery-counter",
+    activePropertyGroup === "all" ? "All candidates · " + visibleResults.length
+      : availableSection.label + " · " + visibleResults.length);
+  const galleryPosition = element("span", "gallery-position", "1 of " + visibleResults.length);
   galleryPosition.setAttribute("aria-live", "polite");
   const actions = element("div", "gallery-actions");
   const previous = element("button", "gallery-arrow", "‹");
@@ -358,7 +565,56 @@ function renderRanking(): void {
   list.addEventListener("scroll", refreshNavigation, {passive:true});
   actions.append(previous, galleryPosition, next);
   galleryControls.append(galleryTitle, actions);
-  results.replaceChildren(heading, notice, criteriaPanel, galleryControls, list);
+  const auditPanel = element("details", "discovery-audit");
+  const audit = ranking.discoveryAudit;
+  auditPanel.append(element("summary", "", "Discovery trail · " +
+    (audit && audit.discovered !== null
+      ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
+      : ranking.properties.length + " retained · discovery totals unknown")));
+  if (audit && audit.status !== "not-provided") auditPanel.open = true;
+  const auditBody = element("div", "discovery-audit-body");
+  if (!audit || audit.status === "not-provided") {
+    auditBody.append(element("p", "helper",
+      "Discovery inventory not supplied by ChatGPT. HomeLens retained " +
+      ranking.properties.length + " handed-off properties; total discovered and omissions cannot be verified."));
+  } else {
+    const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
+      " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
+      " · Omitted: " + audit.omitted);
+    auditBody.append(stats);
+    if (audit.status === "incomplete") auditBody.append(element("p", "property-warning",
+      "Incomplete inventory: some retained properties are absent from the supplied discovery manifest."));
+    for (const candidate of audit.candidates) {
+      const row = element("details", "discovery-audit-candidate");
+      const missingCount = candidate.missingFields.length;
+      row.append(element("summary", "", candidate.address + " — " + candidate.disposition +
+        (missingCount ? " · " + missingCount + " fields not transferred" : "")));
+      const inner = element("div", "evidence-body");
+      inner.append(element("p", "", "Discovery identity: " + candidate.identity));
+      if (candidate.reason) inner.append(element("p", "", "Reason: " + candidate.reason));
+      inner.append(element("p", "", "Discovered fields: " +
+        (candidate.discoveredFields.join(", ") || "Not reported")));
+      inner.append(element("p", "", "Retained fields: " +
+        (candidate.retainedFields.join(", ") || "None reported")));
+      if (missingCount) inner.append(element("p", "property-warning",
+        "Not transferred: " + candidate.missingFields.join(", ")));
+      row.append(inner); auditBody.append(row);
+    }
+    auditBody.append(element("p", "helper",
+      "Discovery counts are caller-reported, not independently observed by HomeLens."));
+  }
+  auditPanel.append(auditBody);
+  const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
+    transactionCounts.rental + " rental · " + transactionCounts.both +
+    " both · " + transactionCounts.unknown +
+    " transaction type unconfirmed. All " + ranking.results.length +
+    " records remain available in the All tab and discovery trail.");
+  const orderExplainer = element("p", "helper",
+    "Order: physical requirements first, then supported preferences. " +
+    "Ties use stable source identities, not cheapest price. " +
+    "Reported sale/rental availability is separate from physical eligibility.");
+  results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, orderExplainer,
+    galleryControls, list, counts, auditPanel);
   refreshNavigation();
 }
 
@@ -469,10 +725,19 @@ function render(result: PreviewResult): void {
   // displaying the generic search preview as though it were the active workspace.
   document.body.classList.add("workspace-ready");
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
+    // A new response is a new workspace (or new sourced result set); open on
+    // best matches rather than inheriting a previously scrolled filter.
+    const incomingIdentity = response.workspace?.sessionId ??
+      response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
+    if (incomingIdentity !== activeWorkspaceIdentity) {
+      activePropertyGroup = "eligible";
+      activeWorkspaceIdentity = incomingIdentity;
+    }
     ranking = response; comparison = undefined; assessedProperty = undefined;
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
     syncDecisionCriteria(response.criteria);
+    selectMode(response.transactionIntent ?? "both");
     const knownCities = [...new Set(response.properties.map(item => item.city.trim()).filter(Boolean))];
     if (knownCities.length === 1) {
       city.value = knownCities[0];
@@ -514,7 +779,8 @@ function render(result: PreviewResult): void {
   comparison = undefined;
   assessedProperty = undefined;
   document.body.classList.remove("comparison-mode", "criteria-expanded");
-  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent") {
+  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent" ||
+      response.criteria.transaction === "both") {
     selectMode(response.criteria.transaction);
   }
   if (typeof response.criteria.city === "string") {
@@ -529,7 +795,7 @@ function render(result: PreviewResult): void {
   updateStatus(("message" in response ? response.message : undefined) || "Search criteria reviewed. No live listing source is connected.");
 }
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
-  button.addEventListener("click", () => selectMode(button.dataset.mode as "buy" | "rent"));
+  button.addEventListener("click", () => void updateTransactionIntent(button.dataset.mode as "buy" | "rent" | "both"));
 });
 document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
   button.addEventListener("click", () => showTab(button.dataset.tab || "exact"));

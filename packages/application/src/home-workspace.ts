@@ -90,10 +90,11 @@ const change = z.object({
   weight: z.number().finite().min(0).max(100).optional()
 }).strict();
 const remove = z.object({ type: z.literal("remove"), criterionId: z.string().min(1) }).strict();
+const setTransaction = z.object({ type: z.literal("set-transaction"), transactionIntent: z.enum(["buy", "rent", "both"]) }).strict();
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, remove])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -123,6 +124,8 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (!criterion) throw new Error("Unknown criterion: " + operation.criterionId);
       criterion.importance = operation.importance;
       if (operation.weight !== undefined) criterion.weight = operation.weight;
+    } else if (operation.type === "set-transaction") {
+      next.transactionIntent = operation.transactionIntent;
     } else {
       const index = next.criteria.findIndex(c => c.id === operation.criterionId);
       if (index < 0) throw new Error("Unknown criterion: " + operation.criterionId);

@@ -106,3 +106,72 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 - Live conversational refinement sequence has been observed to preserve all required priorities through garage → area → patio → mandatory patio → west-facing garden. Historical source records remain unchanged; unresolved qualitative must-haves remain needs-verification.
 - Photos shown by native ChatGPT are not automatically transferable into a HomeLens MCP iframe. ChatGPT's native presentation can use its own search/media capabilities, but our tool receives only source-record fields. HomeLens requires permitted photo URLs and accompanying attribution in its explicit handoff; otherwise display a source link. Source-content image URL alone is not a grant to redistribute or hotlink.
 - **Validation gate:** `npm run check && npm run build:widget` then restart MCP / reconnect host and confirm arrows, scroll position, host sizing and persistence; separately test a legitimately authorized photo handoff. Actual photo discovery/enrichment remains in HL-012.
+
+
+## HL-012 — Lossless Property Intelligence (P0, after HL-011 merge)
+
+**Contract:** Every meaningful sourced property observation handed to HomeLens must be retained with identity, source, observation time, value and uncertainty, even if it is not relevant to the current eligibility calculation or visible in the first card. Rendering is progressive (prioritize, collapse, expand) but ingestion must not silently discard useful facts. Provider-independent storage supports future authorized sources without relying exclusively on ChatGPT discovery.
+
+### Proven information-loss audit (native ChatGPT vs HL-011 sourced handoff)
+| Discovered property field | HL-011 state | HL-012 required behavior |
+|---|---|---|
+| Address, rooms, area, garage count | retained | retain and cite |
+| Asking price, currency, advertised rent | dropped | source-linked claim, observed date, price type, current-vs-historical meaning |
+| Listing/market state (active, contingent, pending, sold, off-market, unknown) | collapsed to unknown | dated and sourced status; no inference that absent listing = off-market |
+| Description, distinctiveness, patio/garden, renovation/condition issues | discarded unless used as view claim | preserve attributed descriptions and qualitative claims; don't confuse description with independently verified fact |
+| Lot size, construction year, property type, parking vs enclosed garage | discarded | sourced extensible attributes; do not silently equate parking spaces with garage spaces |
+| Neighborhood, schools, walkability, commute, surroundings | discarded | structured source-linked context without invented distances or scores |
+| Coordinates, map location | not supplied | sourced coordinates only, no fabricated pins |
+| Photos / attribution | optional explicitly authorized single photo; absent in current tests | authorized image metadata and alternative source links, rights-aware |
+| Public contact / rental cost terms | absent | source-linked business contact and line-item rental cost details, no homeowner contact inference |
+| Near matches and discovery candidates | limited to passed records | preserve rejected and close candidates as well; do not silently discard because ranking threshold failed |
+| Source URLs and observation times | retained | keep field/claim-level provenance, source independence, conflicts and history |
+
+### Acceptance criteria
+1. A candidate with asking price, listing state, lot size, year built, a condition warning, feature highlights, neighborhood context and a dated source keeps ALL facts through ingestion, ranking, get/refine workspace and display in an expandable dossier.
+2. A different source's contradictory observation is retained separately, not overwritten. Display conflicting/unknown clearly.
+3. Source-less, non-HTTPS, oversized or malformed claims are rejected explicitly at the boundary, never silently dropped.
+4. Primary card is user-first: current-status label (only if sourced), price where supplied, essential physical facts, personal requirements and top tradeoffs. Secondary details accessible, not repeated verbatim on every card.
+5. Sort by must-have eligibility and then preference evidence. Expose supported vs unresolved vs contradicted optional criteria, not a single misleading match/confidence percentage; absent evidence is not zero quality.
+6. Compare the same sourced packet in native ChatGPT and HomeLens and assert 100% of meaningful input observations remain queryable, 0 fabricated confirmations and 0 status inferred from missing listings.
+7. Keep enrichment budgeted, authorized, cached and provenance-safe. Photo, map and public contact integrations are independently gated by provider rights and quality.
+
+**Sequencing:** HL-012A lossless source handoff and dossier rendering + tests. HL-012B authorized media/map/market-state integration, automatic missing-must-have investigation and rental/contact enrichment. Neither layer may imply that a linked source has been independently verified by HomeLens.
+
+
+### HL-012A field trial — 2026-12-17 (Oakland screenshot)
+- **Observed:** 6031 Camden St and 5917 Balboa retain asking-price numeric claims and garage-type details in the HomeLens widget. This demonstrates partial dossier transfer, not full losslessness.
+- **Still missing from HomeLens:** ChatGPT's comparison included asking price per sq ft; the widget now derives and labels this when asking price and living area are both reported. A near match at 4628 Fieldbrook Rd (57 sq ft short) was shown in ChatGPT text but omitted from the tool-supplied set. The tool instruction now explicitly requests all relevant candidates, but completeness cannot be guaranteed without measuring the discovery handoff.
+- **Market-status discrepancy:** ChatGPT said both homes were for sale while the widget said unknown. No authoritative status claim was supplied as a `listingStatus` dossier observation. This is an ingestion/attribution gap, NOT justification to mark either home currently for sale. UI retains unknown until supported.
+- **Preference scoring:** replaced a single percentage on cards with supported / unverified / contradicted counts. Unknown preferences should never look like a negative home-quality judgment.
+- **Priority:** build a discovery manifest that tracks candidates discovered, candidates transmitted, candidates admitted, candidates declined and reasons, to detect omissions. Provider coverage and the 12-property cap still require handling; no 100% end-to-end losslessness claim until the manifest and same-source benchmark pass.
+- **Test gate:** check TypeScript/build, exercise source-backed status and prices, and verify the near-match appears in the saved workspace if it was available during ChatGPT discovery. Do not count prose-only near matches as preserved.
+
+
+### HL-012A discovery audit — implementation notes (2026-12-17)
+- The versioned HomeLens handoff now accepts an **optional caller-reported `discoveryAudit.candidates` manifest** (up to 100), separate from the 12 transmitted source-backed property records. Each entry has original source identity, discovered field keys and omission reason when excluded.
+- A structured, collapsible **Discovery trail & retained information** panel shows reported discovered, transmitted, retained and omitted counts, plus each candidate and discovered/retained/missing field names. The original manifest is retained through `refine_home_workspace`.
+- **Transparency boundary:** If no manifest is supplied, display discovered and omitted as unknown; HomeLens only knows the number actually submitted. The audit does not prove independent search coverage, because the caller (ChatGPT) reports the inventory.
+- **Status boundary:** A prose sentence like "listed for sale" does not confirm current availability. Such claims are explicitly labeled as source description (unverified) unless individually attributed as `dossier.claims[{key:"listingStatus",category:"market",source}]`. Treat discrepancy as missing status evidence rather than silently upgrading confidence.
+- **Context boundary:** Important foundation work, guest suites, elevator and other features should be individual attributed claims rather than relying on an unstructured summary. Losslessness is measured against actually supplied data; missing handoff fields remain flagged.
+- **Next release gate:** local `npm run check && npm run build:widget`, then test 7 discovered / 4 handed-off / 4 retained / 3 omitted with specific reasons and field differences; separately test absence of a manifest, and preserve audit across multiple refinements.
+
+
+### HL-012A transaction-intent and rental economics regression (December 17)
+- A user can choose **Buy, Rent, or Both**. With no explicit choice, initial intent is **Both**, never silently Buying. The versioned workspace carries `transactionIntent`, and changes to transaction intent are atomic `set-transaction` refinements preserving the sourced property records and the other search criteria.
+- A mixed result set must retain both purchase and rental properties with explicit labels and separate counts. Do not conflate listing availability with physical match eligibility. A pending listing may physically match while transactional availability is pending.
+- Distinguish `askingPrice` (purchase) from `monthlyRent` or `advertisedRent` (rent). Format monthly rent as `$/month`; a derived rent-per-area value must be explicitly labeled `$/sq ft/month`, NEVER purchase `$/sq ft`. Unreported mandatory fees prevent an asserted all-in budget match.
+- Discovery audits are caller reported; incomplete records show unknown totals rather than asserting 100% search completeness. Combined buy/rent search is not restricted to active listings, and unconfirmed status remains unknown.
+- User-facing widget displays Both/Buy/Rent and category counts, while property cards distinguish purchase and rental candidates. Follow-up search expansion is still HL-012B; toggling transaction intent preserves candidates rather than making unsupported claims of new discovery.
+- **Validation gate:** `npm run check && npm run build:widget`; start a mixed Oakland search, inspect a $9,995/month rental and a $699,000 sale candidate, then switch Both→Rent→Both and verify revision, all sourced records, correct units and preserved criteria. Ensure no false purchase-price-per-sq-ft label for rentals.
+
+
+### HL-012A closeout: prioritized galleries without loss (December 17)
+- The discovery audit and entire sourced dossier remain unchanged when filtering the main gallery.
+- Main gallery defaults to source-supported physical matches, with switches for Needs evidence, Falls short, and All candidates. Retains every candidate, even if below the threshold, instead of forcing a 12-card horizontal scan.
+- A new source handoff resets the visible gallery to Physical matches rather than preserving a prior session's scroll/category state.
+- Each property card leads with purchase/rental classification, attributed asking price or monthly rent, reported market status, essential physical attributes and top relevant context. Full sourced description and claims are accessible under Evidence & source.
+- A single property may contain both a sourced asking price and a sourced monthly rent. Keep both; never divide monthly rent as a purchase price or present a derived monthly cost as all-in without mandatory fees.
+- The workspace distinguishes physical eligibility from listing status. Pending, sold and off-market information must not be silently treated as a failure of physical requirements, nor as confirmed availability.
+- Caution: source handoff remains limited to 12 candidate records; larger inventories need a future paginated repository and explicit transferred/omitted handling. This is not a claim of exhaustive market coverage.
+- Release smoke: verify 12 candidate packet with multiple fails and needs-evidence homes, carousel initially shows physical matches, All exposes the full 12, discovery audit still shows all, price labels correct for sale/rent, and Both→Rent→Both preserves full dossier.

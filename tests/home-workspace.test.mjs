@@ -103,3 +103,159 @@ test("required qualitative evidence remains unknown, never fabricated",()=>{
   assert.equal(status(updated,"Terra"),"known-mismatch");
   assert.ok(updated.evidenceGaps.some(g=>g.criterionId==="patio"));
 });
+
+test("lossless dossier keeps every attributed observation through conversational refinements", () => {
+  const input = original();
+  const claimSource = {
+    url: "https://example.org/properties/Harbor/details",
+    publisher: "Property inventory",
+    recordId: "Harbor-details",
+    observedAt: timestamp
+  };
+  input.properties[0].dossier = {
+    summary: "Historic property with a large garden; condition deserves review.",
+    coordinates: { latitude: 37.81, longitude: -122.22, source: claimSource },
+    claims: [
+      { key: "askingPrice", label: "Asking price", value: 850000, units: "USD", category: "price", source: claimSource },
+      { key: "listingStatus", label: "Status", value: "pending", category: "market", source: claimSource },
+      { key: "lotArea", label: "Lot size", value: 7500, units: "sq ft", category: "physical", source: claimSource },
+      { key: "yearBuilt", label: "Built", value: 1927, category: "physical", source: claimSource },
+      { key: "condition", label: "Condition", value: "Needs renovation", category: "condition", source: claimSource },
+      { key: "neighborhood", label: "Neighborhood", value: "Oakland Hills", category: "neighborhood", source: claimSource },
+      { key: "parking", label: "Driveway parking", value: 2, units: "spaces", category: "feature", source: claimSource }
+    ]
+  };
+  const initial = startHomeWorkspace(input).structuredContent;
+  assert.equal(initial.properties[0].dossier.claims.length, 7);
+  let changed = revise(initial, [{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  changed = revise(changed, [{type:"add",criterion:{
+    id:"patio",userText:"Patio",target:"Patio exists",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  }}]);
+  const originalDossier = initial.properties.find(p=>p.source.recordId==="Harbor").dossier;
+  const retained = changed.properties.find(p=>p.source.recordId==="Harbor");
+  assert.deepEqual(retained.dossier, originalDossier);
+  assert.equal(changed.results.length, 3);
+  assert.equal(changed.results.find(r=>r.source.recordId==="Harbor").eligibility,"needs-verification");
+  const reread = getHomeWorkspace({sessionId:changed.workspace.sessionId}).structuredContent;
+  assert.deepEqual(reread.properties.find(p=>p.source.recordId==="Harbor").dossier, originalDossier);
+});
+
+test("lossless dossier rejects unattributed or insecure claims rather than silently removing them", () => {
+  const input = original();
+  input.properties[0].dossier = {
+    claims: [{key:"price",label:"Price",value:850000,category:"price",source:{
+      url:"http://example.org/not-secure",publisher:"Example",recordId:"price-1",observedAt:timestamp
+    }}]
+  };
+  assert.throws(() => startHomeWorkspace(input));
+  input.properties[0].dossier.claims[0].source.url = "https://example.org/secure";
+  delete input.properties[0].dossier.claims[0].source.recordId;
+  assert.throws(() => startHomeWorkspace(input));
+});
+
+test("discovery manifest tracks omission and individual lost fields through reranking", () => {
+  const input = original();
+  const selected = input.properties[0];
+  selected.dossier = {claims:[{
+    key:"askingPrice", label:"Asking price", value:850000, units:"USD",
+    category:"price", source:selected.source
+  }]};
+  input.discoveryAudit = {candidates:[
+    { address:selected.address, publisher:selected.source.publisher, recordId:selected.source.recordId,
+      discoveredFields:["address","bedrooms","bathrooms","squareFeet","garageSpaces","askingPrice","condition"] },
+    { address:input.properties[1].address, publisher:input.properties[1].source.publisher,
+      recordId:input.properties[1].source.recordId, discoveredFields:["address","bedrooms"] },
+    { address:input.properties[2].address, publisher:input.properties[2].source.publisher,
+      recordId:input.properties[2].source.recordId, discoveredFields:["address","bedrooms"] },
+    { address:"Other Discovered Home",publisher:"Source registry",recordId:"discovered-4",
+      discoveredFields:["address","yearBuilt"],
+      omittedReason:"Source did not report bathrooms" }
+  ]};
+  const initial = startHomeWorkspace(input).structuredContent;
+  assert.equal(initial.discoveryAudit.discovered,4);
+  assert.equal(initial.discoveryAudit.transmitted,3);
+  assert.equal(initial.discoveryAudit.retained,3);
+  assert.equal(initial.discoveryAudit.omitted,1);
+  const harbor = initial.discoveryAudit.candidates.find(x=>x.identity==="Source registry:Harbor");
+  assert.ok(harbor.retainedFields.includes("askingPrice"));
+  assert.deepEqual(harbor.missingFields,["condition"]);
+  const omitted = initial.discoveryAudit.candidates.find(x=>x.identity==="Source registry:discovered-4");
+  assert.equal(omitted.disposition,"omitted");
+  assert.match(omitted.reason,/bathrooms/);
+  const refined = revise(initial,[{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  assert.deepEqual(refined.discoveryAudit,initial.discoveryAudit);
+});
+test("without discovery manifest, HomeLens reports unknown discovered/omitted totals",()=>{
+  const output = startHomeWorkspace(original()).structuredContent.discoveryAudit;
+  assert.equal(output.status,"not-provided");
+  assert.equal(output.discovered,null);
+  assert.equal(output.omitted,null);
+  assert.equal(output.retained,3);
+});
+
+test("buy/rent/both intent is versioned and preserved across requirements", () => {
+  const sourceInput = {...original(), transactionIntent:"both"};
+  let current = startHomeWorkspace(sourceInput).structuredContent;
+  assert.equal(current.transactionIntent,"both");
+  assert.equal(current.workspace.revision,1);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.equal(current.transactionIntent,"rent");
+  assert.equal(current.workspace.revision,2);
+  current = revise(current,[{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  assert.equal(current.transactionIntent,"rent");
+  current = revise(current,[{type:"set-transaction",transactionIntent:"both"}]);
+  assert.equal(current.transactionIntent,"both");
+  assert.equal(current.criteria.find(c=>c.id==="garage").importance,"must");
+  assert.deepEqual(current.properties,sourceInput.properties);
+  const reread = getHomeWorkspace({sessionId:current.workspace.sessionId}).structuredContent;
+  assert.equal(reread.transactionIntent,"both");
+});
+test("unspecified transaction intent defaults to both instead of silently assuming buying",()=>{
+  const workspace = startHomeWorkspace(original()).structuredContent;
+  assert.equal(workspace.transactionIntent,"both");
+});
+
+test("mixed transaction records retain purchase and monthly rent separately across refinements", () => {
+  const source = original();
+  source.transactionIntent = "both";
+  const record = source.properties[0];
+  record.dossier = {
+    summary: "The seller also advertises a monthly rental option.",
+    claims: [
+      {key:"askingPrice",label:"Asking price",value:925000,units:"USD",
+        category:"price",source:record.source},
+      {key:"monthlyRent",label:"Monthly rent",value:9950,units:"USD",
+        category:"rental",source:record.source},
+      {key:"listingStatus",label:"Listing status",value:"For sale or rent",
+        category:"market",source:record.source},
+      {key:"garageType",label:"Garage type",value:"Attached, enclosed",
+        category:"feature",source:record.source}
+    ]
+  };
+  let current = startHomeWorkspace(source).structuredContent;
+  const snapshot = structuredClone(current.properties);
+  assert.equal(current.transactionIntent,"both");
+  assert.equal(current.properties[0].dossier.claims.filter(c =>
+    c.key==="askingPrice" || c.key==="monthlyRent").length,2);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.deepEqual(current.properties,snapshot);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"buy"}]);
+  assert.deepEqual(current.properties,snapshot);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"both"}]);
+  assert.deepEqual(current.properties,snapshot);
+  assert.equal(current.transactionIntent,"both");
+});
+test("eligibility ranking retains excluded candidates and explains their mismatches", () => {
+  const source = original();
+  const output = startHomeWorkspace(source).structuredContent;
+  assert.equal(output.results.length,3);
+  assert.equal(output.results[0].eligibility,"eligible");
+  assert.equal(output.results[1].eligibility,"eligible");
+  const mismatched = output.results.find(r =>
+    r.decision.property.address.startsWith("Terra"));
+  assert.equal(mismatched.eligibility,"known-mismatch");
+  assert.ok(mismatched.decision.criteria.some(c =>
+    c.criterion.id==="area" && c.status==="contradicted"));
+  assert.equal(output.discoveryAudit.retained,3);
+});

@@ -159,9 +159,35 @@ body:not(.workspace-ready)::before{
   display:block;padding:18px 20px;
   font-size:13px;color:var(--muted);
 }
+
+/* HL-012: surface the most useful attributed dossier facts before details. */
+.property-carousel .property-price{font-size:15px;font-weight:750;margin:8px 0 4px}
+.property-carousel .property-description{font-size:12px;line-height:1.45;margin:8px 0;color:var(--ink)}
+.property-carousel .property-highlights{font-size:11px;line-height:1.4;margin:7px 0;color:var(--muted)}
+.property-carousel .dossier-claims{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
+.property-carousel .dossier-claims p{font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+
+/* HL-012: inspection-friendly discovery and source-retention audit. */
+.discovery-audit{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:left}
+.discovery-audit>summary{cursor:pointer;font-size:12px;font-weight:750}
+.discovery-audit-body{padding-top:10px}
+.discovery-audit-candidate{margin-top:7px;padding:8px 10px;border:1px solid var(--line);border-radius:9px}
+.discovery-audit-candidate>summary{cursor:pointer;font-size:11px;overflow-wrap:anywhere}
+.discovery-audit-candidate .evidence-body{padding-top:8px}
+.discovery-audit-candidate .evidence-body p{font-size:11px;overflow-wrap:anywhere;line-height:1.5}
+
+/* HL-012: show the best candidates first without discarding other discoveries. */
+.property-groups{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 8px}
+.property-group-button{appearance:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:11px;line-height:1.3;padding:7px 10px;cursor:pointer}
+.property-group-button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.property-group-button:disabled{opacity:.38;cursor:default}
+.property-group-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.property-carousel .property-card{align-self:start}
+.property-carousel .property-card-content{overflow-wrap:anywhere}
+.property-carousel .property-price{font-size:16px}
 </style>
 </head><body><main>
-<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
+<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="both" aria-pressed="true">Both</button><button type="button" data-mode="buy" aria-pressed="false">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
 <div class="shell"><section class="panel panel-pad" aria-label="Search criteria">
  <div class="panel-header"><h2>Your criteria</h2><span class="count" id="criteria-count"></span></div>
  <div class="search-row"><label class="form-label" for="city">Where are you looking?</label><input class="field" id="city" maxlength="100" placeholder="Enter a city or region"></div>
