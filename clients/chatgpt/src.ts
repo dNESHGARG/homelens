@@ -313,7 +313,49 @@ function renderRanking(): void {
     details.append(body); content.append(details);
     card.append(content); list.append(card);
   }
-  results.replaceChildren(heading, notice, criteriaPanel, list);
+  const galleryControls = element("div", "gallery-controls");
+  const galleryTitle = element("span", "gallery-counter", "Properties · " + ranking.results.length);
+  const galleryPosition = element("span", "gallery-position", "1 of " + ranking.results.length);
+  galleryPosition.setAttribute("aria-live", "polite");
+  const actions = element("div", "gallery-actions");
+  const previous = element("button", "gallery-arrow", "‹");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "Previous property");
+  const next = element("button", "gallery-arrow", "›");
+  next.type = "button";
+  next.setAttribute("aria-label", "Next property");
+  const cards = Array.from(list.children) as HTMLElement[];
+  const selectedIndex = () => {
+    const bounds = list.getBoundingClientRect();
+    const left = bounds.left;
+    let bestIndex = 0;
+    let bestDistance = Infinity;
+    for (let index = 0; index < cards.length; index++) {
+      const distance = Math.abs(cards[index].getBoundingClientRect().left - left);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    }
+    return bestIndex;
+  };
+  const refreshNavigation = () => {
+    const index = selectedIndex();
+    galleryPosition.textContent = (index + 1) + " of " + cards.length;
+    previous.disabled = index <= 0;
+    next.disabled = index >= cards.length - 1;
+  };
+  const move = (direction: number) => {
+    const index = Math.max(0, Math.min(cards.length - 1, selectedIndex() + direction));
+    cards[index]?.scrollIntoView({behavior: "smooth", block: "nearest", inline: "start"});
+  };
+  previous.addEventListener("click", () => move(-1));
+  next.addEventListener("click", () => move(1));
+  list.addEventListener("scroll", refreshNavigation, {passive:true});
+  actions.append(previous, galleryPosition, next);
+  galleryControls.append(galleryTitle, actions);
+  results.replaceChildren(heading, notice, criteriaPanel, galleryControls, list);
+  refreshNavigation();
 }
 
 function showTab(tab: string): void {
