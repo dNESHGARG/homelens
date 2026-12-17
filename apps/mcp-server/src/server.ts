@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
-import { buildSourcedEvidenceReview, sourcedEvidenceInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
+import { buildSourcedEvidenceReview, buildRankedSourcedProperties, sourcedEvidenceInputSchema, sourcedRankingInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
 import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
@@ -174,6 +174,13 @@ export function createHomeLensServer(): McpServer {
     inputSchema: sourcedEvidenceInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }, async input => buildSourcedEvidenceReview(input));
+
+  server.registerTool("rank_sourced_properties", {
+    title: "Rank sourced properties against editable user priorities",
+    description: "Rank 1–12 explicitly supplied, source-attributed US property records using must-have eligibility and explainable weighted preferences. The caller supplies real property observations, HTTPS references and timestamps. Set importance to must, prefer or open and optional weight for preferences. Reinvoke with changed criteria to rerank unchanged source records. HomeLens does not fetch URLs, search listings, inspect photos or verify market availability. The output is structured for ChatGPT-native rendering.",
+    inputSchema: sourcedRankingInputSchema,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  }, async input => buildRankedSourcedProperties(input));
 
   registerAppTool(server, "evaluate_property_evidence", {
     title: "Evaluate supplied property evidence",
