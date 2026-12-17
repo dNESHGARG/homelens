@@ -99,3 +99,10 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 - Source-supported criteria are summarized once (count), while only contradicted/unknown/conflicting criteria receive detailed explanations. No repeated four-line list of already-known positive facts.
 - An optional property photograph must be explicitly supplied via the source handoff with an HTTPS photo URL, HTTPS attribution source, nonempty attribution and `displayAuthorized: true`. Otherwise the card has a source-photo link and clearly labeled placeholder. **A link to a Redfin page is not permission to hotlink or copy its images.**
 - **Remaining gate:** run local typecheck, tests and widget build, then validate horizontal scrolling and image fallback in ChatGPT on desktop/mobile. Populate photos only when an authorized provider or permitted media handoff is available (HL-012). Do not claim photos already exist in the current source records.
+
+
+## HL-011 gallery accessibility — December 17
+- Render previous/next controls with a visible `N of M` position indicator so horizontal scrolling is discoverable on desktop and mobile. The carousel remains swipeable and keyboard-focusable.
+- Live conversational refinement sequence has been observed to preserve all required priorities through garage → area → patio → mandatory patio → west-facing garden. Historical source records remain unchanged; unresolved qualitative must-haves remain needs-verification.
+- Photos shown by native ChatGPT are not automatically transferable into a HomeLens MCP iframe. ChatGPT's native presentation can use its own search/media capabilities, but our tool receives only source-record fields. HomeLens requires permitted photo URLs and accompanying attribution in its explicit handoff; otherwise display a source link. Source-content image URL alone is not a grant to redistribute or hotlink.
+- **Validation gate:** `npm run check && npm run build:widget` then restart MCP / reconnect host and confirm arrows, scroll position, host sizing and persistence; separately test a legitimately authorized photo handoff. Actual photo discovery/enrichment remains in HL-012.
