@@ -175,6 +175,16 @@ body:not(.workspace-ready)::before{
 .discovery-audit-candidate>summary{cursor:pointer;font-size:11px;overflow-wrap:anywhere}
 .discovery-audit-candidate .evidence-body{padding-top:8px}
 .discovery-audit-candidate .evidence-body p{font-size:11px;overflow-wrap:anywhere;line-height:1.5}
+
+/* HL-012: show the best candidates first without discarding other discoveries. */
+.property-groups{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 8px}
+.property-group-button{appearance:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:11px;line-height:1.3;padding:7px 10px;cursor:pointer}
+.property-group-button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.property-group-button:disabled{opacity:.38;cursor:default}
+.property-group-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.property-carousel .property-card{align-self:start}
+.property-carousel .property-card-content{overflow-wrap:anywhere}
+.property-carousel .property-price{font-size:16px}
 </style>
 </head><body><main>
 <header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="both" aria-pressed="true">Both</button><button type="button" data-mode="buy" aria-pressed="false">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
