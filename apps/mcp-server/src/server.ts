@@ -6,6 +6,7 @@ import { z } from "zod";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
 import { buildSourcedEvidenceReview, buildRankedSourcedProperties, sourcedEvidenceInputSchema, sourcedRankingInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
+import { startHomeWorkspace, getHomeWorkspace, refineHomeWorkspace, refineWorkspaceInputSchema, getWorkspaceInputSchema } from "../../../packages/application/src/home-workspace.ts";
 import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
@@ -182,6 +183,30 @@ export function createHomeLensServer(): McpServer {
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildRankedSourcedProperties(input));
+
+  registerAppTool(server, "start_home_workspace", {
+    title: "Start a HomeLens search workspace",
+    description: "Start a versioned workspace for 1–12 caller-supplied, sourced property records. Returns an opaque sessionId and revision. For any later natural-language constraint, call refine_home_workspace rather than rebuilding old criteria. Does not browse or confirm availability. Stored in memory only until server restart or expiration.",
+    inputSchema: sourcedRankingInputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
+  }, async input => startHomeWorkspace(input));
+
+  registerAppTool(server, "get_home_workspace", {
+    title: "Read the latest HomeLens workspace",
+    description: "Get canonical criteria, property source records, rankings and revision before refining. Never infer old priorities from previous ChatGPT messages. Sessions can expire.",
+    inputSchema: getWorkspaceInputSchema,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
+  }, async input => getHomeWorkspace(input));
+
+  registerAppTool(server, "refine_home_workspace", {
+    title: "Apply a conversational HomeLens refinement",
+    description: "Update an existing workspace with explicit add/set-importance/remove operations and expectedRevision. E.g. 'I want a patio too' adds qualitative Patio as preferred; 'make it mandatory' sets importance to must. Existing criteria and supplied evidence remain intact. Stale writes fail safely. Does not search or verify sources.",
+    inputSchema: refineWorkspaceInputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
+  }, async input => refineHomeWorkspace(input));
 
   registerAppTool(server, "evaluate_property_evidence", {
     title: "Evaluate supplied property evidence",
