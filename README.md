@@ -1,31 +1,52 @@
 # HomeLens
 
-**One installable ChatGPT home-discovery plugin, with standalone Core and optional Enhanced capabilities.** Discover US homes to buy or rent, edit criteria, understand evidence and trade-offs, and eventually use a first-class interactive search UI.
+**Evidence-aware real-estate decisions inside ChatGPT.** HomeLens evaluates user-supplied property observations against explicit must-have and preferred criteria. Its primary interface is ChatGPT's native response UI.
 
-> Traditional real-estate search shows you where homes are. HomeLens helps you understand what living there would actually mean.
+> ChatGPT can already find and compare homes. HomeLens aims to make each decision reproducible, source-attributed, and explicit about what remains unknown. A measurable advantage over ordinary ChatGPT has **not yet been established**.
 
-## Two capabilities, one product
+## Current capabilities
 
-- **Core (standalone):** Portable plugin under [`plugins/homelens/`](plugins/homelens/), with skills that interpret requests, find homes using available authorized ChatGPT tools, distinguish must-haves from preferences, and surface confirmed, near and unverified candidates. **No HomeLens hosting, RentCast key, or MCP service is required.**
-- **Enhanced (optional, P0 UI):** MCP-powered interactive search interface: editable checklist, home cards, map, verified vs unknown requirements and comparisons. It **extends Core** and requires an MCP connection for custom widgets, but can use authorized sources independently of RentCast.
+- **Core (skills-only package)** — `plugins/homelens/` contains the portable behavioral workflow for natural-language home discovery and evidence-aware assessment using the host's authorized tools. No HomeLens server is required for these instructions; availability of host tools varies.
+- **Enhanced (MCP server)** — `apps/mcp-server/` exposes `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
+- **Search preview** — `preview_home_search` and `clients/chatgpt/` demonstrate editable criteria and evidence views. This is deliberately a **preview**, not a live property search; no fake listings or map pins are returned.
+- **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public Enhanced MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
 
-The provider adapter is pluggable; RentCast is optional, not a default requirement. Without access to a live search source, HomeLens does not fabricate property results.
+## Verified and unverified claims
 
-## Status
-The Core manifest and skill are authored, with reusable evaluation scenarios. The existing MCP server and preview widget are **source foundations**, not validated live ChatGPT integration. Full custom UI and combined plugin installation remain in progress. Do not mistake source delivery for a successfully installed public plugin.
+The developer tested HomeLens Enhanced through a connected ChatGPT Desktop MCP session, including a successful reported invocation of `review_sourced_properties` with real Oakland property source references. That demonstrates the host-to-tool handoff, **not** independent source verification or market-wide listing accuracy. Historical source-reported claims are not the same as physical inspection or verified active listings.
 
-## Quick links
+The HL-008 benchmark work (PR #26 as of this update) stores fixed inputs, prior responses and an analysis harness under `benchmarks/` and `tests/`. These are reproducible evaluation artifacts, **never runtime inventory or product recommendations**. Early unassisted ChatGPT responses performed well; no head-to-head superiority result is claimed.
 
-- [Installable Core package](plugins/homelens/README.md)
+## Run locally
+
+Requires Node.js and package dependencies installed.
+
+```bash
+npm install
+npm run check
+npm run build:widget
+npm run dev
+```
+
+The MCP endpoint defaults to `http://127.0.0.1:8787/mcp`. Connect via an appropriate authorized local tunnel/client to test in ChatGPT. A running server alone does not imply the plugin is installed or published.
+
+## Architecture and project references
+
+- [Core plugin and installation notes](plugins/homelens/README.md)
 - [Product spec](docs/product/SPEC.md)
-- [Architecture](docs/architecture/OVERVIEW.md)
-- [Milestones](docs/delivery/MILESTONES.md)
-- [Roadmap](docs/delivery/ROADMAP.md)
+- [Architecture and evidence boundaries](docs/architecture/OVERVIEW.md)
+- [Delivery roadmap](docs/delivery/ROADMAP.md)
+- [Benchmark protocol](docs/quality/BASELINE-BENCHMARK.md)
 - [Agent working contract](AGENTS.md)
-- [Testing plan](docs/quality/TEST_PLAN.md)
 
-## Engineering principles
-One normative criteria/evidence contract with parity tests across the skill and typed Enhanced runtime; provider interfaces remain optional. ChatGPT is primary; other clients may add adapters later. No CI or auto merge. Never commit provider credentials or claim sources that were not used.
+## Engineering standards
+
+- Production paths are driven by caller inputs or explicitly authorized sources. **No hardcoded locations, property listings, synthetic source timestamps, matches, rankings or scores in production output.**
+- Missing evidence stays unknown. Source-attributed does not mean independently verified. Listing status is not inferred from property attributes or HTTP success.
+- Test fixtures and benchmark transcripts stay separate from runtime code and are clearly labeled. Never copy private user content or access tokens into public fixtures.
+- Keep code and documentation proportional to delivered functionality. Every public capability claim must be demonstrable from a concrete tool invocation and tests.
+- No hosted CI or auto-merge. The maintainer validates checks locally before merging.
 
 ## License
-MIT for HomeLens source; external listing data and images retain their own license restrictions.
+
+MIT for HomeLens source. External listing data and images are subject to their original owners' terms and rights.
