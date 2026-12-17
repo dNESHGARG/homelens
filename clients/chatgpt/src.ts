@@ -55,7 +55,7 @@ const submit = $<HTMLButtonElement>("#submit");
 const newForm = $<HTMLFormElement>("#new-criterion");
 const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
-let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
+let search: SearchState = { transaction: "both", city: "", criteria: cloneDefaults() };
 let activeTab = "exact";
 let connected = false;
 let requestPending = false;
@@ -131,6 +131,35 @@ function selectMode(mode: "buy" | "rent" | "both"): void {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   });
   renderSummary();
+}
+async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<void> {
+  if (!ranking || !ranking.workspace || !connected || rankingBusy) {
+    if (!ranking) selectMode(mode);
+    return;
+  }
+  if ((ranking.transactionIntent ?? "both") === mode) return;
+  rankingBusy = true;
+  try {
+    const result = await app.callServerTool({
+      name: "refine_home_workspace",
+      arguments: {
+        sessionId: ranking.workspace.sessionId,
+        expectedRevision: ranking.workspace.revision,
+        operations: [{ type: "set-transaction", transactionIntent: mode }]
+      }
+    });
+    if (result.isError) throw new Error("Transaction update failed");
+    const updated = (result as PreviewResult).structuredContent;
+    if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
+      throw new Error("Unexpected workspace response");
+    ranking = updated;
+    syncDecisionCriteria(updated.criteria);
+    selectMode(updated.transactionIntent ?? "both");
+    showTab("exact");
+    updateStatus("Search type updated. Sourced properties and requirements were preserved.");
+  } catch {
+    updateStatus("Could not change search type. The previous selection is preserved.", true);
+  } finally { rankingBusy = false; }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
 function syncDecisionCriteria(items: DecisionDetail["criterion"][]): void {
@@ -656,7 +685,7 @@ function render(result: PreviewResult): void {
   updateStatus(("message" in response ? response.message : undefined) || "Search criteria reviewed. No live listing source is connected.");
 }
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
-  button.addEventListener("click", () => selectMode(button.dataset.mode as "buy" | "rent"));
+  button.addEventListener("click", () => void updateTransactionIntent(button.dataset.mode as "buy" | "rent" | "both"));
 });
 document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
   button.addEventListener("click", () => showTab(button.dataset.tab || "exact"));
