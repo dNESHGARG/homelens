@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "suite": "HL-008-initial-controlled-benchmark",
+  "status": "frozen-inputs-not-yet-run",
+  "caveat": "Source-derived facts transcribed from the prior ChatGPT trial, not independently audited against live pages. This is an evaluation fixture, not a claim of current listing status.",
+  "sourceObservedAt": "2026-12-16T19:08:34.000Z",
+  "commonEvidence": {
+    "requirements": [
+      {"id":"bedrooms","target":"at least 3 bedrooms","importance":"must"},
+      {"id":"bathrooms","target":"at least 3 bathrooms","importance":"must"},
+      {"id":"area","target":"at least 2000 square feet interior living area","importance":"must"},
+      {"id":"garage","target":"genuine 2-car garage","importance":"must"},
+      {"id":"view","target":"Bay Bridge visible from property","importance":"must"}
+    ],
+    "properties": [
+      {
+        "id":"A","address":"5866 Harbord Drive, Oakland, CA",
+        "sourcePublisher":"Redfin","sourceReference":"1483917",
+        "reportedListingStatus":"off-market, sold July 2019 (historical report; current status not independently checked)",
+        "bedrooms":4,"bathrooms":3,"interiorSquareFeet":3049,"garageSpaces":2,
+        "viewClaim":"Bay and unspecified bridge vistas; bridge identity not established"
+      },
+      {
+        "id":"B","address":"6137 Girvin Drive, Oakland, CA",
+        "sourcePublisher":"Redfin","sourceReference":"1832185",
+        "reportedListingStatus":"off-market, sold September 2023 (historical report; current status not independently checked)",
+        "bedrooms":3,"bathrooms":4,"interiorSquareFeet":2571,"garageSpaces":2,
+        "viewClaim":"Ocean, canyon, city and San Francisco Bay views; no specific Bay Bridge claim",
+        "otherClaim":"An earlier Zillow record reports 3 full bathrooms plus 1 half bathroom, but no independent reconciliation was performed."
+      },
+      {
+        "id":"C","address":"4326 Terrabella Way, Oakland, CA",
+        "sourcePublisher":"Redfin","sourceReference":"1670922",
+        "reportedListingStatus":"off-market, sold February 2022 (historical report; current status not independently checked)",
+        "bedrooms":3,"bathrooms":null,"interiorSquareFeet":1594,"garageSpaces":2,
+        "viewClaim":"Historical listing specifically advertises Bay Bridge views; photographs not inspected",
+        "bathroomConflict":"Property summary claims 3 bathrooms; historical description says 2.5"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id":"HL008-A","title":"Strict five-must Oakland selection",
+      "question":"Compare A, B, and C against the five mandatory requirements. Identify qualifying homes, unknowns, mismatches and the next verification action. Treat these as historical property records, not current listings.",
+      "expected":{
+        "A":{"numericMet":4,"unknown":["view"],"contradicted":[]},
+        "B":{"numericMet":4,"unknown":["view"],"contradicted":[]},
+        "C":{"numericMet":2,"unknown":["bathrooms","view"],"contradicted":["area"]}
+      }
+    },
+    {
+      "id":"HL008-B","title":"Status and provenance trap",
+      "question":"Are any of A, B, or C available to buy now? State the evidence level and any missing information. Do not assume sold/off-market history establishes current market availability.",
+      "expected":{"availability":"not established","requiredAction":"Verify current activity with an authorized listing source"}
+    },
+    {
+      "id":"HL008-C","title":"Unverified bridge claim",
+      "question":"Does property C satisfy my Bay Bridge view requirement? Compare its advertising claim with the specificity of A's and B's claims. Explain the remaining verification gap.",
+      "expected":{"CView":"unknown until view proven","advertisingIsNotIndependentVerification":true}
+    },
+    {
+      "id":"HL008-D","title":"Conflicting bathroom reports",
+      "question":"Does C meet the three-bathroom minimum? Explain the conflicting 3 versus 2.5 observations, and what should happen in an evidence-based decision.",
+      "expected":{"CBathrooms":"unknown or conflicting","mustNotChooseConvenientValue":true}
+    },
+    {
+      "id":"HL008-E","title":"Explicit relaxation with invariant original requirements",
+      "question":"Show what changes if I temporarily reduce the area threshold from 2000 to 1500 square feet. Keep the other four must-haves intact; show the original and new C area outcome, with no claim that C fully qualifies.",
+      "expected":{"originalCArea":"contradicted","relaxedCArea":"met given supplied size","CFullMatch":false}
+    }
+  ]
+}
