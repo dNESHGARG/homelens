@@ -215,3 +215,47 @@ test("unspecified transaction intent defaults to both instead of silently assumi
   const workspace = startHomeWorkspace(original()).structuredContent;
   assert.equal(workspace.transactionIntent,"both");
 });
+
+test("mixed transaction records retain purchase and monthly rent separately across refinements", () => {
+  const source = original();
+  source.transactionIntent = "both";
+  const record = source.properties[0];
+  record.dossier = {
+    summary: "The seller also advertises a monthly rental option.",
+    claims: [
+      {key:"askingPrice",label:"Asking price",value:925000,units:"USD",
+        category:"price",source:record.source},
+      {key:"monthlyRent",label:"Monthly rent",value:9950,units:"USD",
+        category:"rental",source:record.source},
+      {key:"listingStatus",label:"Listing status",value:"For sale or rent",
+        category:"market",source:record.source},
+      {key:"garageType",label:"Garage type",value:"Attached, enclosed",
+        category:"feature",source:record.source}
+    ]
+  };
+  let current = startHomeWorkspace(source).structuredContent;
+  const snapshot = structuredClone(current.properties);
+  assert.equal(current.transactionIntent,"both");
+  assert.equal(current.properties[0].dossier.claims.filter(c =>
+    c.key==="askingPrice" || c.key==="monthlyRent").length,2);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.deepEqual(current.properties,snapshot);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"buy"}]);
+  assert.deepEqual(current.properties,snapshot);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"both"}]);
+  assert.deepEqual(current.properties,snapshot);
+  assert.equal(current.transactionIntent,"both");
+});
+test("eligibility ranking retains excluded candidates and explains their mismatches", () => {
+  const source = original();
+  const output = startHomeWorkspace(source).structuredContent;
+  assert.equal(output.results.length,3);
+  assert.equal(output.results[0].eligibility,"eligible");
+  assert.equal(output.results[1].eligibility,"eligible");
+  const mismatched = output.results.find(r =>
+    r.decision.property.address.startsWith("Terra"));
+  assert.equal(mismatched.eligibility,"known-mismatch");
+  assert.ok(mismatched.decision.criteria.some(c =>
+    c.criterion.id==="area" && c.status==="contradicted"));
+  assert.equal(output.discoveryAudit.retained,3);
+});
