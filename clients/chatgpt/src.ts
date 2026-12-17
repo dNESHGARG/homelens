@@ -32,7 +32,7 @@ const submit = $<HTMLButtonElement>("#submit");
 const newForm = $<HTMLFormElement>("#new-criterion");
 const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
-let search: SearchState = { transaction: "buy", city: "Oakland", criteria: cloneDefaults() };
+let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
 let activeTab = "exact";
 let connected = false;
 let requestPending = false;
