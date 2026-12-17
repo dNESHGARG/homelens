@@ -1,6 +1,6 @@
 # HL-008 — Head-to-head HomeLens decision-quality benchmark
 
-**Status: protocol and scoring harness prepared; no baseline comparison has been run or scored yet.**
+**Status: protocol, tests and scoring harness prepared; preliminary baseline and assisted trials observed, but no completed, independently adjudicated matched-pair score.**
 
 ## Objective
 
@@ -72,20 +72,20 @@ Reject an unearned differentiation claim. Prefer HomeLens only if comparable cas
 
 ## Initial baseline observation — 2026-12-16
 
-Two user-provided baseline responses for HL008-A are preserved in `runs/HL008-A-baseline-1.md` (signed-in ChatGPT Desktop) and `runs/HL008-A-baseline-2.md` (unsigned-in Chrome incognito). These are transcript transcriptions; model/settings may not be controlled, and no manual claim-level accuracy scoring has been completed.
+Two user-provided baseline responses for HL008-A were examined (signed-in ChatGPT Desktop and unsigned-in Chrome incognito). The raw transcripts were deliberately **not retained in this public repository**; they were user-provided exploratory outputs with uncontrolled model settings. No manual claim-level accuracy scoring has been completed.
 
 Both baseline responses preserved the five mandatory constraints, refused an exact-match designation, retained A and B for verification, identified C's 1,594 sq ft shortfall and refused to infer current sale availability. Baseline 1 labeled C's explicit historical Bay Bridge advertisement as *source-supported but unverified*; baseline 2 labeled the same requirement *unknown*. This demonstrates why an explicit distinction between **claim attribution** and **requirement verification** is needed.
 
 Baseline 2 also used the word "conflicting" for B's 4 total vs 3 full + 1 half bathrooms even though those observations can be consistent under common bathroom counting. It reported an inconsistent C tally of 3 supported + 1 contradicted + 2 unknown (=6 outcomes for five mandatory criteria), while its detailed criterion table has two supported, one contradicted and two unresolved. These are qualitative observations only and are **not** pre-entered into the scorer.
 
-**Control for assisted runs:** `review_sourced_properties` requires real HTTPS source URLs. Do not invent or derive a URL from a Redfin record ID. Audit original URLs and input the exact same audited source packet into both modes before claiming a fair paired comparison. Keep raw unmodified ChatGPT transcripts as the primary evidence artifacts.
+**Control for assisted runs:** `review_sourced_properties` requires real HTTPS source URLs. Do not invent or derive a URL from a Redfin record ID. Audit original URLs and input the exact same audited source packet into both modes before claiming a fair paired comparison. Retain unmodified ChatGPT transcripts only in a private, consented evaluation workspace; do not commit them to a public repository by default.
 
 
 ## Assisted-run blocker — user-supplied ChatGPT output (2026-12-16)
 
 The attempted `HL008-A` HomeLens-assisted run **did not invoke** `review_sourced_properties`. ChatGPT reported that the frozen input supplied all five criteria and three property claims but did not supply the original HTTPS source URLs or actual source observation timestamps. It declined to synthesize URLs or timestamps and produced a separately labeled **manual ChatGPT assessment**, not HomeLens tool output. This is correct fail-closed behavior and should count as a **blocked attempted run**, not an executed HomeLens result or an accuracy win.
 
-The manual analysis reported A=4 supported/1 unknown, B=4 supported/1 unknown, C=2 supported/2 unknown/1 contradicted, no exact matches; those counts are **not deterministic tool output from this attempt**. Archive location of the original pasted response is the conversation attachment, not a manually assigned score in `runs.json`.
+The manual analysis reported A=4 supported/1 unknown, B=4 supported/1 unknown, C=2 supported/2 unknown/1 contradicted, no exact matches; those counts are **not deterministic tool output from this attempt**. The original response is not committed as a public transcript or manually assigned a score in `runs.json`.
 
 **Required benchmark correction:** The original HL008-A baseline packet omitted real source URLs and observation times, so it is insufficient for `review_sourced_properties`. We must not invent them, use sale dates as timestamps, or weaken the schema solely to force a passing tool call. First audit original reachable HTTPS URLs and capture which claims each URL actually supports plus the date the source was observed. Create a **versioned, equally supplied audited packet** for baseline and assisted modes and restart a comparable pair. The two already captured baseline responses remain useful qualitative observations but **must not be scored as the matched audited-source baseline** unless input evidence is identical.
 
@@ -94,10 +94,14 @@ Next steps: audit sources; freeze a `v2` packet with exact links and times; run 
 
 ## Assisted HL008-A v2 run — 2026-12-16
 
-The user reported a successful `review_sourced_properties` call in ChatGPT Desktop with the audited-link v2 packet. A normalized transcription is saved as `runs/HL008-A-homelens-v2-1.md`. The separate chat tool trace was not independently inspected in the repository, so this is **user-reported tool success**.
+The user reported a successful `review_sourced_properties` call in ChatGPT Desktop with the linked v2 packet. The raw output was deliberately **not retained in the public repository**; the separate chat tool trace was not independently inspected, so this is **user-reported tool success**.
 
 Outcome reported: 0 confirmed matches; 2 requiring verification (A, B); 1 known mismatch (C). All 15 criteria accounted for: 10 supported on supplied values, 4 unknown (all views and C bathrooms), 1 contradicted (C interior area). The output retained historical-only availability, identified marketing claims as unverified, and treated garage numbers as source-supported, not physical inspections.
 
 Do **not** pair or score this v2 assisted run against the old v1 ChatGPT baseline transcripts: they lack the links and timestamp supplied in v2. Re-run baseline with exactly `source-packet-v2.json` and no HomeLens, archive raw output, then manually adjudicate claim-level scores. The assistant's analysis of the response is not a measured precision statistic.
 
 Potential communication concern: "HomeLens verified garage-space count" can be misread as independent physical checking; the response clarified it was a numeric threshold comparison. Preserve the distinction in future presentation.
+
+## Public repository hygiene
+
+No copied ChatGPT conversation transcripts are committed. If raw runs are later needed for score reproducibility, use redacted, consented evaluation artifacts with a documented retention policy; do not make personal chat content publicly accessible by default. Frozen fictional/unit fixtures and an explicitly labeled historical source-packet example are not production listing inventory. Before a public benchmark claim, capture audited source evidence, matched prompts and independently adjudicated results.
