@@ -44,12 +44,39 @@ function output(id: string, workspace: Workspace) {
   ).sort((a, b) =>
     (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
     (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
+  const investigationLedger = ranked.structuredContent.results.flatMap(result => {
+    const property = workspace.input.properties.find(item =>
+      item.source.recordId === result.decision.property.sourceId &&
+      item.source.publisher === result.decision.property.provider);
+    if (!property) return [];
+    return result.decision.criteria
+      .filter(detail => detail.criterion.importance !== "open" &&
+        (detail.status === "unknown" || detail.status === "conflicting"))
+      .map(detail => ({
+        propertyAddress: property.address,
+        propertySourceId: property.source.recordId,
+        criterionId: detail.criterion.id,
+        evidenceCollected: (property.dossier?.claims ?? [])
+          .filter(claim => claim.key === detail.criterion.id)
+          .map(claim => ({
+            value: claim.value,
+            qualifier: claim.qualifier,
+            sourceUrl: claim.source.url,
+            publisher: claim.source.publisher,
+            observedAt: claim.source.observedAt
+          })),
+        stillUnverified: true
+      }));
+  });
   // A bounded research plan, not automatic browsing. The host may investigate
   // these evidence gaps with its authorized search tools, then attach sources.
   // Never request repeated searches for every retained candidate at once.
   const investigationPlan = evidenceGaps
     .filter(gap => gap.eligibility !== "known-mismatch" &&
-      gap.eligibility !== "excluded")
+      gap.eligibility !== "excluded" &&
+      !investigationLedger.some(entry =>
+        entry.propertySourceId === gap.propertySourceId &&
+        entry.criterionId === gap.criterionId && entry.evidenceCollected.length > 0))
     .slice(0, 3)
     .map((gap, index) => ({
       priority: index + 1,
@@ -76,7 +103,8 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
       evidenceGaps,
-      investigationPlan
+      investigationPlan,
+      investigationLedger
     }
   };
 }
