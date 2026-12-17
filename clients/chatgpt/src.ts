@@ -64,6 +64,7 @@ let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
 let activePropertyGroup: "eligible" | "needs-verification" | "known-mismatch" | "all" = "eligible";
+let activeWorkspaceIdentity = "";
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -414,14 +415,20 @@ function renderRanking(): void {
     } else {
       content.append(element("p", "property-market", "Market status: unknown"));
     }
-    if (property?.dossier?.summary) {
+    if (property?.dossier?.summary && highlights.length === 0) {
       const summarySection = element("p", "property-description");
       summarySection.append(element("strong", "", "Source description (unverified): "));
-      summarySection.append(document.createTextNode(property.dossier.summary));
+      const overview = property.dossier.summary;
+      summarySection.append(document.createTextNode(
+        overview.length > 180 ? overview.slice(0, 177) + "…" : overview
+      ));
       content.append(summarySection);
     }
-    if (highlights.length) content.append(element("p", "property-highlights",
-      highlights.slice(0, 2).map(claim => claim.label + ": " + renderClaimValue(claim)).join(" · ")));
+    if (highlights.length) {
+      const first = highlights[0];
+      content.append(element("p", "property-highlights",
+        first.label + ": " + renderClaimValue(first)));
+    }
     if (property) {
       const facts = [
         property.bedrooms === undefined ? undefined : property.bedrooms + " beds",
@@ -460,6 +467,10 @@ function renderRanking(): void {
         detail.status === "conflicting" ? "Conflicting" : "Unknown";
       body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
       if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
+    }
+    if (property?.dossier?.summary) {
+      body.append(element("p", "", "Full source description (not independently verified): " +
+        property.dossier.summary));
     }
     // Retain all disclosed facts, not merely fields consumed by the ranking engine.
     if (claims.length) {
@@ -693,6 +704,14 @@ function render(result: PreviewResult): void {
   // displaying the generic search preview as though it were the active workspace.
   document.body.classList.add("workspace-ready");
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
+    // A new response is a new workspace (or new sourced result set); open on
+    // best matches rather than inheriting a previously scrolled filter.
+    const incomingIdentity = response.workspace?.sessionId ??
+      response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
+    if (incomingIdentity !== activeWorkspaceIdentity) {
+      activePropertyGroup = "eligible";
+      activeWorkspaceIdentity = incomingIdentity;
+    }
     ranking = response; comparison = undefined; assessedProperty = undefined;
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
