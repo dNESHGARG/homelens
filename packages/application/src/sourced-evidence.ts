@@ -223,7 +223,8 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(12).refine(items =>
     new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
     "Each supplied record needs a distinct source identity"),
-  discoveryAudit: discoveryAuditSchema.optional()
+  discoveryAudit: discoveryAuditSchema.optional(),
+  transactionIntent: z.enum(["buy","rent","both"]).default("both")
 });
 
 export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
@@ -265,6 +266,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       properties: data.properties,
       reviewedAt: data.reviewedAt,
       discoveryAudit: summarizeDiscovery(data.properties, data.discoveryAudit),
+      transactionIntent: data.transactionIntent,
       results,
       listingAvailability: "unknown" as const,
       limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."
