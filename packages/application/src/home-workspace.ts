@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { buildRankedSourcedProperties, sourcedRankingInputSchema } from "./sourced-evidence.ts";
+import { buildRankedSourcedProperties, sourcedRankingInputSchema, dossierClaimSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
@@ -44,6 +44,26 @@ function output(id: string, workspace: Workspace) {
   ).sort((a, b) =>
     (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
     (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
+  // A bounded research plan, not automatic browsing. The host may investigate
+  // these evidence gaps with its authorized search tools, then attach sources.
+  // Never request repeated searches for every retained candidate at once.
+  const investigationPlan = evidenceGaps
+    .filter(gap => gap.eligibility !== "known-mismatch" &&
+      gap.eligibility !== "excluded")
+    .slice(0, 3)
+    .map((gap, index) => ({
+      priority: index + 1,
+      propertyAddress: gap.propertyAddress,
+      propertySourceId: gap.propertySourceId,
+      criterionId: gap.criterionId,
+      requirement: gap.requirement,
+      reason: gap.status === "conflicting"
+        ? "Conflicting source evidence" : "Missing attributable evidence",
+      task: "Search authorized public property descriptions or records for " +
+        gap.requirement + " at " + gap.propertyAddress +
+        ". Cite exact HTTPS evidence and observation time. If not established, retain unknown.",
+      automaticLookupPerformed: false
+    }));
   return {
     content: [{ type: "text" as const, text:
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
@@ -55,7 +75,8 @@ function output(id: string, workspace: Workspace) {
     structuredContent: {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
-      evidenceGaps
+      evidenceGaps,
+      investigationPlan
     }
   };
 }
@@ -91,10 +112,16 @@ const change = z.object({
 }).strict();
 const remove = z.object({ type: z.literal("remove"), criterionId: z.string().min(1) }).strict();
 const setTransaction = z.object({ type: z.literal("set-transaction"), transactionIntent: z.enum(["buy", "rent", "both"]) }).strict();
+const attachClaim = z.object({
+  type: z.literal("attach-evidence"),
+  propertySourceId: z.string().trim().min(1),
+  propertyPublisher: z.string().trim().min(1),
+  claim: dossierClaimSchema
+}).strict();
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction, attachClaim])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -126,6 +153,23 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (operation.weight !== undefined) criterion.weight = operation.weight;
     } else if (operation.type === "set-transaction") {
       next.transactionIntent = operation.transactionIntent;
+    } else if (operation.type === "attach-evidence") {
+      const property = next.properties.find(p =>
+        p.source.recordId === operation.propertySourceId &&
+        p.source.publisher === operation.propertyPublisher);
+      if (!property) throw new Error("Unknown property for investigation evidence");
+      const existing = property.dossier?.claims ?? [];
+      if (existing.some(c => c.key === operation.claim.key &&
+          c.source.publisher === operation.claim.source.publisher &&
+          c.source.recordId === operation.claim.source.recordId &&
+          c.source.url === operation.claim.source.url)) {
+        throw new Error("Duplicate evidence claim for this source; do not overwrite existing observations");
+      }
+      if (existing.length >= 80) throw new Error("Property evidence claim limit reached");
+      property.dossier = {
+        ...(property.dossier ?? {}),
+        claims: [...existing, operation.claim]
+      };
     } else {
       const index = next.criteria.findIndex(c => c.id === operation.criterionId);
       if (index < 0) throw new Error("Unknown criterion: " + operation.criterionId);
