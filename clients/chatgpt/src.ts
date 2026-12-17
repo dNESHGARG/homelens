@@ -351,7 +351,7 @@ function renderRanking(): void {
     if (!card) return;
     // Scroll only the gallery's horizontal axis. scrollIntoView can scroll
     // parent containers as well, jumping the surrounding ChatGPT transcript.
-    list.scrollTo({ left: card.offsetLeft - list.offsetLeft, behavior: "smooth" });
+    list.scrollTo({ left: list.scrollLeft + card.getBoundingClientRect().left - list.getBoundingClientRect().left, behavior: "smooth" });
   };
   previous.addEventListener("click", () => move(-1));
   next.addEventListener("click", () => move(1));
@@ -603,7 +603,7 @@ submit.addEventListener("click", async () => {
     updateStatus("Could not reach HomeLens preview. Your criteria have been preserved.", true);
   } finally { requestPending = false; submit.disabled = false; }
 });
-renderCriteria(); showTab(activeTab);
+renderCriteria();
 app.connect().then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;
