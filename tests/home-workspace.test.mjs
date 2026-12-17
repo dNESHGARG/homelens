@@ -193,3 +193,25 @@ test("without discovery manifest, HomeLens reports unknown discovered/omitted to
   assert.equal(output.omitted,null);
   assert.equal(output.retained,3);
 });
+
+test("buy/rent/both intent is versioned and preserved across requirements", () => {
+  const sourceInput = {...original(), transactionIntent:"both"};
+  let current = startHomeWorkspace(sourceInput).structuredContent;
+  assert.equal(current.transactionIntent,"both");
+  assert.equal(current.workspace.revision,1);
+  current = revise(current,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.equal(current.transactionIntent,"rent");
+  assert.equal(current.workspace.revision,2);
+  current = revise(current,[{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  assert.equal(current.transactionIntent,"rent");
+  current = revise(current,[{type:"set-transaction",transactionIntent:"both"}]);
+  assert.equal(current.transactionIntent,"both");
+  assert.equal(current.criteria.find(c=>c.id==="garage").importance,"must");
+  assert.deepEqual(current.properties,sourceInput.properties);
+  const reread = getHomeWorkspace({sessionId:current.workspace.sessionId}).structuredContent;
+  assert.equal(reread.transactionIntent,"both");
+});
+test("unspecified transaction intent defaults to both instead of silently assuming buying",()=>{
+  const workspace = startHomeWorkspace(original()).structuredContent;
+  assert.equal(workspace.transactionIntent,"both");
+});
