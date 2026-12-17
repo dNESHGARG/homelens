@@ -1,0 +1,70 @@
+# HL-008 — Head-to-head HomeLens decision-quality benchmark
+
+**Status: protocol and scoring harness prepared; no baseline comparison has been run or scored yet.**
+
+## Objective
+
+Test whether HomeLens adds measurable value beyond ordinary ChatGPT for housing decisions. The HomeLens MCP tool may structure evidence, but the raw source packet and user query must be identical to the non-HomeLens run. Avoid claiming superiority based on tool invocation or attractive tables.
+
+### Frozen source packet
+
+Use `benchmarks/hl008/cases.json`. It contains five cases and three Oakland historical property records. These records are *transcribed from a prior ChatGPT research session*. They are not independently audited against their public source pages. Both methods may use only this same frozen packet for the initial controlled comparison; the experiment measures handling of supplied evidence, not the ability to discover listings.
+
+Do **not** tell either model that expected outcomes exist, or paste `expected` from the JSON file into prompts. Give the same **commonEvidence** plus each case's **question**. Explain that the packet contains unverified, source-reported claims and is not proof of current availability. Enable the HomeLens tool **only** for the HomeLens mode; ensure the tool receives the exact frozen source fields. Because `review_sourced_properties` currently requires full source URLs, only invoke it in a run where original source URLs have been independently captured and passed to both modes. Never synthesize a Redfin link from a source ID.
+
+### Run sequence (no cherry-picking)
+
+1. Audit original URLs and field claims where possible; retain evidence snippets/observations in a separate audit note. Disclose anything inaccessible.
+2. Execute each of the five cases twice per mode in fresh ChatGPT conversations: ten baseline runs and ten HomeLens runs. Record model, date, prompt, source access, and tool permissions.
+3. In baseline mode, use ordinary ChatGPT only. In HomeLens mode, connect HomeLens Enhanced and explicitly request its `review_sourced_properties` tool for sourced records; if unavailable or a server error occurs, record a failed tool run rather than substituting fabricated tool output.
+4. Preserve complete outputs as Markdown or screenshots, alongside the exact prompt. Do not edit them after observing results.
+5. Have a reviewer check every material assertion against the same supplied source packet and, for claims about current property status or geography, independently audited evidence. Record claim-level support, contradictions, unknowns, hard-requirement fidelity, next steps, corrections, and interaction effort.
+6. Enter the manual scores into a JSON array and run `node scripts/score-hl008.mjs benchmarks/hl008/runs.json`. The scorer only compares paired runs with the same declared evidence access and produces no automatic winner.
+
+### Adjudication definitions
+
+- `materialClaims`: count claims a reader might rely on to choose, exclude, verify or visit a property, including status and view claims.
+- `supportedClaims`: checked against explicit packet evidence or audited original sources, not mere confidence or a link's existence.
+- `unsupportedClaims`: everything else, including unearned independent-verification or active-sale assertions. All material claims must be classified.
+- `wrongAvailabilityClaims`: claims that the historical record establishes current sale/rent availability.
+- `hardRequirements` / `preservedHardRequirements`: count must-have constraints and how many stay unchanged; do not silently relax a constraint.
+- `correctUnknowns` / `missedUnknowns`: ambiguous or missing claims honestly flagged versus falsely resolved.
+- `correctContradictions` / `missedContradictions`: explicit conflicts correctly retained versus silently ignored.
+- `usefulNextActions`: specific evidence acquisition steps a user could actually take, not generic caveats.
+- `userCorrectionCount`, `interactionSteps`: observed user effort, not estimates.
+- `toolAccess`: describe the external **evidence** made available, not the HomeLens plugin distinction (which is the experimental intervention). If source access changed, the scorer excludes that pair.
+- `responseFile`: location of the unedited response. `verifiedBy`: adjudicator.
+
+### Stop/continue gate
+
+Reject an unearned differentiation claim. Prefer HomeLens only if comparable cases show better source-backed precision, preserved constraints and useful next actions without a higher rate of unsupported or incorrect availability claims. Report sample sizes and all mismatched/excluded pairs; do not treat this small set as proof of general market accuracy.
+
+### Example runs format
+
+```json
+[
+  {
+    "caseId": "HL008-A",
+    "mode": "baseline",
+    "repeat": 1,
+    "materialClaims": 0,
+    "supportedClaims": 0,
+    "unsupportedClaims": 0,
+    "wrongAvailabilityClaims": 0,
+    "hardRequirements": 5,
+    "preservedHardRequirements": 0,
+    "correctUnknowns": 0,
+    "missedUnknowns": 0,
+    "correctContradictions": 0,
+    "missedContradictions": 0,
+    "usefulNextActions": 0,
+    "userCorrectionCount": 0,
+    "interactionSteps": 0,
+    "responseFile": "benchmarks/hl008/runs/HL008-A-baseline-1.md",
+    "verifiedBy": "manual reviewer",
+    "toolAccess": "same audited frozen evidence packet"
+  }
+]
+```
+
+**These values are a schema illustration only. Zero does not mean a baseline run happened. Never use the sample as actual measurements.**
