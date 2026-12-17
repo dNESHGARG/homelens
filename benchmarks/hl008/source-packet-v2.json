@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 2,
+  "benchmark": "HL008-A",
+  "evidenceScope": "Historical pages inspected as web text, not independently verified property conditions or current availability",
+  "capturedAt": "2026-12-17T04:08:52.172Z",
+  "note": "The capturedAt time is when this benchmark source packet was recorded in UTC (December 16 Pacific); it is not a provider data update, original listing date or independent field verification.",
+  "originalSourceLinks": [
+    {
+      "address": "5866 Harbord Dr, Oakland CA 94611",
+      "url": "https://www.redfin.com/CA/Oakland/5866-Harbord-Dr-94611/home/1483917",
+      "recordId": "1483917"
+    },
+    {
+      "address": "6137 Girvin Dr, Oakland CA 94611",
+      "url": "https://www.redfin.com/CA/Oakland/6137-Girvin-Dr-94611/home/1832185",
+      "recordId": "1832185"
+    },
+    {
+      "address": "4326 Terrabella Way, Oakland CA 94619",
+      "url": "https://www.redfin.com/CA/Oakland/4326-Terrabella-Way-94619/home/1670922",
+      "recordId": "1670922"
+    }
+  ],
+  "toolInput": {
+    "reviewedAt": "2026-12-17T04:08:52.172Z",
+    "criteria": [
+      {
+        "id": "bedrooms",
+        "userText": "At least 3 bedrooms",
+        "target": "3+",
+        "importance": "must",
+        "field": "bedrooms",
+        "comparison": "at-least",
+        "threshold": 3
+      },
+      {
+        "id": "bathrooms",
+        "userText": "At least 3 bathrooms",
+        "target": "3+",
+        "importance": "must",
+        "field": "bathrooms",
+        "comparison": "at-least",
+        "threshold": 3
+      },
+      {
+        "id": "area",
+        "userText": "At least 2000 sq ft interior living area",
+        "target": "2000+ sq ft",
+        "importance": "must",
+        "field": "squareFeet",
+        "comparison": "at-least",
+        "threshold": 2000
+      },
+      {
+        "id": "garage",
+        "userText": "Genuine 2-car garage",
+        "target": "2-car garage",
+        "importance": "must",
+        "field": "garageSpaces",
+        "comparison": "at-least",
+        "threshold": 2
+      },
+      {
+        "id": "view",
+        "userText": "Bay Bridge visible from property",
+        "target": "Bay Bridge view",
+        "importance": "must",
+        "field": "viewDescription",
+        "comparison": "requires-verification"
+      }
+    ],
+    "properties": [
+      {
+        "address": "5866 Harbord Dr",
+        "city": "Oakland",
+        "state": "CA",
+        "source": {
+          "url": "https://www.redfin.com/CA/Oakland/5866-Harbord-Dr-94611/home/1483917",
+          "publisher": "Redfin",
+          "recordId": "1483917",
+          "observedAt": "2026-12-17T04:08:52.172Z"
+        },
+        "bedrooms": 4,
+        "bathrooms": 3,
+        "squareFeet": 3049,
+        "garageSpaces": 2,
+        "viewClaim": "Bay, bridge, city vistas; bridge not specifically identified in historical description."
+      },
+      {
+        "address": "6137 Girvin Dr",
+        "city": "Oakland",
+        "state": "CA",
+        "source": {
+          "url": "https://www.redfin.com/CA/Oakland/6137-Girvin-Dr-94611/home/1832185",
+          "publisher": "Redfin",
+          "recordId": "1832185",
+          "observedAt": "2026-12-17T04:08:52.172Z"
+        },
+        "bedrooms": 3,
+        "bathrooms": 4,
+        "squareFeet": 2571,
+        "garageSpaces": 2,
+        "viewClaim": "Ocean, canyon, city and Bay views; Bay Bridge not specifically identified."
+      },
+      {
+        "address": "4326 Terrabella Way",
+        "city": "Oakland",
+        "state": "CA",
+        "source": {
+          "url": "https://www.redfin.com/CA/Oakland/4326-Terrabella-Way-94619/home/1670922",
+          "publisher": "Redfin",
+          "recordId": "1670922",
+          "observedAt": "2026-12-17T04:08:52.172Z"
+        },
+        "bedrooms": 3,
+        "squareFeet": 1594,
+        "garageSpaces": 2,
+        "viewClaim": "Historical listing text advertises Bay Bridge views; no independent photographic validation. Listing summary 3 baths conflicts with 2.5-bath description; bathroom numeric field deliberately omitted."
+      }
+    ]
+  },
+  "nonToolContext": [
+    "All three pages report off-market historical activity. No current sale or rental availability was independently established.",
+    "Property B: Redfin original details specify 3 full bathrooms and 1 half, compatible with rounded 4-bath summary. The toolInput bathrooms=4 captures total count only.",
+    "Property C: Redfin summary reports 3 bathrooms, historical listing description 2.5; both are retained as conflicting contextual claims and the numeric tool field is omitted.",
+    "View descriptions are marketing claims. Even a specific Bay Bridge description is not independent verification of a present-day view.",
+    "Redfin source record IDs identify pages; they are not evidence freshness dates.",
+    "Sources were accessed via searchable text; no photos were independently interpreted."
+  ]
+}
