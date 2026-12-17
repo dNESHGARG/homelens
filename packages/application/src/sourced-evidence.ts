@@ -16,6 +16,30 @@ const sourceSchema = z.object({
   observedAt: z.string().datetime()
 }).strict();
 
+/**
+ * Independent, attributed observations that do not fit the fixed ranking
+ * attributes. Preserve all these claims across reranking and session updates.
+ * Claims report what sources SAY; they are not automatically verified facts.
+ */
+const dossierClaimSchema = z.object({
+  key: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1).max(120),
+  value: z.union([z.string().trim().min(1).max(1600), z.number().finite(), z.boolean()]),
+  category: z.enum(["price", "market", "physical", "feature", "condition", "neighborhood", "location", "rental", "contact", "other"]),
+  source: sourceSchema,
+  qualifier: z.enum(["reported", "historical", "conflicting", "unverified"]).default("reported"),
+  units: z.string().trim().min(1).max(40).optional()
+}).strict();
+const dossierSchema = z.object({
+  summary: z.string().trim().max(2500).optional(),
+  claims: z.array(dossierClaimSchema).max(80).default([]),
+  coordinates: z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    source: sourceSchema
+  }).strict().optional()
+}).strict();
+
 const suppliedSourcePropertySchema = z.object({
   address: z.string().trim().min(1).max(300),
   city: z.string().trim().min(1).max(100),
@@ -26,6 +50,7 @@ const suppliedSourcePropertySchema = z.object({
   squareFeet: z.number().finite().positive().optional(),
   garageSpaces: z.number().int().nonnegative().optional(),
   viewClaim: z.string().trim().max(500).optional(),
+  dossier: dossierSchema.optional(),
   /** Optional image supplied by the caller with an explicit authorized-use declaration.
    * The source URL alone is not permission to embed a photo. */
   photo: z.object({
