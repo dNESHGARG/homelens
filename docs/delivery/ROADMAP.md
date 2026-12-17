@@ -50,3 +50,12 @@ Reprioritize the next work:
 5. **P1: Retention workflow after proof.** Saved decision briefs, evidence snapshots and changes over time subject to licensing and user consent; postpone standalone site and broad cosmetic themes.
 
 Current boundary: fixture-based evaluation works inside ChatGPT; authorized live listing discovery, comparison of actual sourced homes, durable user memory, and independent photo verification remain unproven or unimplemented.
+
+
+## HL-007 implementation — source-linked evidence handoff (in progress)
+
+- New MCP tool `review_sourced_properties`: accepts 1–3 explicitly supplied property records with HTTPS source URLs, publisher, source record identifier, and observation timestamp, plus common typed criteria.
+- Outputs deterministic assessment, criterion-level explanations, source ledger and optional comparison as structured content and readable text for host-native ChatGPT presentation. This tool intentionally has **no custom widget**.
+- A source URL is a reference supplied by the host, **not proof the MCP server fetched or verified it**. No direct browser/ChatGPT tool access, paid provider request, independently inspected photos or verified active listing state is implied.
+- Status: implementation plus tests committed on feature branch, not yet run or live-tested. PR review and host check required before merge.
+- Next: run `npm run check`; use actual accessible source pages in ChatGPT, explicitly pass only observed facts, review hallucination/claim matching against those sources, and compare with an ordinary ChatGPT baseline under the same evidence.

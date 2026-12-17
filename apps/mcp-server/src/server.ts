@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
+import { buildSourcedEvidenceReview, sourcedEvidenceInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
 import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
@@ -150,7 +151,7 @@ export function createHomeLensServer(): McpServer {
 
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
-    _meta: { ui: { prefersBorder: false, availableDisplayModes: ["inline", "fullscreen"] } }
+    _meta: { ui: { prefersBorder: false } }
   },
     async () => ({
       contents: [{
@@ -167,6 +168,13 @@ export function createHomeLensServer(): McpServer {
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async (input) => buildSearchPreview(input));
+  server.registerTool("review_sourced_properties", {
+    title: "Review source-linked property evidence",
+    description: "Evaluate 1–3 property records already observed in legitimate HTTPS source pages supplied explicitly by the caller. Source URL, publisher, source observation time and individual reported attributes are required. HomeLens does not open pages, inspect photographs, fetch new listings or establish active availability. Returns source-linked results for ChatGPT-native presentation, without a custom widget.",
+    inputSchema: sourcedEvidenceInputSchema,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  }, async input => buildSourcedEvidenceReview(input));
+
   registerAppTool(server, "evaluate_property_evidence", {
     title: "Evaluate supplied property evidence",
     description: "Assess an explicitly supplied property record against user criteria. Does not retrieve properties, prove active listing availability, or make any provider calls.",
