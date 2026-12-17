@@ -166,6 +166,15 @@ body:not(.workspace-ready)::before{
 .property-carousel .property-highlights{font-size:11px;line-height:1.4;margin:7px 0;color:var(--muted)}
 .property-carousel .dossier-claims{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
 .property-carousel .dossier-claims p{font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+
+/* HL-012: inspection-friendly discovery and source-retention audit. */
+.discovery-audit{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:left}
+.discovery-audit>summary{cursor:pointer;font-size:12px;font-weight:750}
+.discovery-audit-body{padding-top:10px}
+.discovery-audit-candidate{margin-top:7px;padding:8px 10px;border:1px solid var(--line);border-radius:9px}
+.discovery-audit-candidate>summary{cursor:pointer;font-size:11px;overflow-wrap:anywhere}
+.discovery-audit-candidate .evidence-body{padding-top:8px}
+.discovery-audit-candidate .evidence-body p{font-size:11px;overflow-wrap:anywhere;line-height:1.5}
 </style>
 </head><body><main>
 <header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
