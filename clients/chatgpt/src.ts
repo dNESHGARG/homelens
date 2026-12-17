@@ -291,6 +291,43 @@ function renderRanking(): void {
     return classifyTransaction(property);
   };
   for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
+  const sections = [
+    {id: "eligible" as const, label: "Physical matches", count:
+      ranking.results.filter(r => r.eligibility === "eligible").length},
+    {id: "needs-verification" as const, label: "Needs evidence", count:
+      ranking.results.filter(r => r.eligibility === "needs-verification").length},
+    {id: "known-mismatch" as const, label: "Falls short", count:
+      ranking.results.filter(r => r.eligibility === "known-mismatch" ||
+        r.eligibility === "excluded").length},
+    {id: "all" as const, label: "All candidates", count: ranking.results.length}
+  ];
+  const currentSection = sections.find(section => section.id === activePropertyGroup)!;
+  const availableSection = currentSection.count > 0 ? currentSection :
+    sections.find(section => section.id === "needs-verification" && section.count > 0) ??
+    sections.find(section => section.id === "known-mismatch" && section.count > 0) ??
+    sections[3];
+  activePropertyGroup = availableSection.id;
+  const visibleResults = ranking.results.filter(result =>
+    activePropertyGroup === "all" ||
+    (activePropertyGroup === "known-mismatch"
+      ? result.eligibility === "known-mismatch" || result.eligibility === "excluded"
+      : result.eligibility === activePropertyGroup));
+  const categoryTabs = element("div", "property-groups");
+  categoryTabs.setAttribute("role", "group");
+  categoryTabs.setAttribute("aria-label", "Filter properties by eligibility");
+  for (const section of sections) {
+    const tab = element("button", "property-group-button",
+      section.label + " · " + section.count);
+    tab.type = "button";
+    tab.disabled = section.count === 0;
+    tab.setAttribute("aria-pressed", String(section.id === activePropertyGroup));
+    tab.addEventListener("click", () => {
+      if (section.id === activePropertyGroup) return;
+      activePropertyGroup = section.id;
+      renderRanking();
+    });
+    categoryTabs.append(tab);
+  }
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
