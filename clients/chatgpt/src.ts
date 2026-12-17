@@ -18,12 +18,13 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
+  workspace?: { sessionId: string; revision: number; persistence: "process-local" };
   results: {
     decision: PropertyDecisionOutput;
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
@@ -154,88 +155,211 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
   if (!ranking || rankingBusy || !connected) return;
   rankingBusy = true;
   const original = ranking;
-  updateStatus("Recalculating from the same source observations…");
+  updateStatus("Updating the HomeLens workspace…");
   try {
-    const output = await app.callServerTool({
-      name: "rank_sourced_properties",
-      arguments: {properties: original.properties, criteria: items, reviewedAt: original.reviewedAt}
-    });
-    if (output.isError) throw new Error("Tool error");
+    const updates = items.filter(item => original.criteria.find(previous => previous.id === item.id)?.importance !== item.importance);
+    const tool = original.workspace
+      ? { name: "refine_home_workspace", arguments: {
+          sessionId: original.workspace.sessionId,
+          expectedRevision: original.workspace.revision,
+          operations: updates.map(item => ({
+            type: "set-importance", criterionId: item.id, importance: item.importance
+          }))
+        } }
+      : { name: "rank_sourced_properties", arguments: {
+          properties: original.properties, criteria: items, reviewedAt: original.reviewedAt
+        } };
+    if (!updates.length && original.workspace) return;
+    const output = await app.callServerTool(tool);
+    if (output.isError) throw new Error("HomeLens could not update the workspace");
     const updated = (output as PreviewResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected ranking result");
     ranking = updated;
     syncDecisionCriteria(updated.criteria);
     showTab("exact");
-    updateStatus("Priorities updated. Property observations and source references are unchanged.");
+    updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
-    updateStatus("Could not update the ranking. Previous results are preserved.", true);
+    updateStatus("Could not update the ranking. Prior results were preserved. Refresh the workspace if it is stale.", true);
     showTab("exact");
   } finally {
     rankingBusy = false;
   }
 }
 
+/** The active target, not a past sentence ("I prefer..."), names the control. */
+function rankCriterionLabel(criterion: RankCriterion): string {
+  const number = criterion.threshold?.toLocaleString("en-US");
+  const compare = criterion.comparison === "at-most" ? "At most " : "At least ";
+  const numericLabels: Record<string,string> = {
+    bedrooms: "bedrooms", bathrooms: "bathrooms", squareFeet: "sq ft living area",
+    garageSpaces: "garage spaces", lotSize: "sq ft lot", yearBuilt: "year built"
+  };
+  if (number !== undefined && criterion.field in numericLabels) {
+    return compare + number + " " + numericLabels[criterion.field];
+  }
+  return criterion.target.trim() || criterion.userText.trim() || "Requirement";
+}
 function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", "Ranked properties · " + ranking.results.length);
+  const heading = element("strong", "", ranking.results.length + " properties");
   const notice = element("p", "helper",
-    "Source-supported is not independently verified. Availability unknown. Preference % is weighted support, not confidence.");
+    "Property facts are caller-supplied, not independently checked. Market availability unknown unless specifically sourced.");
   const criteriaPanel = element("div", "compact-evidence-list");
   for (const criterion of ranking.criteria) {
     const row = element("div", "compact-evidence-row");
-    const label = element("span", "criterion-title", criterion.userText + " · " + criterion.target);
-    const controls = element("div", "criterion-controls");
-    controls.style.marginTop = "8px";
+    const top = element("div", "evidence-headline");
+    const title = rankCriterionLabel(criterion);
+    top.append(element("strong", "criterion-title", title));
     const selector = element("select");
-    selector.setAttribute("aria-label", criterion.userText + " importance");
-    for (const [value, text] of [["must", "Must have"],["prefer","Good to have"],["open","Not needed"]]) {
-      const option = element("option", "", text); option.value = value;
+    selector.setAttribute("aria-label", title + " importance");
+    for (const [value, label] of [["must", "Must have"], ["prefer", "Good to have"], ["open", "Not needed"]]) {
+      const option = element("option", "", label); option.value = value;
       option.selected = criterion.importance === value; selector.append(option);
     }
-    const weight = element("input");
-    weight.type = "number"; weight.min = "0"; weight.max = "100"; weight.step = "1";
-    weight.value = String(criterion.weight ?? 1); weight.style.width = "65px";
-    weight.setAttribute("aria-label", criterion.userText + " preference weight");
-    weight.disabled = criterion.importance !== "prefer";
-    const apply = () => {
+    selector.addEventListener("change", () => {
       if (!ranking || rankingBusy) return;
-      const parsed = Number(weight.value);
-      if (criterion.importance === "prefer" && (!Number.isFinite(parsed) || parsed < 0 || parsed > 100)) {
-        updateStatus("Preference weight must be between 0 and 100.", true); return;
-      }
-      void updateRankedCriteria(ranking.criteria.map(item => item.id === criterion.id
-        ? {...item, importance: selector.value as Importance,
-          ...(selector.value === "prefer" ? {weight: parsed} : {weight: undefined})}
-        : item));
-    };
-    selector.addEventListener("change", apply);
-    weight.addEventListener("change", apply);
-    controls.append(selector, weight);
-    row.append(label, controls); criteriaPanel.append(row);
+      const modified = ranking.criteria.map(item => item.id === criterion.id
+        ? {...item, importance: selector.value as Importance} : item);
+      void updateRankedCriteria(modified);
+    });
+    top.append(selector);
+    row.append(top); criteriaPanel.append(row);
   }
-  const list = element("div", "compact-evidence-list");
-  for (const [index, result] of ranking.results.entries()) {
-    const row = element("div", "compact-evidence-row");
-    const address = element("a", "", String(index + 1) + ". " + result.decision.property.address);
-    address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
-    const fit = result.preferenceFit;
-    row.append(address,
-      element("p", "helper", "Eligibility: " + result.eligibility.replaceAll("-"," ") +
-        " · Preference fit: " + (fit.percent === null ? "not scored" : fit.percent + "% supported") +
-        " · Unresolved preference weight: " + fit.unresolvedWeight),
-      element("p", "helper", "Source: " + result.source.publisher + " · observed " + result.source.observedAt));
-    for (const detail of result.decision.criteria.filter(c => c.criterion.importance !== "open")) {
-      row.append(element("p", "evidence-status evidence-" + detail.status,
-        detail.criterion.userText + " — " + (detail.status === "verified" ? "source-supported" : detail.status)));
+  // Swipeable horizontal selection. A photo is only rendered if the explicit
+  // handoff includes an authorized image URL. Never infer a photo from an address.
+  const list = element("div", "property-carousel");
+  list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
+  list.setAttribute("tabindex", "0");
+  for (const result of ranking.results) {
+    const property = ranking.properties.find(item =>
+      item.source.publisher === result.decision.property.provider &&
+      item.source.recordId === result.decision.property.sourceId);
+    const card = element("article", "property-card");
+    const media = element("div", "property-media");
+    if (property?.photo?.displayAuthorized === true) {
+      const img = element("img", "property-photo");
+      img.src = property.photo.url;
+      img.alt = "Property photograph supplied for " + property.address;
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        img.remove();
+        media.append(element("span", "property-photo-placeholder", "Photo unavailable"));
+      }, { once: true });
+      media.append(img);
+      const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
+      attribution.href = property.photo.sourceUrl; attribution.target = "_blank";
+      attribution.rel = "noopener noreferrer";
+      media.append(attribution);
+    } else {
+      const placeholder = element("div", "property-photo-placeholder");
+      placeholder.append(element("span", "", "No licensed photo supplied"));
+      const openSource = element("a", "", "View property photos at source");
+      openSource.href = result.source.url; openSource.target = "_blank";
+      openSource.rel = "noopener noreferrer";
+      placeholder.append(openSource);
+      media.append(placeholder);
     }
-    list.append(row);
+    card.append(media);
+    const content = element("div", "property-card-content");
+    const head = element("div", "evidence-headline");
+    const address = element("a", "property-address", result.decision.property.address);
+    address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
+    const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
+      result.eligibility === "needs-verification" ? "Needs verification" :
+      result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
+    head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
+    content.append(head);
+    if (property) {
+      const facts = [
+        property.bedrooms === undefined ? undefined : property.bedrooms + " beds",
+        property.bathrooms === undefined ? undefined : property.bathrooms + " baths",
+        property.squareFeet === undefined ? undefined : property.squareFeet.toLocaleString("en-US") + " sq ft",
+        property.garageSpaces === undefined ? undefined : property.garageSpaces + " garage spaces"
+      ].filter((item): item is string => !!item);
+      if (facts.length) content.append(element("p", "property-facts", facts.join(" · ")));
+    }
+    const unmet = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
+      item.status === "contradicted");
+    const unknown = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
+      (item.status === "unknown" || item.status === "conflicting"));
+    if (unmet.length) content.append(element("p", "property-warning",
+      "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    if (unknown.length) content.append(element("p", "property-warning",
+      "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    if (result.eligibility === "eligible" && result.preferenceFit.percent !== null) {
+      content.append(element("p", "helper", "Preferences supported: " + result.preferenceFit.percent + "%"));
+    }
+    content.append(element("p", "property-market", "Market status not established"));
+    const details = element("details", "evidence-details");
+    details.append(element("summary", "", "Evidence & source"));
+    const body = element("div", "evidence-body");
+    const supported = result.decision.criteria.filter(item => item.criterion.importance === "must" && item.status === "verified");
+    if (supported.length) body.append(element("p", "", supported.length + " mandatory criteria supported by source-reported observations."));
+    for (const detail of result.decision.criteria.filter(item =>
+      item.criterion.importance !== "open" && item.status !== "verified")) {
+      const title = rankCriterionLabel(detail.criterion as RankCriterion);
+      const label = detail.status === "contradicted" ? "Contradicted" :
+        detail.status === "conflicting" ? "Conflicting" : "Unknown";
+      body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
+      if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
+    }
+    const source = element("a", "", "View " + result.source.publisher + " record");
+    source.href = result.source.url; source.target = "_blank"; source.rel = "noopener noreferrer";
+    body.append(source, element("p", "helper", "Observed " + result.source.observedAt +
+      ". Source observations are not independently checked by HomeLens."));
+    details.append(body); content.append(details);
+    card.append(content); list.append(card);
   }
-  results.replaceChildren(
-    heading, notice, element("p", "helper", "Change priorities below to re-rank the same properties."),
-    criteriaPanel, list
-  );
+  const galleryControls = element("div", "gallery-controls");
+  const galleryTitle = element("span", "gallery-counter", "Properties · " + ranking.results.length);
+  const galleryPosition = element("span", "gallery-position", "1 of " + ranking.results.length);
+  galleryPosition.setAttribute("aria-live", "polite");
+  const actions = element("div", "gallery-actions");
+  const previous = element("button", "gallery-arrow", "‹");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "Previous property");
+  const next = element("button", "gallery-arrow", "›");
+  next.type = "button";
+  next.setAttribute("aria-label", "Next property");
+  const cards = Array.from(list.children) as HTMLElement[];
+  const selectedIndex = () => {
+    const bounds = list.getBoundingClientRect();
+    const left = bounds.left;
+    let bestIndex = 0;
+    let bestDistance = Infinity;
+    for (let index = 0; index < cards.length; index++) {
+      const distance = Math.abs(cards[index].getBoundingClientRect().left - left);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    }
+    return bestIndex;
+  };
+  const refreshNavigation = () => {
+    const index = selectedIndex();
+    galleryPosition.textContent = (index + 1) + " of " + cards.length;
+    previous.disabled = index <= 0;
+    next.disabled = index >= cards.length - 1;
+  };
+  const move = (direction: number) => {
+    const index = Math.max(0, Math.min(cards.length - 1, selectedIndex() + direction));
+    const card = cards[index];
+    if (!card) return;
+    // Scroll only the gallery's horizontal axis. scrollIntoView can scroll
+    // parent containers as well, jumping the surrounding ChatGPT transcript.
+    list.scrollTo({ left: list.scrollLeft + card.getBoundingClientRect().left - list.getBoundingClientRect().left, behavior: "smooth" });
+  };
+  previous.addEventListener("click", () => move(-1));
+  next.addEventListener("click", () => move(1));
+  list.addEventListener("scroll", refreshNavigation, {passive:true});
+  actions.append(previous, galleryPosition, next);
+  galleryControls.append(galleryTitle, actions);
+  results.replaceChildren(heading, notice, criteriaPanel, galleryControls, list);
+  refreshNavigation();
 }
 
 function showTab(tab: string): void {
@@ -341,6 +465,9 @@ function showTab(tab: string): void {
 function render(result: PreviewResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  // Host-supplied data may arrive after the iframe mounts; avoid briefly
+  // displaying the generic search preview as though it were the active workspace.
+  document.body.classList.add("workspace-ready");
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
     ranking = response; comparison = undefined; assessedProperty = undefined;
     // Hydrate the visible workspace from the same tool output as the ranking.
@@ -476,7 +603,7 @@ submit.addEventListener("click", async () => {
     updateStatus("Could not reach HomeLens preview. Your criteria have been preserved.", true);
   } finally { requestPending = false; submit.disabled = false; }
 });
-renderCriteria(); showTab(activeTab);
+renderCriteria();
 app.connect().then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;

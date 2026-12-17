@@ -101,6 +101,64 @@ body.comparison-mode .comparison-property small{font-size:11px}
   body.comparison-mode.criteria-expanded .shell{grid-template-columns:minmax(0,280px) minmax(0,1fr)}
 }
 #expand-view[hidden]{display:none}
+
+/* HL-011: property-first results instead of repeated evidence matrices. */
+.property-list{display:grid;gap:10px;margin-top:14px;text-align:left}
+.property-card{border:1px solid var(--line);border-radius:12px;padding:13px;background:var(--bg);min-width:0}
+.property-card .evidence-headline{align-items:flex-start;flex-wrap:wrap}
+.property-address{font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.property-eligibility{font-size:10px;font-weight:700;color:var(--muted);text-align:right}
+.eligibility-eligible{color:var(--accent)}
+.eligibility-known-mismatch{color:#b34036}
+.eligibility-needs-verification{color:var(--warn)}
+.property-facts{font-size:12px;margin:7px 0 5px}
+.property-warning{font-size:11px;color:var(--warn);margin-top:6px}
+.property-market{font-size:10px;color:var(--muted);margin:9px 0}
+.property-card .evidence-details{border-top:1px solid var(--line);padding-top:8px}
+.property-card .evidence-body{padding-top:10px}
+.compact-evidence-row .evidence-headline{margin:0}
+.compact-evidence-row .criterion-title{flex:1;min-width:0;text-align:left}
+.compact-evidence-row select{max-width:145px;min-width:112px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:6px;font-size:11px}
+@media(max-width:450px){.property-card .evidence-headline{display:grid;gap:5px}.property-eligibility{text-align:left}.compact-evidence-row .evidence-headline{align-items:center}}
+
+/* HL-011 swipeable property gallery: fixed-width cards on desktop, fluid on mobile.
+   Photos only from explicitly permitted image URLs; never guessed from a home address. */
+body.comparison-mode #results{text-align:left;min-width:0}
+.property-carousel{display:flex;gap:12px;width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;padding:8px 4px 16px;scrollbar-width:thin;scroll-padding:4px}
+.property-carousel .property-card{flex:0 0 clamp(245px,72%,340px);max-width:calc(100% - 8px);min-width:0;scroll-snap-align:start;overflow:hidden;padding:0}
+.property-carousel .property-media{height:174px;position:relative;background:var(--panel);border-bottom:1px solid var(--line);display:grid;place-items:center;overflow:hidden}
+.property-carousel .property-photo{width:100%;height:100%;object-fit:cover}
+.property-carousel .property-photo-placeholder{display:grid;gap:9px;align-content:center;justify-items:center;padding:16px;text-align:center;font-size:12px;color:var(--muted)}
+.property-carousel .property-photo-placeholder a{font-size:11px}
+.property-carousel .photo-attribution{position:absolute;right:7px;bottom:7px;padding:5px 7px;border-radius:6px;background:rgba(0,0,0,.68);color:white;font-size:10px;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.property-carousel .property-card-content{padding:13px}
+.property-carousel .evidence-headline{display:grid;gap:6px;margin-bottom:8px}
+.property-carousel .property-eligibility{text-align:left}
+.property-carousel .property-facts{line-height:1.45}
+.property-carousel .property-market{margin:8px 0}
+.property-carousel .evidence-details{margin-top:9px}
+.property-carousel .evidence-body p{margin:6px 0}
+@media(max-width:480px){.property-carousel .property-card{flex-basis:min(86%,300px)}.property-carousel .property-media{height:158px}}
+
+/* Gallery discoverability: visible arrows, position and keyboard-accessible scroller. */
+.gallery-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 2px;text-align:left}
+.gallery-counter{font-size:12px;font-weight:750}
+.gallery-actions{display:flex;align-items:center;gap:10px}
+.gallery-position{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:42px;text-align:center}
+.gallery-arrow{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:50%;height:34px;width:34px;display:grid;place-items:center;font-size:25px;line-height:1;padding:0 0 4px}
+.gallery-arrow:not(:disabled):hover{background:color-mix(in srgb,var(--ink) 8%,var(--panel))}
+.gallery-arrow:focus-visible,.property-carousel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gallery-arrow:disabled{opacity:.32;cursor:not-allowed}
+.property-carousel{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+
+/* The iframe may mount before ontoolresult. Don't flash the generic
+   empty search UI as a misleading earlier property workspace. */
+body:not(.workspace-ready) main{display:none}
+body:not(.workspace-ready)::before{
+  content:"Loading HomeLens workspace…";
+  display:block;padding:18px 20px;
+  font-size:13px;color:var(--muted);
+}
 </style>
 </head><body><main>
 <header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>

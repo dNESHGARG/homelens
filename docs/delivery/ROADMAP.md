@@ -75,3 +75,34 @@ Current boundary: fixture-based evaluation works inside ChatGPT; authorized live
 **Stop conditions:** No arbitrary fit scores or unverified listing status; no claims that the plugin fetches sources when it only processes host observations; no need for CI, expanded provider inventory, a database or another map engine to finish. Only one milestone is in progress at a time. Progress is measured by the host-level user experience, not lines of code or number of tickets.
 
 **Implementation reality:** Ranking input is a deliberate host handoff. We still need to prove a discover → evaluate → edit → re-rank interaction works in ChatGPT. Quality tests and a static mockup alone do not satisfy the assignment.
+
+
+## HL-011 — Conversational workspace and compact ranking UX (implementation branch)
+
+- `start_home_workspace` accepts sourced properties and creates an opaque, versioned, process-local search session.
+- `get_home_workspace` retrieves the current authoritative criteria and revision; `refine_home_workspace` atomically applies add / priority change / remove operations with stale-revision protection.
+- New qualitative requirements (e.g. patio, garden orientation) remain explicitly **unknown** without attributed evidence; the resulting evidence gaps prioritize must-have questions. Source records are preserved across refinements.
+- The ranking widget presents clear importance controls without numeric preference-weight inputs, keeps eligibility distinct from preference support, and makes evidence limitations visible on demand.
+- ChatGPT should invoke `start_home_workspace` for a new source-backed interactive search, then read/refine that session for conversational follow-ups. Existing `rank_sourced_properties` remains a stateless tool for compatibility; it does not automatically establish a persistent session.
+- **Host boundary:** A new tool call may generate a new widget in the ChatGPT transcript. Updating a previously rendered widget in place is not guaranteed by MCP Apps and must not be promised. Do not generate a standalone local HTML page.
+- **Storage boundary:** The in-memory session does not survive MCP server restarts, expiry or a multi-process deployment. Production durability requires an explicit persistent store and access control.
+- **Test gate before merging:** `npm run check && npm run build:widget`, then live ChatGPT test: start session -> garage mandatory -> living area preferred -> patio preferred -> patio mandatory -> west-facing garden preferred. Verify prior edits and immutable property provenance; inspect stale revision behavior. No additional source fetch is triggered solely by these edits.
+
+## HL-012 — Budgeted evidence-gap investigation (next)
+
+Select the highest-impact unknown must-have facts on otherwise promising properties, retrieve through permitted provider/host handoffs, cache evidence with provenance and cost ceilings, and recalculate the same session. No implicit access to ChatGPT browsing and no inference from missing source claims. Begin with patio evidence for the Oakland three-property scenario.
+
+## 2026-12-17 — HL-011 swipeable property presentation refinement
+
+- The HomeLens ranking widget now uses horizontally scrollable, snap-aligned property cards; the criteria editor remains accessible above them.
+- Each card shows relevant known physical attributes, honest match/verification status, current market status **unknown** when not supplied, an explicit source link, and a compact expandable evidence section.
+- Source-supported criteria are summarized once (count), while only contradicted/unknown/conflicting criteria receive detailed explanations. No repeated four-line list of already-known positive facts.
+- An optional property photograph must be explicitly supplied via the source handoff with an HTTPS photo URL, HTTPS attribution source, nonempty attribution and `displayAuthorized: true`. Otherwise the card has a source-photo link and clearly labeled placeholder. **A link to a Redfin page is not permission to hotlink or copy its images.**
+- **Remaining gate:** run local typecheck, tests and widget build, then validate horizontal scrolling and image fallback in ChatGPT on desktop/mobile. Populate photos only when an authorized provider or permitted media handoff is available (HL-012). Do not claim photos already exist in the current source records.
+
+
+## HL-011 gallery accessibility — December 17
+- Render previous/next controls with a visible `N of M` position indicator so horizontal scrolling is discoverable on desktop and mobile. The carousel remains swipeable and keyboard-focusable.
+- Live conversational refinement sequence has been observed to preserve all required priorities through garage → area → patio → mandatory patio → west-facing garden. Historical source records remain unchanged; unresolved qualitative must-haves remain needs-verification.
+- Photos shown by native ChatGPT are not automatically transferable into a HomeLens MCP iframe. ChatGPT's native presentation can use its own search/media capabilities, but our tool receives only source-record fields. HomeLens requires permitted photo URLs and accompanying attribution in its explicit handoff; otherwise display a source link. Source-content image URL alone is not a grant to redistribute or hotlink.
+- **Validation gate:** `npm run check && npm run build:widget` then restart MCP / reconnect host and confirm arrows, scroll position, host sizing and persistence; separately test a legitimately authorized photo handoff. Actual photo discovery/enrichment remains in HL-012.
