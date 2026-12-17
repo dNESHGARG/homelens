@@ -333,6 +333,8 @@ function renderRanking(): void {
             maximumFractionDigits: 0 }).format(claim.value);
         } catch { /* retain the attributed raw number on invalid currency codes */ }
       }
+      if (typeof claim.value === "number") return claim.value.toLocaleString("en-US") +
+        (claim.units ? " " + claim.units : claim.category === "price" ? " (currency unspecified)" : "");
       return String(claim.value) + (claim.units ? " " + claim.units : "");
     };
 
