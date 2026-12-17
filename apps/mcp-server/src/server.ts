@@ -178,7 +178,7 @@ export function createHomeLensServer(): McpServer {
 
   registerAppTool(server, "rank_sourced_properties", {
     title: "Rank sourced properties against editable user priorities",
-    description: "Rank 1–12 explicitly supplied, source-attributed US property records using must-have eligibility and explainable weighted preferences. The caller supplies real property observations, HTTPS references and timestamps. Set importance to must, prefer or open and optional weight for preferences. Reinvoke with changed criteria to rerank unchanged source records. HomeLens does not fetch URLs, search listings, inspect photos or verify market availability. The output is structured for ChatGPT-native rendering.",
+    description: "Rank 1–12 source-attributed property candidates using must-have eligibility and preferences. Pass ALL relevant candidates including eligible, near-match and unknown-evidence homes; do not silently discard rejected candidates. Preserve price, listing status, highlights, physical details and independent source observations in property.dossier.claims. Every claim requires source attribution and observation time; omission is unknown, not negative. HomeLens does not independently fetch source URLs or verify market availability.",
     inputSchema: sourcedRankingInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
@@ -186,7 +186,7 @@ export function createHomeLensServer(): McpServer {
 
   registerAppTool(server, "start_home_workspace", {
     title: "Start a HomeLens search workspace",
-    description: "Start a versioned workspace for 1–12 caller-supplied, sourced property records. Returns an opaque sessionId and revision. For any later natural-language constraint, call refine_home_workspace rather than rebuilding old criteria. Does not browse or confirm availability. Stored in memory only until server restart or expiration.",
+    description: "Start a versioned workspace with up to 12 caller-supplied sourced properties. LOSSLESS DISCOVERY HANDOFF: include eligible, near-match, and needs-verification candidates (do not omit the rejected candidates from the initial research). Preserve meaningful discovered facts in each property.dossier.claims with a source URL, publisher, recordId and observedAt, including asking price, sale/rental status, garage type, condition, lot size, and descriptions. Do not invent market status; omit a claim when no support was found. Include sourced coordinates and permitted images where available. Returns an opaque sessionId and revision. Follow-ups MUST use refine_home_workspace. HomeLens itself does not browse or verify listings; process-local sessions expire.",
     inputSchema: sourcedRankingInputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
