@@ -202,7 +202,7 @@ export function createHomeLensServer(): McpServer {
 
   registerAppTool(server, "refine_home_workspace", {
     title: "Apply a conversational HomeLens refinement",
-    description: "Apply atomic, revision-checked add/set-importance/remove/set-transaction/attach-evidence operations. For 'I want a patio too', add a qualitative criterion; for 'make it mandatory', change importance. Evidence enrichment requires attach-evidence with a distinct HTTPS source URL, publisher, record ID, observedAt and qualifier. A source-reported description never becomes independently verified merely by attachment. Preserve all other criteria, records and conflicting claims. Stale writes fail without changes. This tool does not browse.",
+    description: "Apply atomic, revision-checked add/set-importance/remove/set-transaction/attach-evidence operations. For 'I want a patio too', add a qualitative criterion; for 'make it mandatory', change importance. Evidence enrichment requires attach-evidence with an HTTPS source URL, publisher, record ID, observedAt and qualifier. If authorized research finds no attributable evidence or the source cannot be accessed, use record-investigation-attempt with not-found or source-inaccessible to avoid repeated token-consuming investigations. A source-reported description never becomes independently verified merely by attachment. Preserve all other criteria, records and conflicting claims. Stale writes fail without changes. This tool does not browse.",
     inputSchema: refineWorkspaceInputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
