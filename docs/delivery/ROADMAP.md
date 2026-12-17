@@ -137,3 +137,12 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 7. Keep enrichment budgeted, authorized, cached and provenance-safe. Photo, map and public contact integrations are independently gated by provider rights and quality.
 
 **Sequencing:** HL-012A lossless source handoff and dossier rendering + tests. HL-012B authorized media/map/market-state integration, automatic missing-must-have investigation and rental/contact enrichment. Neither layer may imply that a linked source has been independently verified by HomeLens.
+
+
+### HL-012A field trial — 2026-12-17 (Oakland screenshot)
+- **Observed:** 6031 Camden St and 5917 Balboa retain asking-price numeric claims and garage-type details in the HomeLens widget. This demonstrates partial dossier transfer, not full losslessness.
+- **Still missing from HomeLens:** ChatGPT's comparison included asking price per sq ft; the widget now derives and labels this when asking price and living area are both reported. A near match at 4628 Fieldbrook Rd (57 sq ft short) was shown in ChatGPT text but omitted from the tool-supplied set. The tool instruction now explicitly requests all relevant candidates, but completeness cannot be guaranteed without measuring the discovery handoff.
+- **Market-status discrepancy:** ChatGPT said both homes were for sale while the widget said unknown. No authoritative status claim was supplied as a `listingStatus` dossier observation. This is an ingestion/attribution gap, NOT justification to mark either home currently for sale. UI retains unknown until supported.
+- **Preference scoring:** replaced a single percentage on cards with supported / unverified / contradicted counts. Unknown preferences should never look like a negative home-quality judgment.
+- **Priority:** build a discovery manifest that tracks candidates discovered, candidates transmitted, candidates admitted, candidates declined and reasons, to detect omissions. Provider coverage and the 12-property cap still require handling; no 100% end-to-end losslessness claim until the manifest and same-source benchmark pass.
+- **Test gate:** check TypeScript/build, exercise source-backed status and prices, and verify the near-match appears in the saved workspace if it was available during ChatGPT discovery. Do not count prose-only near matches as preserved.
