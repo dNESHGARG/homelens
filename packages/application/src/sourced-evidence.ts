@@ -40,7 +40,7 @@ const decisionCriterionSchema = z.discriminatedUnion("comparison", [
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
     importance: z.enum(["must", "prefer", "open"]),
     weight: z.number().finite().min(0).max(100).optional(),
-    field: z.enum(["viewDescription", "availability"]),
+    field: z.enum(["viewDescription", "availability", "qualitative"]),
     comparison: z.literal("requires-verification")
   })
 ]);
