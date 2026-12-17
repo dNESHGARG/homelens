@@ -59,3 +59,19 @@ Current boundary: fixture-based evaluation works inside ChatGPT; authorized live
 - A source URL is a reference supplied by the host, **not proof the MCP server fetched or verified it**. No direct browser/ChatGPT tool access, paid provider request, independently inspected photos or verified active listing state is implied.
 - Status: implementation plus tests committed on feature branch, not yet run or live-tested. PR review and host check required before merge.
 - Next: run `npm run check`; use actual accessible source pages in ChatGPT, explicitly pass only observed facts, review hallucination/claim matching against those sources, and compare with an ordinary ChatGPT baseline under the same evidence.
+
+
+## 2026-12-17 — Two-day release plan: complete the actual brief
+
+**Time box:** Stop expanding scope. Ship one high-quality ChatGPT-native home discovery, sourced ranking and direct refinement journey. Product definition and P01/P02/P04 evidence are in `docs/product/DIFFERENTIATION.md` and `docs/product/SPEC.md`.
+
+| Sequence | Action | Exit gate |
+| --- | --- | --- |
+| HL-010 (now) | Source-backed weighted ranking | New MCP tool ranks 1–12 supplied real properties; Must / Good to have / Not needed; deterministic order, evidence statuses, weight math, and regression tests. Source links retained. |
+| HL-011 (next) | Shared interactive refinement | A ChatGPT widget or native control edits priority/weight and re-ranks the SAME observations immediately; criteria state is coherent between tool and UI. Include no invented listings. |
+| HL-012 (next) | Discovery-to-ranking vertical slice | From an ordinary natural-language request, ChatGPT finds actual US homes and explicitly submits sourced records. Test P01 plus one different city and mark missing evidence honestly. Retain provider extension boundary, no unauthorized scraping. |
+| HL-013 (final) | Interview quality and release | Validate `npm run check` / `npm run build:widget`; smoke-test tool in ChatGPT, benchmark P01/P02/P04 and record limitations; update concise README and reproducible demo. |
+
+**Stop conditions:** No arbitrary fit scores or unverified listing status; no claims that the plugin fetches sources when it only processes host observations; no need for CI, expanded provider inventory, a database or another map engine to finish. Only one milestone is in progress at a time. Progress is measured by the host-level user experience, not lines of code or number of tickets.
+
+**Implementation reality:** Ranking input is a deliberate host handoff. We still need to prove a discover → evaluate → edit → re-rank interaction works in ChatGPT. Quality tests and a static mockup alone do not satisfy the assignment.
