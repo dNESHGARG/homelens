@@ -18,7 +18,7 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
@@ -227,20 +227,51 @@ function renderRanking(): void {
     top.append(selector);
     row.append(top); criteriaPanel.append(row);
   }
-  const list = element("div", "property-list");
+  // Swipeable horizontal selection. A photo is only rendered if the explicit
+  // handoff includes an authorized image URL. Never infer a photo from an address.
+  const list = element("div", "property-carousel");
+  list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
+  list.setAttribute("tabindex", "0");
   for (const result of ranking.results) {
     const property = ranking.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
       item.source.recordId === result.decision.property.sourceId);
     const card = element("article", "property-card");
+    const media = element("div", "property-media");
+    if (property?.photo?.displayAuthorized === true) {
+      const img = element("img", "property-photo");
+      img.src = property.photo.url;
+      img.alt = "Property photograph supplied for " + property.address;
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        img.remove();
+        media.append(element("span", "property-photo-placeholder", "Photo unavailable"));
+      }, { once: true });
+      media.append(img);
+      const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
+      attribution.href = property.photo.sourceUrl; attribution.target = "_blank";
+      attribution.rel = "noopener noreferrer";
+      media.append(attribution);
+    } else {
+      const placeholder = element("div", "property-photo-placeholder");
+      placeholder.append(element("span", "", "No licensed photo supplied"));
+      const openSource = element("a", "", "View property photos at source");
+      openSource.href = result.source.url; openSource.target = "_blank";
+      openSource.rel = "noopener noreferrer";
+      placeholder.append(openSource);
+      media.append(placeholder);
+    }
+    card.append(media);
+    const content = element("div", "property-card-content");
     const head = element("div", "evidence-headline");
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
-    const eligibility = result.eligibility === "eligible" ? "Physical criteria supported" :
+    const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
       result.eligibility === "needs-verification" ? "Needs verification" :
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
-    card.append(head);
+    content.append(head);
     if (property) {
       const facts = [
         property.bedrooms === undefined ? undefined : property.bedrooms + " beds",
@@ -248,36 +279,39 @@ function renderRanking(): void {
         property.squareFeet === undefined ? undefined : property.squareFeet.toLocaleString("en-US") + " sq ft",
         property.garageSpaces === undefined ? undefined : property.garageSpaces + " garage spaces"
       ].filter((item): item is string => !!item);
-      if (facts.length) card.append(element("p", "property-facts", facts.join(" · ")));
+      if (facts.length) content.append(element("p", "property-facts", facts.join(" · ")));
     }
     const unmet = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
       item.status === "contradicted");
     const unknown = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
       (item.status === "unknown" || item.status === "conflicting"));
-    if (unmet.length) card.append(element("p", "property-warning",
+    if (unmet.length) content.append(element("p", "property-warning",
       "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    if (unknown.length) card.append(element("p", "property-warning",
-      "Check: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    if (unknown.length) content.append(element("p", "property-warning",
+      "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
     if (result.eligibility === "eligible" && result.preferenceFit.percent !== null) {
-      card.append(element("p", "helper", "Optional preferences supported: " + result.preferenceFit.percent + "%"));
+      content.append(element("p", "helper", "Preferences supported: " + result.preferenceFit.percent + "%"));
     }
-    card.append(element("p", "property-market", "Market status: unknown"));
+    content.append(element("p", "property-market", "Market status not established"));
     const details = element("details", "evidence-details");
-    details.append(element("summary", "", "View evidence, source and next steps"));
+    details.append(element("summary", "", "Evidence & source"));
     const body = element("div", "evidence-body");
-    for (const detail of result.decision.criteria.filter(item => item.criterion.importance !== "open")) {
+    const supported = result.decision.criteria.filter(item => item.criterion.importance === "must" && item.status === "verified");
+    if (supported.length) body.append(element("p", "", supported.length + " mandatory criteria supported by source-reported observations."));
+    for (const detail of result.decision.criteria.filter(item =>
+      item.criterion.importance !== "open" && item.status !== "verified")) {
       const title = rankCriterionLabel(detail.criterion as RankCriterion);
-      const label = detail.status === "verified" ? "Source-supported" :
-        detail.status === "contradicted" ? "Contradicted" :
-        detail.status === "conflicting" ? "Conflicting evidence" : "Unknown";
+      const label = detail.status === "contradicted" ? "Contradicted" :
+        detail.status === "conflicting" ? "Conflicting" : "Unknown";
       body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
       if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
     }
-    const source = element("a", "", "Original source: " + result.source.publisher);
+    const source = element("a", "", "View " + result.source.publisher + " record");
     source.href = result.source.url; source.target = "_blank"; source.rel = "noopener noreferrer";
     body.append(source, element("p", "helper", "Observed " + result.source.observedAt +
-      " · HomeLens has not independently inspected this page."));
-    details.append(body); card.append(details); list.append(card);
+      ". Source observations are not independently checked by HomeLens."));
+    details.append(body); content.append(details);
+    card.append(content); list.append(card);
   }
   results.replaceChildren(heading, notice, criteriaPanel, list);
 }
