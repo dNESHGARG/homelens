@@ -24,6 +24,7 @@ type RankingOutput = {
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
+  workspace?: { sessionId: string; revision: number; persistence: "process-local" };
   results: {
     decision: PropertyDecisionOutput;
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
@@ -154,22 +155,32 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
   if (!ranking || rankingBusy || !connected) return;
   rankingBusy = true;
   const original = ranking;
-  updateStatus("Recalculating from the same source observations…");
+  updateStatus("Updating the HomeLens workspace…");
   try {
-    const output = await app.callServerTool({
-      name: "rank_sourced_properties",
-      arguments: {properties: original.properties, criteria: items, reviewedAt: original.reviewedAt}
-    });
-    if (output.isError) throw new Error("Tool error");
+    const updates = items.filter(item => original.criteria.find(previous => previous.id === item.id)?.importance !== item.importance);
+    const tool = original.workspace
+      ? { name: "refine_home_workspace", arguments: {
+          sessionId: original.workspace.sessionId,
+          expectedRevision: original.workspace.revision,
+          operations: updates.map(item => ({
+            type: "set-importance", criterionId: item.id, importance: item.importance
+          }))
+        } }
+      : { name: "rank_sourced_properties", arguments: {
+          properties: original.properties, criteria: items, reviewedAt: original.reviewedAt
+        } };
+    if (!updates.length && original.workspace) return;
+    const output = await app.callServerTool(tool);
+    if (output.isError) throw new Error("HomeLens could not update the workspace");
     const updated = (output as PreviewResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected ranking result");
     ranking = updated;
     syncDecisionCriteria(updated.criteria);
     showTab("exact");
-    updateStatus("Priorities updated. Property observations and source references are unchanged.");
+    updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
-    updateStatus("Could not update the ranking. Previous results are preserved.", true);
+    updateStatus("Could not update the ranking. Prior results were preserved. Refresh the workspace if it is stale.", true);
     showTab("exact");
   } finally {
     rankingBusy = false;
@@ -179,63 +190,76 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
 function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", "Ranked properties · " + ranking.results.length);
+  const heading = element("strong", "", "Properties · " + ranking.results.length);
   const notice = element("p", "helper",
-    "Source-supported is not independently verified. Availability unknown. Preference % is weighted support, not confidence.");
+    "Based on caller-supplied historical records. HomeLens did not inspect the linked sources; current availability is unknown.");
   const criteriaPanel = element("div", "compact-evidence-list");
   for (const criterion of ranking.criteria) {
     const row = element("div", "compact-evidence-row");
-    const label = element("span", "criterion-title", criterion.userText + " · " + criterion.target);
-    const controls = element("div", "criterion-controls");
-    controls.style.marginTop = "8px";
+    row.style.textAlign = "left";
+    const top = element("div", "evidence-headline");
+    top.append(element("strong", "criterion-title", criterion.userText));
     const selector = element("select");
     selector.setAttribute("aria-label", criterion.userText + " importance");
-    for (const [value, text] of [["must", "Must have"],["prefer","Good to have"],["open","Not needed"]]) {
-      const option = element("option", "", text); option.value = value;
-      option.selected = criterion.importance === value; selector.append(option);
+    selector.style.maxWidth = "145px";
+    for (const [value, label] of [["must", "Must have"], ["prefer", "Good to have"], ["open", "Not needed"]]) {
+      const option = element("option", "", label); option.value = value;
+      option.selected = criterion.importance === value;
+      selector.append(option);
     }
-    const weight = element("input");
-    weight.type = "number"; weight.min = "0"; weight.max = "100"; weight.step = "1";
-    weight.value = String(criterion.weight ?? 1); weight.style.width = "65px";
-    weight.setAttribute("aria-label", criterion.userText + " preference weight");
-    weight.disabled = criterion.importance !== "prefer";
-    const apply = () => {
+    selector.addEventListener("change", () => {
       if (!ranking || rankingBusy) return;
-      const parsed = Number(weight.value);
-      if (criterion.importance === "prefer" && (!Number.isFinite(parsed) || parsed < 0 || parsed > 100)) {
-        updateStatus("Preference weight must be between 0 and 100.", true); return;
-      }
-      void updateRankedCriteria(ranking.criteria.map(item => item.id === criterion.id
-        ? {...item, importance: selector.value as Importance,
-          ...(selector.value === "prefer" ? {weight: parsed} : {weight: undefined})}
-        : item));
-    };
-    selector.addEventListener("change", apply);
-    weight.addEventListener("change", apply);
-    controls.append(selector, weight);
-    row.append(label, controls); criteriaPanel.append(row);
+      const modified = ranking.criteria.map(item => item.id === criterion.id
+        ? {...item, importance: selector.value as Importance}
+        : item);
+      void updateRankedCriteria(modified);
+    });
+    top.append(selector);
+    row.append(top, element("p", "helper", criterion.target));
+    criteriaPanel.append(row);
   }
   const list = element("div", "compact-evidence-list");
-  for (const [index, result] of ranking.results.entries()) {
+  for (const result of ranking.results) {
     const row = element("div", "compact-evidence-row");
-    const address = element("a", "", String(index + 1) + ". " + result.decision.property.address);
+    row.style.textAlign = "left";
+    const head = element("div", "evidence-headline");
+    const address = element("a", "", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
+    head.append(address);
+    const eligibility = result.eligibility === "eligible" ? "Eligible" :
+      result.eligibility === "needs-verification" ? "Needs verification" :
+      result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
+    head.append(element("strong", "evidence-status", eligibility));
+    row.append(head);
     const fit = result.preferenceFit;
-    row.append(address,
-      element("p", "helper", "Eligibility: " + result.eligibility.replaceAll("-"," ") +
-        " · Preference fit: " + (fit.percent === null ? "not scored" : fit.percent + "% supported") +
-        " · Unresolved preference weight: " + fit.unresolvedWeight),
-      element("p", "helper", "Source: " + result.source.publisher + " · observed " + result.source.observedAt));
-    for (const detail of result.decision.criteria.filter(c => c.criterion.importance !== "open")) {
-      row.append(element("p", "evidence-status evidence-" + detail.status,
-        detail.criterion.userText + " — " + (detail.status === "verified" ? "source-supported" : detail.status)));
+    if (result.eligibility === "eligible" && fit.percent !== null) {
+      row.append(element("p", "helper", "Preferred criteria supported: " + fit.percent + "%"));
     }
+    const unresolved = result.decision.criteria.filter(item =>
+      item.criterion.importance === "must" &&
+      (item.status === "unknown" || item.status === "conflicting"));
+    if (unresolved.length) row.append(element("p", "helper",
+      "Verification needed: " + unresolved.map(item => item.criterion.userText).join("; ")));
+    for (const detail of result.decision.criteria.filter(c => c.criterion.importance !== "open")) {
+      const p = element("p", "evidence-status evidence-" + detail.status,
+        detail.criterion.userText + ": " +
+        (detail.status === "verified" ? "Source-supported" :
+         detail.status === "contradicted" ? "Does not meet requirement" :
+         detail.status === "conflicting" ? "Conflicting evidence" : "Unknown"));
+      row.append(p);
+    }
+    const source = element("details", "evidence-details");
+    source.append(element("summary", "", "Source & evidence limitations"));
+    const body = element("div", "evidence-body");
+    body.append(element("p", "", result.source.publisher + " · " + result.source.observedAt));
+    for (const detail of result.decision.criteria.filter(c => c.status !== "verified")) {
+      body.append(element("p", "", detail.criterion.userText + ": " + detail.explanation));
+    }
+    source.append(body);
+    row.append(source);
     list.append(row);
   }
-  results.replaceChildren(
-    heading, notice, element("p", "helper", "Change priorities below to re-rank the same properties."),
-    criteriaPanel, list
-  );
+  results.replaceChildren(heading, notice, criteriaPanel, list);
 }
 
 function showTab(tab: string): void {
