@@ -75,3 +75,19 @@ Current boundary: fixture-based evaluation works inside ChatGPT; authorized live
 **Stop conditions:** No arbitrary fit scores or unverified listing status; no claims that the plugin fetches sources when it only processes host observations; no need for CI, expanded provider inventory, a database or another map engine to finish. Only one milestone is in progress at a time. Progress is measured by the host-level user experience, not lines of code or number of tickets.
 
 **Implementation reality:** Ranking input is a deliberate host handoff. We still need to prove a discover → evaluate → edit → re-rank interaction works in ChatGPT. Quality tests and a static mockup alone do not satisfy the assignment.
+
+
+## HL-011 — Conversational workspace and compact ranking UX (implementation branch)
+
+- `start_home_workspace` accepts sourced properties and creates an opaque, versioned, process-local search session.
+- `get_home_workspace` retrieves the current authoritative criteria and revision; `refine_home_workspace` atomically applies add / priority change / remove operations with stale-revision protection.
+- New qualitative requirements (e.g. patio, garden orientation) remain explicitly **unknown** without attributed evidence; the resulting evidence gaps prioritize must-have questions. Source records are preserved across refinements.
+- The ranking widget presents clear importance controls without numeric preference-weight inputs, keeps eligibility distinct from preference support, and makes evidence limitations visible on demand.
+- ChatGPT should invoke `start_home_workspace` for a new source-backed interactive search, then read/refine that session for conversational follow-ups. Existing `rank_sourced_properties` remains a stateless tool for compatibility; it does not automatically establish a persistent session.
+- **Host boundary:** A new tool call may generate a new widget in the ChatGPT transcript. Updating a previously rendered widget in place is not guaranteed by MCP Apps and must not be promised. Do not generate a standalone local HTML page.
+- **Storage boundary:** The in-memory session does not survive MCP server restarts, expiry or a multi-process deployment. Production durability requires an explicit persistent store and access control.
+- **Test gate before merging:** `npm run check && npm run build:widget`, then live ChatGPT test: start session -> garage mandatory -> living area preferred -> patio preferred -> patio mandatory -> west-facing garden preferred. Verify prior edits and immutable property provenance; inspect stale revision behavior. No additional source fetch is triggered solely by these edits.
+
+## HL-012 — Budgeted evidence-gap investigation (next)
+
+Select the highest-impact unknown must-have facts on otherwise promising properties, retrieve through permitted provider/host handoffs, cache evidence with provenance and cost ceilings, and recalculate the same session. No implicit access to ChatGPT browsing and no inference from missing source claims. Begin with patio evidence for the Oakland three-property scenario.
