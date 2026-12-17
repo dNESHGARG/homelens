@@ -31,6 +31,10 @@ type RankingOutput = {
     criterionId: string; requirement: string; reason: string;
     task: string; automaticLookupPerformed: false
   }[];
+  investigationAttempts?: {
+    propertySourceId: string; propertyPublisher: string; criterionId: string;
+    outcome: "not-found" | "source-inaccessible"; checkedAt: string
+  }[];
   investigationLedger?: {
     propertyAddress: string; propertySourceId: string; criterionId: string;
     stillUnverified: true;
@@ -620,9 +624,11 @@ function renderRanking(): void {
   const investigation = element("details", "discovery-audit investigation-panel");
   const plan = ranking.investigationPlan ?? [];
   const ledger = ranking.investigationLedger ?? [];
+  const attempts = ranking.investigationAttempts ?? [];
   investigation.append(element("summary", "",
     "Evidence investigation · " + plan.length + " suggested · " +
-    ledger.filter(entry => entry.evidenceCollected.length > 0).length + " source reports recorded"));
+    ledger.filter(entry => entry.evidenceCollected.length > 0).length +
+    " source reports · " + attempts.length + " inconclusive checks"));
   const investigationBody = element("div", "discovery-audit-body");
   if (!ranking.workspace) {
     investigationBody.append(element("p", "helper",
@@ -641,6 +647,23 @@ function renderRanking(): void {
       line.append(element("p", "helper", task.reason + " · " + task.task));
       investigationBody.append(line);
     }
+  }
+  if (attempts.length) {
+    const attempted = element("details", "discovery-audit-candidate");
+    attempted.append(element("summary", "", "Research attempted without conclusive evidence"));
+    const attemptList = element("div", "evidence-body");
+    for (const attempt of attempts) {
+      const property = ranking.properties.find(p =>
+        p.source.recordId === attempt.propertySourceId &&
+        p.source.publisher === attempt.propertyPublisher);
+      attemptList.append(element("p", "helper",
+        (property?.address ?? attempt.propertySourceId) + " · " +
+        attempt.criterionId + ": " +
+        (attempt.outcome === "not-found" ? "No attributable evidence found" :
+          "Source unavailable") + " · " + attempt.checkedAt));
+    }
+    attempted.append(attemptList);
+    investigationBody.append(attempted);
   }
   if (ledger.some(entry => entry.evidenceCollected.length > 0)) {
     const recorded = element("details", "discovery-audit-candidate");
