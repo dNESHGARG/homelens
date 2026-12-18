@@ -1,5 +1,6 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
+import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -578,42 +579,6 @@ function renderRanking(): void {
       }
       content.append(info);
     }
-    // Compact, evidence-specific counts: expanded detail holds every criterion.
-    const mandatory = result.decision.criteria.filter(d => d.criterion.importance === "must");
-    const supportedMust = mandatory.filter(d => d.status === "verified").length;
-    const unknownMust = mandatory.filter(d => d.status === "unknown").length;
-    const conflictingMust = mandatory.filter(d => d.status === "conflicting").length;
-    const unmetMust = mandatory.filter(d => d.status === "contradicted").length;
-    const criterionSummary = element("div", "property-criterion-summary");
-    if (supportedMust) criterionSummary.append(element("span", "evidence-chip supported",
-      supportedMust + " supported"));
-    if (unknownMust) criterionSummary.append(element("span", "evidence-chip unknown",
-      unknownMust + " to verify"));
-    if (conflictingMust) criterionSummary.append(element("span", "evidence-chip conflicting",
-      conflictingMust + " conflicting"));
-    if (unmetMust) criterionSummary.append(element("span", "evidence-chip contradicted",
-      unmetMust + " not met"));
-    content.append(criterionSummary);
-    // Do not bury the only unresolved mandatory criterion under a long list of
-    // green chips. Show why the patio stays amber, but keep its full provenance
-    // and all other requirement details in the expandable evidence ledger.
-    const patioGap = mandatory.find(d =>
-      (d.status === "unknown" || d.status === "conflicting") &&
-      /patio/i.test(d.criterion.userText + " " + d.criterion.target));
-    if (patioGap) {
-      const corroboration = ranking.sourceCorroboration?.find(entry =>
-        entry.propertySourceId === result.decision.property.sourceId &&
-        entry.propertyPublisher === result.decision.property.provider &&
-        entry.criterionId === patioGap.criterion.id);
-      const patioText = corroboration?.distinctPublishers
-        ? "Patio evidence from " + corroboration.distinctPublishers +
-          " publisher" + (corroboration.distinctPublishers === 1 ? "" : "s") +
-          " · independent verification outstanding"
-        : hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio")
-          ? "Patio reported by a listing · independent verification outstanding"
-          : "Patio evidence remains unverified";
-      content.append(element("p", "property-patio-summary", patioText));
-    }
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
@@ -695,6 +660,41 @@ function renderRanking(): void {
     };
     renderPriceHistory(purchasePrices, false);
     renderPriceHistory(rentalPrices, true);
+    // The canonical criterion decisions drive every row; presentation cannot
+    // turn a source-reported feature into independently verified evidence.
+    const checklist = element("div", "property-checklist");
+    for (const group of checklistGroups(result.decision.criteria)) {
+      checklist.append(element("h4", "property-checklist-heading", group.label));
+      const items = element("ul", "property-checklist-items");
+      for (const detail of group.items) {
+        const presentation = checklistStatus(detail.status);
+        const row = element("li", "property-checklist-row " + presentation.kind);
+        const icon = element("span", "property-checklist-icon", presentation.icon);
+        icon.setAttribute("aria-hidden", "true");
+        const information = element("div", "property-checklist-information");
+        information.append(element("span", "property-checklist-label",
+          rankCriterionLabel(detail.criterion as RankCriterion)));
+        information.append(element("span", "property-checklist-status", presentation.label));
+        if ((detail.status === "unknown" || detail.status === "conflicting") &&
+            /patio/i.test(detail.criterion.userText + " " + detail.criterion.target)) {
+          const corroboration = ranking.sourceCorroboration?.find(entry =>
+            entry.propertySourceId === result.decision.property.sourceId &&
+            entry.propertyPublisher === result.decision.property.provider &&
+            entry.criterionId === detail.criterion.id);
+          if (corroboration?.distinctPublishers || hasPositiveFeatureReport(claims, "patio")) {
+            const note = corroboration?.distinctPublishers
+              ? "Reported by " + corroboration.distinctPublishers + " publisher" +
+                (corroboration.distinctPublishers === 1 ? "" : "s") + "; not independently verified."
+              : "Listing reports a patio; not independently verified.";
+            information.append(element("span", "property-checklist-note", note));
+          }
+        }
+        row.append(icon, information);
+        items.append(row);
+      }
+      checklist.append(items);
+    }
+    if (checklist.childElementCount) content.append(checklist);
     if (market) {
       content.append(element("p", "property-market", "Reported " + market.label + ": " +
         renderClaimValue(market) + " · " + market.source.publisher));
@@ -794,25 +794,6 @@ function renderRanking(): void {
         property.garageSpaces === undefined ? undefined : property.garageSpaces + " garage spaces"
       ].filter((item): item is string => !!item);
       if (facts.length) content.append(element("p", "property-facts", facts.join(" · ")));
-    }
-    const unmet = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
-      item.status === "contradicted");
-    const unknown = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
-      (item.status === "unknown" || item.status === "conflicting"));
-    if (unmet.length) content.append(element("p", "property-warning known-mismatch",
-      "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    const remainingUnknown = unknown.filter(item => item !== patioGap);
-    if (remainingUnknown.length) content.append(element("p", "property-warning",
-      "Verify: " + remainingUnknown.map(item =>
-        rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    const preferred = result.decision.criteria.filter(item => item.criterion.importance === "prefer");
-    if (preferred.length) {
-      const supported = preferred.filter(item => item.status === "verified").length;
-      const unresolved = preferred.filter(item =>
-        item.status === "unknown" || item.status === "conflicting").length;
-      const contradicted = preferred.filter(item => item.status === "contradicted").length;
-      content.append(element("p", "helper", "Preferred: " + supported + " supported · " +
-        unresolved + " unverified · " + contradicted + " not met"));
     }
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));

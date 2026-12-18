@@ -362,3 +362,7 @@ Live consecutive-prompt retest: the cost-only and focused comparison answers no 
 - Larger cumulative inventory, discovery ledger append and repeatable exclusion reasons remain HL-014 (#35), not solved by the numeric fix.
 
 - HL-014 (#35), first increment: cumulative discovery append (12 full records per batch, 100 total source identities including metadata), promotion and reranking across criterion restore. Full test execution, live host validation, and scalable/paginated inventory presentation remain gates; HL-015 (#36) owns adaptive inline cards.
+
+
+### HL-015 (#36) — criterion-level card checklist increment
+Replace aggregate criterion counts on ranked property cards with individually named, read-only must-have and preference checks, ordered consistently across homes. Each status has an icon, color and text; preserve patio reporting caveats and expandable evidence. Ranking, inventory, revision and tool routing remain unchanged. Local check/build and live embedded card inspection required; adaptive inline projections remain a separate increment.

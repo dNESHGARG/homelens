@@ -230,10 +230,22 @@ body:not(.workspace-ready)::before{
   .property-carousel .property-card{border-left:3px solid CanvasText}
 }
 
-/* HL-013 compact evidence summary: source facts stay in expandable ledger. */
-.property-criterion-summary{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 5px}
-.property-criterion-summary .evidence-chip{margin:0;padding:4px 7px}
-.property-patio-summary{font-size:11px;line-height:1.45;color:var(--hl-unknown);margin:5px 0 9px}
+/* Criterion-level checklist: color is reinforced by an icon and a text status. */
+.property-checklist{margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.property-checklist-heading{font-size:11px;font-weight:700;margin:0 0 5px;color:var(--ink)}
+.property-checklist-items{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.property-checklist-items+.property-checklist-heading{margin-top:12px}
+.property-checklist-row{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;padding:6px 7px;border-radius:7px;background:color-mix(in srgb,currentColor 7%,transparent);align-items:start;font-size:12px;line-height:1.35}
+.property-checklist-row.supported{color:var(--hl-good)}
+.property-checklist-row.unknown{color:var(--hl-unknown)}
+.property-checklist-row.conflicting{color:var(--hl-uncertain)}
+.property-checklist-row.contradicted{color:var(--hl-bad)}
+.property-checklist-icon{display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;width:17px;height:17px;font-size:11px;font-weight:750;line-height:1;box-sizing:border-box}
+.property-checklist-information{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;min-width:0}
+.property-checklist-label{font-weight:650;overflow-wrap:anywhere;flex:1 1 100px}
+.property-checklist-status{font-size:10px;font-weight:650;white-space:normal}
+.property-checklist-note{flex-basis:100%;font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+@media(forced-colors:active){.property-checklist-row{border:1px solid CanvasText}}
 .property-card .property-facts{font-size:11px;line-height:1.45;color:var(--muted)}
 .property-card .property-market{margin:4px 0 6px}
 .property-card .property-opportunity{margin:5px 0 8px}

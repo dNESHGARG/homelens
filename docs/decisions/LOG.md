@@ -59,3 +59,7 @@ Live follow-up test showed a cost-only response without a duplicate widget, but 
 
 ## 2026-12-18 — HL-014 cumulative discovery increment
 Keep the initial handoff small while permitting bounded append batches and retaining a metadata ledger within one workspace. Use publisher + record ID as identity; conflicting addresses or duplicate full records fail instead of replacing evidence. Limit total source identities to 100, disclose incomplete coverage and capacity failures, and retain the original requirements for restoration. This is process-local only; pagination and live host validation remain open.
+
+
+## 2026-12-18 — Decision-first property cards
+Show named criterion-level outcomes rather than only aggregate counts so users can scan exact trade-offs without opening evidence. Use the canonical evaluation, not a new UI inference; preserve all original evidence and separate mandatory and preferred checks. Do not require a new search or remove excluded properties. Context-adaptive inline views remain #36; conversational consistency remains #38.
