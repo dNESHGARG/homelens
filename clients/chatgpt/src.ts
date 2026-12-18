@@ -295,6 +295,15 @@ function renderRanking(): void {
     top.append(selector);
     row.append(top); criteriaPanel.append(row);
   }
+  // Progressive disclosure affects presentation, never evidence collection.
+  // Expanding this view reveals cached workspace facts and does not block new
+  // host-authorized source investigations or subsequent evidence attachments.
+  const criteriaDisclosure = element("details", "on-demand-section criteria-disclosure");
+  criteriaDisclosure.append(element("summary", "",
+    "Search requirements · " + ranking.criteria.filter(c => c.importance === "must").length +
+    " must-have · " + ranking.criteria.filter(c => c.importance === "prefer").length +
+    " preferred · See details"));
+  criteriaDisclosure.append(criteriaPanel);
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
   const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "both" | "unknown" => {
@@ -1002,8 +1011,11 @@ function renderRanking(): void {
     " transaction type unconfirmed. All " + ranking.results.length +
     " records remain available in the All tab and discovery trail.");
   const orderExplainer = opportunityPolicy;
-  results.replaceChildren(heading, notice, criteriaPanel, decisionBrief, categoryTabs,
-    orderExplainer, galleryControls, list, counts, investigation, auditPanel);
+  const provenanceDisclosure = element("details", "on-demand-section provenance-disclosure");
+  provenanceDisclosure.append(element("summary", "", "Search coverage & evidence policy · See details"));
+  provenanceDisclosure.append(notice, counts);
+  results.replaceChildren(heading, decisionBrief, categoryTabs,
+    galleryControls, list, criteriaDisclosure, investigation, auditPanel, provenanceDisclosure);
   refreshNavigation();
 }
 
