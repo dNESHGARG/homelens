@@ -15,7 +15,7 @@ test("live app has no obsolete preview registration, handler, or dead CTA",()=>{
   assert.doesNotMatch(ui,/preview_home_search/);
   assert.doesNotMatch(html,/id="submit"|No live source|No properties loaded/);
   assert.match(ui,/response.kind === "ranked-sourced-properties"/);
-  assert.match(html,/body:not\(\.workspace-ready\) \.shell\{display:none\}/);
+  assert.match(read("clients/chatgpt/styles.css"),/body:not\(\.workspace-ready\) \.shell\{display:none\}/);
 });
 
 test("No frozen benchmark properties are embedded in production MCP and UI files", () => {
