@@ -94,3 +94,14 @@ test("HL-013 audit fixes stop stretching filter cards and keep non-fee flags out
   assert.match(src,/sourceFound \|\| reportedFeature/);
   assert.match(src,/Listing-reported; independent verification outstanding/);
 });
+
+test("HL-013 screenshot audit prevents HOA boolean fee and falsely missing patio reports",()=>{
+  assert.match(src,/const monetaryClaims = claims\.filter/);
+  assert.match(src,/typeof claim\.value === "number"/);
+  assert.match(src,/claim\.value === false/);
+  assert.match(src,/sourceFound \|\| reportedFeature/);
+  assert.match(src,/Patio reported by a listing/);
+  assert.match(src,/homesWithOpenChecks/);
+  assert.match(html,/align-items:flex-start;gap:8px;max-height:unset/);
+  assert.match(html,/flex:0 0 210px;min-width:210px;min-height:0;height:auto/);
+});
