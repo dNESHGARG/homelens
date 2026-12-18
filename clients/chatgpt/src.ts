@@ -26,6 +26,29 @@ type RankingOutput = {
   reviewedAt: string;
   workspace?: { sessionId: string; revision: number; persistence: "process-local" };
   transactionIntent?: "buy" | "rent" | "both";
+  sourceCorroboration?: {
+    propertyAddress: string; propertySourceId: string; propertyPublisher: string;
+    criterionId: string; reportedClaims: number; distinctPublishers: number;
+    distinctUrls: number; level: "single-publisher" | "multiple-publishers";
+    independentlyVerified: false; qualification: string
+  }[];
+  investigationPlan?: {
+    priority: number; propertyAddress: string; propertySourceId: string;
+    criterionId: string; requirement: string; reason: string;
+    task: string; automaticLookupPerformed: false
+  }[];
+  investigationAttempts?: {
+    propertySourceId: string; propertyPublisher: string; criterionId: string;
+    outcome: "not-found" | "source-inaccessible"; checkedAt: string
+  }[];
+  investigationLedger?: {
+    propertyAddress: string; propertySourceId: string; criterionId: string;
+    stillUnverified: true;
+    evidenceCollected: {
+      value: string | number | boolean; qualifier: string; sourceUrl: string;
+      publisher: string; observedAt: string
+    }[]
+  }[];
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
     discovered: number | null; transmitted: number; retained: number; omitted: number | null;
@@ -380,7 +403,7 @@ function renderRanking(): void {
         } catch { /* retain the attributed raw number on invalid currency codes */ }
       }
       if (typeof claim.value === "number") return claim.value.toLocaleString("en-US") +
-        (claim.units ? " " + claim.units : claim.category === "price" ? " (currency unspecified)" : "");
+        (claim.units ? " " + claim.units : "");
       return String(claim.value) + (claim.units ? " " + claim.units : "");
     };
 
@@ -400,38 +423,166 @@ function renderRanking(): void {
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
-    const primaryPrices = prices.filter(claim =>
-      claim.key === "askingPrice" || claim.key === "monthlyRent" ||
-      claim.key === "advertisedRent");
-    const priceClaims = primaryPrices.length ? primaryPrices : prices.slice(0, 2);
-    for (const claim of priceClaims) {
-      const currency = claim.units?.trim().toUpperCase();
-      const isMonthly = claim.key === "monthlyRent" ||
-        claim.key === "advertisedRent" ||
-        /monthly|per month/i.test(claim.label) || claim.label.toLowerCase().includes("/mo");
-      content.append(element("p", "property-price",
-        (isMonthly ? "Advertised rent" : claim.label) + ": " +
-        renderClaimValue(claim) + (isMonthly ? " / month" : "")));
-      if (typeof claim.value === "number" && claim.value >= 0 &&
-          property?.squareFeet !== undefined && property.squareFeet > 0 &&
-          currency && /^[A-Z]{3}$/.test(currency) &&
-          (claim.key === "askingPrice" || isMonthly)) {
-        const perFoot = claim.value / property.squareFeet;
-        const computed = new Intl.NumberFormat("en-US", {
-          style: "currency", currency, maximumFractionDigits: 2
-        }).format(perFoot);
-        content.append(element("p", "helper", isMonthly
-          ? "Advertised monthly rent per sq ft: " + computed +
-              "/sq ft/month (required fees may be unreported)"
-          : "Asking price per sq ft: " + computed +
-              "/sq ft (calculated from source-reported price and area)"));
+    const purchasePrices = prices.filter(claim => claim.key === "askingPrice" ||
+      (claim.category === "price" && !/rent|month/i.test(claim.key + " " + claim.label)));
+    const rentalPrices = prices.filter(claim => claim.key === "monthlyRent" ||
+      claim.key === "advertisedRent" || (claim.category === "rental" &&
+      /rent|month/i.test(claim.key + " " + claim.label)));
+    const formatObservationDate = (iso: string): string =>
+      new Date(iso).toLocaleDateString("en-US", {year:"numeric", month:"short", day:"numeric", timeZone:"UTC"});
+    // Preserve every distinct observation and show the most recently OBSERVED
+    // price first, not a claim that it is currently available or the latest listing.
+    // Historical figures remain in the dossier and a compact earlier-prices summary.
+    const renderPriceHistory = (claims: typeof prices, rental: boolean): void => {
+      if (!claims.length) return;
+      const sorted = [...claims].sort((a, b) =>
+        b.source.observedAt.localeCompare(a.source.observedAt));
+      const newest = sorted[0];
+      const currency = newest.units?.trim().toUpperCase();
+      const priceText = (claim: typeof prices[number]) => renderClaimValue(claim);
+      const sameObservation = sorted.filter(claim =>
+        claim.source.observedAt === newest.source.observedAt);
+      const conflictingSnapshot = sameObservation.some(claim =>
+        claim.value !== newest.value || claim.units !== newest.units);
+      if (conflictingSnapshot) {
+        content.append(element("p", "property-price", rental ?
+          "Conflicting reported monthly rents" : "Conflicting reported asking prices"));
+        content.append(element("p", "property-warning",
+          "Multiple amounts were observed on the same date. The current price is not established."));
+      } else {
+        content.append(element("p", "property-price",
+          (rental ? "Reported monthly rent" : "Reported asking price") +
+          ": " + priceText(newest) + (rental ? " / month" : "")));
+        content.append(element("p", "helper",
+          "Observed " + formatObservationDate(newest.source.observedAt) +
+          " · " + newest.source.publisher + " · not confirmed current"));
       }
-    }
+      if (sorted.length > 1 || conflictingSnapshot) {
+        const others = element("details", "property-price-history");
+        others.append(element("summary", "",
+          conflictingSnapshot ? "Compare reported amounts" :
+          (sorted.length - 1) + " additional " +
+          (rental ? "rental" : "asking-price") + " observation" +
+          (sorted.length > 2 ? "s" : "")));
+        for (const earlier of conflictingSnapshot ? sorted : sorted.slice(1)) {
+          others.append(element("p", "helper",
+            priceText(earlier) + (rental ? " / month" : "") +
+            " · " + formatObservationDate(earlier.source.observedAt) +
+            " · " + earlier.source.publisher +
+            " · " + earlier.label));
+        }
+        content.append(others);
+      }
+      if (typeof newest.value === "number" &&
+          !currency && (newest.category === "price" || newest.category === "rental")) {
+        content.append(element("p", "helper",
+          "Currency not supplied by the source; no currency assumed."));
+      }
+      // A price-per-foot estimate is meaningful only if source-reported area is
+      // not known to conflict. Do not make a confident ratio from disputed area.
+      const disputedArea = result.decision.criteria.some(item =>
+        item.criterion.field === "squareFeet" && item.status === "conflicting");
+      if (!conflictingSnapshot && !disputedArea && typeof newest.value === "number" && newest.value >= 0 &&
+          property?.squareFeet !== undefined && property.squareFeet > 0 &&
+          currency && /^[A-Z]{3}$/.test(currency)) {
+        const formatted = new Intl.NumberFormat("en-US", {
+          style:"currency", currency, maximumFractionDigits:2
+        }).format(newest.value / property.squareFeet);
+        content.append(element("p", "helper", rental ?
+          "Reported monthly rent per sq ft: " + formatted +
+          "/sq ft/month (required fees may be unreported)" :
+          "Asking price per sq ft: " + formatted +
+          "/sq ft (based on source-reported area)"));
+      }
+    };
+    renderPriceHistory(purchasePrices, false);
+    renderPriceHistory(rentalPrices, true);
     if (market) {
       content.append(element("p", "property-market", "Reported " + market.label + ": " +
         renderClaimValue(market) + " · " + market.source.publisher));
     } else {
       content.append(element("p", "property-market", "Market status: unknown"));
+    }
+    // Show financially significant recurring obligations on the card, even
+    // though the optional dossier is not part of eligibility scoring.
+    const keyNorm = (claim: typeof claims[number]) =>
+      (claim.key + " " + claim.label).toLowerCase().replace(/[^a-z0-9 ]/gi," ");
+    const isUpfront = (claim: typeof claims[number]) =>
+      /deposit|application fee|move.in|upfront|one.time|security fee|broker fee|initial fee|closing cost/i.test(keyNorm(claim));
+    const isRecurring = (claim: typeof claims[number]) =>
+      !isUpfront(claim) &&
+      (/hoa|homeowners association|association dues|monthly fee|monthly cost|maintenance fee|parking fee|parking cost|utility|utilities|service fee|amenity fee|pet rent|insurance premium|property tax|taxes|recurring|management fee/i.test(keyNorm(claim)) ||
+      ((claim.category === "rental" || claim.category === "other") &&
+        /fee per month|monthly charge|monthly parking/i.test(keyNorm(claim))));
+    const recurring = claims.filter(isRecurring);
+    const upfront = claims.filter(isUpfront);
+    if (recurring.length || upfront.length) {
+      const costSection = element("div", "property-recurring");
+      costSection.append(element("strong", "", "Additional costs reported"));
+      const renderCost = (claim: typeof claims[number]) => {
+        const row = element("p", "helper", claim.label + ": " +
+          renderClaimValue(claim) + " · " + claim.source.publisher);
+        const source = element("a", "", "Source");
+        source.href = claim.source.url;
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        row.append(" · ", source);
+        return row;
+      };
+      if (recurring.length) {
+        costSection.append(element("p", "helper", "Recurring"));
+        for (const claim of recurring.slice(0, 4)) costSection.append(renderCost(claim));
+      }
+      if (upfront.length) {
+        costSection.append(element("p", "helper", "Upfront / one-time"));
+        for (const claim of upfront.slice(0, 3)) costSection.append(renderCost(claim));
+      }
+      if (recurring.length > 4 || upfront.length > 3) {
+        costSection.append(element("p", "helper",
+          "Additional cost observations are preserved in Evidence & source."));
+      }
+      content.append(costSection);
+    }
+    if (transactionKind === "rental" || transactionKind === "both") {
+      content.append(element("p", "helper",
+        "Required monthly fees and upfront charges may be unreported; total cost not established."));
+    }
+    const corroborated = (ranking.sourceCorroboration ?? []).filter(item =>
+      item.propertySourceId === result.decision.property.sourceId &&
+      item.propertyPublisher === result.decision.property.provider);
+    if (corroborated.length) {
+      const corroboration = element("div", "property-corroboration");
+      for (const entry of corroborated) {
+        const criterion = ranking.criteria.find(c => c.id === entry.criterionId);
+        const title = criterion?.userText ?? entry.criterionId;
+        const textLabel = entry.distinctPublishers >= 2
+          ? entry.distinctPublishers + " publishers report this"
+          : "One publisher reports this";
+        const row = element("p", "helper", title + ": " + textLabel +
+          " · not independently verified");
+        const matchingClaims = claims.filter(claim =>
+          claim.key === entry.criterionId || claim.key.toLowerCase() ===
+          title.toLowerCase());
+        const publisherUrls = new Map<string, string>();
+        for (const claim of matchingClaims) {
+          if (!publisherUrls.has(claim.source.publisher))
+            publisherUrls.set(claim.source.publisher, claim.source.url);
+        }
+        if (publisherUrls.size) {
+          const publishers = element("span", "", " · ");
+          let index = 0;
+          for (const [publisher, url] of publisherUrls) {
+            if (index++ > 0) publishers.append(" / ");
+            const sourceLink = element("a", "", publisher);
+            sourceLink.href = url; sourceLink.target = "_blank";
+            sourceLink.rel = "noopener noreferrer";
+            publishers.append(sourceLink);
+          }
+          row.append(publishers);
+        }
+        corroboration.append(row);
+      }
+      content.append(corroboration);
     }
     if (property?.dossier?.summary && highlights.length === 0) {
       const summarySection = element("p", "property-description");
@@ -604,6 +755,84 @@ function renderRanking(): void {
       "Discovery counts are caller-reported, not independently observed by HomeLens."));
   }
   auditPanel.append(auditBody);
+  // The MCP research task stays internal. This panel reports evidence status,
+  // not instructions or an unsubstantiated claim that research was performed.
+  const investigation = element("details", "discovery-audit investigation-panel");
+  const plan = ranking.investigationPlan ?? [];
+  const ledger = ranking.investigationLedger ?? [];
+  const attempts = ranking.investigationAttempts ?? [];
+  const claimCount = ledger.reduce((sum, entry) =>
+    sum + entry.evidenceCollected.length, 0);
+  const unknownMust = ranking.results.reduce((sum, result) =>
+    sum + result.decision.criteria.filter(c =>
+      c.criterion.importance === "must" &&
+      (c.status === "unknown" || c.status === "conflicting")).length, 0);
+  investigation.append(element("summary", "",
+    "Evidence to verify" + (unknownMust ? " · " + unknownMust + " unresolved checks" : "")));
+  const investigationBody = element("div", "discovery-audit-body");
+  investigationBody.append(element("p", "helper",
+    "Listing claims are not independent confirmation."));
+  if (!ranking.workspace) {
+    investigationBody.append(element("p", "helper", "Research history unavailable."));
+  } else if (plan.length) {
+    investigationBody.append(element("strong", "", "Next checks"));
+    for (const task of plan) {
+      const row = element("div", "investigation-task");
+      row.append(element("span", "", task.propertyAddress + " · " + task.requirement));
+      const sourceFound = ledger.some(entry =>
+        entry.propertySourceId === task.propertySourceId &&
+        entry.criterionId === task.criterionId &&
+        entry.evidenceCollected.length > 0);
+      const corroboration = (ranking.sourceCorroboration ?? []).find(item =>
+        item.propertySourceId === task.propertySourceId &&
+        item.criterionId === task.criterionId);
+      row.append(element("p", "helper", !sourceFound ?
+        "No supporting evidence established" :
+        corroboration && corroboration.distinctPublishers >= 2 ?
+          "Multiple publishers report this; independence not established" :
+          "One publisher reports this; corroboration needed"));
+      investigationBody.append(row);
+    }
+  } else if (unknownMust) {
+    investigationBody.append(element("p", "helper",
+      "Some requirements remain uncertain. No additional checks are queued."));
+  } else {
+    investigationBody.append(element("p", "helper",
+      "No unresolved mandatory requirements in this comparison."));
+  }
+  if (claimCount || attempts.length) {
+    const history = element("details", "discovery-audit-candidate");
+    history.append(element("summary", "",
+      "Sources and checks · " + claimCount + " source claims · " +
+      attempts.length + " inconclusive checks"));
+    const historyBody = element("div", "evidence-body");
+    for (const entry of ledger.filter(e => e.evidenceCollected.length)) {
+      for (const claim of entry.evidenceCollected) {
+        const row = element("p", "helper",
+          entry.propertyAddress + " · " + entry.criterionId + ": " +
+          String(claim.value) + " (" + claim.publisher + ", reported) ");
+        const link = element("a", "", "Source");
+        link.href = claim.sourceUrl;
+        link.rel = "noopener noreferrer";
+        link.target = "_blank";
+        row.append(link);
+        historyBody.append(row);
+      }
+    }
+    for (const attempt of attempts) {
+      const property = ranking.properties.find(p =>
+        p.source.recordId === attempt.propertySourceId &&
+        p.source.publisher === attempt.propertyPublisher);
+      historyBody.append(element("p", "helper",
+        (property?.address ?? attempt.propertySourceId) + " · " +
+        attempt.criterionId + ": " +
+        (attempt.outcome === "not-found" ? "No corroborating evidence found" :
+          "Source unavailable") + " (" + attempt.checkedAt + ")"));
+    }
+    history.append(historyBody);
+    investigationBody.append(history);
+  }
+  investigation.append(investigationBody);
   const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
     transactionCounts.rental + " rental · " + transactionCounts.both +
     " both · " + transactionCounts.unknown +
@@ -614,7 +843,7 @@ function renderRanking(): void {
     "Ties use stable source identities, not cheapest price. " +
     "Reported sale/rental availability is separate from physical eligibility.");
   results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, orderExplainer,
-    galleryControls, list, counts, auditPanel);
+    galleryControls, list, counts, investigation, auditPanel);
   refreshNavigation();
 }
 

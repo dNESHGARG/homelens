@@ -162,6 +162,13 @@ body:not(.workspace-ready)::before{
 
 /* HL-012: surface the most useful attributed dossier facts before details. */
 .property-carousel .property-price{font-size:15px;font-weight:750;margin:8px 0 4px}
+.property-recurring,.property-corroboration{border-top:1px solid var(--line);padding:8px 0;margin-top:8px}
+.property-recurring>strong{font-size:12px}
+.property-recurring p.helper,.property-corroboration p.helper{margin:4px 0;font-size:11px;line-height:1.45}
+
+.property-price-history{margin:5px 0 9px;padding:6px 0;border-top:1px solid var(--line)}
+.property-price-history>summary{cursor:pointer;font-size:11px;color:var(--muted)}
+.property-price-history p.helper{font-size:11px;margin:6px 0 2px}
 .property-carousel .property-description{font-size:12px;line-height:1.45;margin:8px 0;color:var(--ink)}
 .property-carousel .property-highlights{font-size:11px;line-height:1.4;margin:7px 0;color:var(--muted)}
 .property-carousel .dossier-claims{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
@@ -185,6 +192,12 @@ body:not(.workspace-ready)::before{
 .property-carousel .property-card{align-self:start}
 .property-carousel .property-card-content{overflow-wrap:anywhere}
 .property-carousel .property-price{font-size:16px}
+/* HL-012B evidence presentation: one check per line, no internal prompts. */
+.investigation-task{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.investigation-task:last-child{border-bottom:0}
+.investigation-task>span{font-size:12px;font-weight:650}
+.investigation-task>p.helper{margin:0;font-size:11px;line-height:1.4}
+.investigation-panel .discovery-audit-body>strong{font-size:12px}
 </style>
 </head><body><main>
 <header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="both" aria-pressed="true">Both</button><button type="button" data-mode="buy" aria-pressed="false">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { buildRankedSourcedProperties, sourcedRankingInputSchema } from "./sourced-evidence.ts";
+import { buildRankedSourcedProperties, sourcedRankingInputSchema, dossierClaimSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
@@ -10,7 +10,14 @@ import type { SourcedRankingInput } from "./sourced-evidence.ts";
  */
 const MAX_SESSIONS = 100;
 const TTL_MS = 6 * 60 * 60 * 1000;
-type Workspace = { input: SourcedRankingInput; revision: number; updatedAt: number };
+type InvestigationAttempt = {
+  propertySourceId: string; propertyPublisher: string; criterionId: string;
+  outcome: "not-found" | "source-inaccessible"; checkedAt: string
+};
+type Workspace = {
+  input: SourcedRankingInput; revision: number; updatedAt: number;
+  attempts: InvestigationAttempt[]
+};
 const sessions = new Map<string, Workspace>();
 
 function prune(): void {
@@ -34,6 +41,7 @@ function output(id: string, workspace: Workspace) {
       .map(detail => ({
         propertyAddress: result.decision.property.address,
         propertySourceId: result.decision.property.sourceId,
+        propertyPublisher: result.decision.property.provider,
         criterionId: detail.criterion.id,
         requirement: detail.criterion.userText,
         importance: detail.criterion.importance,
@@ -44,6 +52,93 @@ function output(id: string, workspace: Workspace) {
   ).sort((a, b) =>
     (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
     (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
+  const investigationLedger = ranked.structuredContent.results.flatMap(result => {
+    const property = workspace.input.properties.find(item =>
+      item.source.recordId === result.decision.property.sourceId &&
+      item.source.publisher === result.decision.property.provider);
+    if (!property) return [];
+    return result.decision.criteria
+      .filter(detail => detail.criterion.importance !== "open" &&
+        (detail.status === "unknown" || detail.status === "conflicting"))
+      .map(detail => ({
+        propertyAddress: property.address,
+        propertySourceId: property.source.recordId,
+        propertyPublisher: property.source.publisher,
+        criterionId: detail.criterion.id,
+        evidenceCollected: (property.dossier?.claims ?? [])
+          .filter(claim => claim.key === detail.criterion.id)
+          .map(claim => ({
+            value: claim.value,
+            qualifier: claim.qualifier,
+            sourceUrl: claim.source.url,
+            publisher: claim.source.publisher,
+            observedAt: claim.source.observedAt
+          })),
+        stillUnverified: true
+      }));
+  });
+  // Distinct publisher labels are a useful report count, not independent
+  // verification: a brokerage and its syndicated listing may share the MLS.
+  // Preserve explicit qualifiers and URLs; do not upgrade canonical eligibility.
+  const sourceCorroboration = investigationLedger
+    .filter(entry => entry.evidenceCollected.length)
+    .map(entry => {
+      const reports = entry.evidenceCollected;
+      const publishers = [...new Set(reports.map(r => r.publisher.trim().toLowerCase()))];
+      const references = [...new Set(reports.map(r => r.sourceUrl))];
+      return {
+        propertyAddress: entry.propertyAddress,
+        propertySourceId: entry.propertySourceId,
+        propertyPublisher: entry.propertyPublisher,
+        criterionId: entry.criterionId,
+        reportedClaims: reports.length,
+        distinctPublishers: publishers.length,
+        distinctUrls: references.length,
+        level: publishers.length >= 2 ? "multiple-publishers" as const :
+          "single-publisher" as const,
+        independentlyVerified: false as const,
+        qualification: publishers.length >= 2
+          ? "Multiple publishers report this; common syndicated source is possible."
+          : "Source-reported; independent corroboration not established."
+      };
+    });
+  // A bounded research plan, not automatic browsing. The host may investigate
+  // these evidence gaps with its authorized search tools, then attach sources.
+  // Never request repeated searches for every retained candidate at once.
+  const investigationPlan = evidenceGaps
+    .filter(gap => gap.eligibility !== "known-mismatch" &&
+      gap.eligibility !== "excluded" &&
+      // A descriptive source report is NOT resolution of a mandatory
+      // qualitative requirement. Keep suggesting corroboration until a
+      // criterion is actually assessed as supported, contradicted or an
+      // explicit research attempt is recorded.
+      !workspace.attempts.some(attempt =>
+        attempt.propertySourceId === gap.propertySourceId &&
+        attempt.propertyPublisher === gap.propertyPublisher &&
+        attempt.criterionId === gap.criterionId))
+    .slice(0, 3)
+    .map((gap, index) => ({
+      priority: index + 1,
+      propertyAddress: gap.propertyAddress,
+      propertySourceId: gap.propertySourceId,
+      propertyPublisher: gap.propertyPublisher,
+      criterionId: gap.criterionId,
+      requirement: gap.requirement,
+      reason: gap.status === "conflicting"
+        ? "Conflicting source evidence"
+        : investigationLedger.some(entry =>
+            entry.propertySourceId === gap.propertySourceId &&
+            entry.propertyPublisher === gap.propertyPublisher &&
+            entry.criterionId === gap.criterionId &&
+            entry.evidenceCollected.length > 0)
+          ? "Source-reported, but mandatory requirement remains unverified"
+          : "Missing attributable evidence",
+      task: "Investigate " + gap.requirement + " at " + gap.propertyAddress +
+        " using authorized public sources. Distinguish a listing claim from " +
+        "stronger corroboration, cite HTTPS evidence and observation time. " +
+        "If still not established, retain needs-verification.",
+      automaticLookupPerformed: false
+    }));
   return {
     content: [{ type: "text" as const, text:
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
@@ -51,20 +146,31 @@ function output(id: string, workspace: Workspace) {
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
       "use refine_home_workspace to add or update criteria without resetting earlier edits. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
-      ". No new listing discovery or independent source verification." }],
+      ". No new listing discovery or independent source verification. " +
+      "INVESTIGATION PLAN (up to 3, using the host's authorized public-search tools, not an MCP lookup): " +
+      (investigationPlan.length
+        ? investigationPlan.map(plan => plan.priority + ". " + plan.task).join(" | ")
+        : "No uninvestigated top-priority source gaps selected.") +
+      " Attach findings with refine_home_workspace attach-evidence; do not invent evidence or " +
+      "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
-      evidenceGaps
+      evidenceGaps,
+      investigationPlan,
+      investigationLedger,
+      sourceCorroboration,
+      investigationAttempts: clone(workspace.attempts)
     }
   };
 }
 
 export function startHomeWorkspace(raw: SourcedRankingInput) {
   const input = sourcedRankingInputSchema.parse(raw);
+  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "both";
   prune();
   const id = randomUUID();
-  const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now() };
+  const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now(), attempts: [] };
   sessions.set(id, session);
   prune();
   return output(id, session);
@@ -91,10 +197,23 @@ const change = z.object({
 }).strict();
 const remove = z.object({ type: z.literal("remove"), criterionId: z.string().min(1) }).strict();
 const setTransaction = z.object({ type: z.literal("set-transaction"), transactionIntent: z.enum(["buy", "rent", "both"]) }).strict();
+const attachClaim = z.object({
+  type: z.literal("attach-evidence"),
+  propertySourceId: z.string().trim().min(1),
+  propertyPublisher: z.string().trim().min(1),
+  claim: dossierClaimSchema
+}).strict();
+const recordAttempt = z.object({
+  type: z.literal("record-investigation-attempt"),
+  propertySourceId: z.string().trim().min(1),
+  propertyPublisher: z.string().trim().min(1),
+  criterionId: z.string().trim().min(1),
+  outcome: z.enum(["not-found", "source-inaccessible"])
+}).strict();
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction, attachClaim, recordAttempt])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -115,6 +234,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
   const next = clone(current.input);
+  const attempts = clone(current.attempts);
   for (const operation of data.operations) {
     if (operation.type === "add") {
       if (next.criteria.some(c => c.id === operation.criterion.id)) throw new Error("Criterion ID already exists");
@@ -126,6 +246,44 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (operation.weight !== undefined) criterion.weight = operation.weight;
     } else if (operation.type === "set-transaction") {
       next.transactionIntent = operation.transactionIntent;
+      next.transactionIntentConfirmedByUser = true;
+    } else if (operation.type === "record-investigation-attempt") {
+      const knownProperty = next.properties.some(p =>
+        p.source.recordId === operation.propertySourceId &&
+        p.source.publisher === operation.propertyPublisher);
+      const knownCriterion = next.criteria.some(c => c.id === operation.criterionId);
+      if (!knownProperty || !knownCriterion)
+        throw new Error("Unknown property or criterion for investigation attempt");
+      if (attempts.some(attempt =>
+        attempt.propertySourceId === operation.propertySourceId &&
+        attempt.propertyPublisher === operation.propertyPublisher &&
+        attempt.criterionId === operation.criterionId))
+        throw new Error("An investigation attempt is already recorded");
+      if (attempts.length >= 100) throw new Error("Investigation-attempt limit reached");
+      attempts.push({
+        propertySourceId: operation.propertySourceId,
+        propertyPublisher: operation.propertyPublisher,
+        criterionId: operation.criterionId,
+        outcome: operation.outcome,
+        checkedAt: new Date().toISOString()
+      });
+    } else if (operation.type === "attach-evidence") {
+      const property = next.properties.find(p =>
+        p.source.recordId === operation.propertySourceId &&
+        p.source.publisher === operation.propertyPublisher);
+      if (!property) throw new Error("Unknown property for investigation evidence");
+      const existing = property.dossier?.claims ?? [];
+      if (existing.some(c => c.key === operation.claim.key &&
+          c.source.publisher === operation.claim.source.publisher &&
+          c.source.recordId === operation.claim.source.recordId &&
+          c.source.url === operation.claim.source.url)) {
+        throw new Error("Duplicate evidence claim for this source; do not overwrite existing observations");
+      }
+      if (existing.length >= 80) throw new Error("Property evidence claim limit reached");
+      property.dossier = {
+        ...(property.dossier ?? {}),
+        claims: [...existing, operation.claim]
+      };
     } else {
       const index = next.criteria.findIndex(c => c.id === operation.criterionId);
       if (index < 0) throw new Error("Unknown criterion: " + operation.criterionId);
@@ -135,7 +293,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   // Parse and evaluate before committing: errors cannot corrupt the prior session.
   const valid = sourcedRankingInputSchema.parse(next);
   buildRankedSourcedProperties(valid);
-  const updated: Workspace = { input: clone(valid), revision: current.revision + 1, updatedAt: Date.now() };
+  const updated: Workspace = { input: clone(valid), revision: current.revision + 1, updatedAt: Date.now(), attempts };
   sessions.delete(data.sessionId);
   sessions.set(data.sessionId, updated);
   return output(data.sessionId, updated);

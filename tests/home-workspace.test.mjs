@@ -259,3 +259,311 @@ test("eligibility ranking retains excluded candidates and explains their mismatc
     c.criterion.id==="area" && c.status==="contradicted"));
   assert.equal(output.discoveryAudit.retained,3);
 });
+
+test("HL-012B proposes at most three prioritized evidence investigations without browsing", () => {
+  const input = original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Has a patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  let session = startHomeWorkspace(input).structuredContent;
+  assert.ok(session.investigationPlan.length > 0);
+  assert.ok(session.investigationPlan.length <= 3);
+  assert.ok(session.investigationPlan.every(x=>x.automaticLookupPerformed===false));
+  assert.ok(session.investigationPlan.some(x=>x.requirement==="Patio"));
+  assert.ok(session.investigationPlan.every(x=>!x.propertyAddress.startsWith("Terra")));
+  assert.equal(session.investigationLedger.filter(x=>x.criterionId==="patio").length,3);
+  assert.equal(status(session,"Harbor"),"needs-verification");
+});
+test("HL-012B accepts attributed source claims without inventing patio verification", () => {
+  const input = original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Has a patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const session = startHomeWorkspace(input).structuredContent;
+  const originalRecord = structuredClone(session.properties[0]);
+  const claim = {
+    key:"patio",label:"Patio mentioned",value:"Patio pictured in public listing",
+    category:"feature",qualifier:"reported",source:{
+      url:"https://example.org/patio-report",publisher:"Public source",recordId:"patio-1",
+      observedAt:timestamp
+    }
+  };
+  const updated = revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim
+  }]);
+  assert.equal(updated.workspace.revision,2);
+  assert.equal(status(updated,"Harbor"),"needs-verification");
+  assert.deepEqual(updated.properties[0].dossier.claims,[claim]);
+  assert.equal(updated.properties[0].squareFeet,originalRecord.squareFeet);
+  assert.equal(updated.investigationPlan.some(x=>
+    x.propertySourceId==="Harbor" && x.criterionId==="patio"),true);
+  assert.ok(updated.investigationPlan.some(x =>
+    x.propertySourceId==="Harbor" &&
+    x.reason.includes("Source-reported")));
+  assert.ok(updated.investigationLedger.some(x=>
+    x.propertySourceId==="Harbor" && x.criterionId==="patio" &&
+    x.stillUnverified && x.evidenceCollected.length===1));
+  assert.throws(()=>revise(updated,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim
+  }]),/Duplicate evidence/);
+  const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
+  assert.equal(reread.workspace.revision,2);
+  assert.deepEqual(reread.properties[0].dossier.claims,[claim]);
+});
+test("HL-012B rejects unattributed, unrelated and stale investigation claims atomically", () => {
+  const session = startHomeWorkspace(original()).structuredContent;
+  const claim = {
+    key:"patio",label:"Patio",value:true,category:"feature",
+    source:{url:"https://example.org/patio",publisher:"Public source",
+      recordId:"patio-2",observedAt:timestamp}
+  };
+  assert.throws(()=>revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Unknown publisher",
+    propertySourceId:"Harbor",claim
+  }]),/Unknown property/);
+  assert.throws(()=>revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim:{...claim,source:{...claim.source,url:"http://unsafe.example.org"}} 
+  }]));
+  assert.equal(getHomeWorkspace({sessionId:session.workspace.sessionId})
+    .structuredContent.workspace.revision,1);
+  const updated = revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",claim
+  }]);
+  assert.throws(()=>revise(session,[{
+    type:"attach-evidence",propertyPublisher:"Source registry",
+    propertySourceId:"Girvin",claim
+  }]),/STALE_WORKSPACE_REVISION/);
+  assert.deepEqual(updated.properties[1].dossier,undefined);
+});
+
+test("HL-012B records inconclusive source research once without wasting later lookups", () => {
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Has a patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const session=startHomeWorkspace(input).structuredContent;
+  const planned=session.investigationPlan.find(x=>x.criterionId==="patio");
+  assert.ok(planned);
+  const operation={
+    type:"record-investigation-attempt",propertyPublisher:planned.propertyPublisher,
+    propertySourceId:planned.propertySourceId,criterionId:"patio",outcome:"not-found"
+  };
+  const updated=revise(session,[operation]);
+  assert.equal(updated.workspace.revision,2);
+  assert.equal(updated.investigationAttempts.length,1);
+  assert.equal(updated.investigationAttempts[0].outcome,"not-found");
+  assert.equal(updated.investigationPlan.some(x=>
+    x.criterionId==="patio" &&
+    x.propertySourceId===planned.propertySourceId),false);
+  assert.equal(status(updated,"Harbor"),"needs-verification");
+  assert.deepEqual(updated.properties,session.properties);
+  assert.throws(()=>revise(updated,[operation]),/already recorded/);
+  const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
+  assert.deepEqual(reread.investigationAttempts,updated.investigationAttempts);
+});
+test("HL-012B rejects invalid investigation batches without changing prior state",()=>{
+  const initial=startHomeWorkspace(original()).structuredContent;
+  const failure=[{
+    type:"record-investigation-attempt",propertyPublisher:"Source registry",
+    propertySourceId:"Harbor",criterionId:"nonexistent",outcome:"not-found"
+  }];
+  assert.throws(()=>revise(initial,failure),/Unknown property or criterion/);
+  assert.equal(getHomeWorkspace({sessionId:initial.workspace.sessionId})
+    .structuredContent.workspace.revision,1);
+});
+
+test("source-reported patios remain unresolved across multiple candidates, never false confirmed",()=>{
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Patio must be present",
+    importance:"must",field:"qualitative",comparison:"requires-verification"
+  });
+  for(const p of input.properties) {
+    p.dossier={claims:[{
+      key:"patio",label:"Patio",value:"Patio",
+      category:"feature",qualifier:"reported",
+      source:{url:"https://example.org/patio/"+p.source.recordId,
+        publisher:"Listing source",recordId:p.source.recordId,observedAt:timestamp}
+    }]};
+  }
+  const session=startHomeWorkspace(input).structuredContent;
+  assert.equal(session.investigationPlan.length,2);
+  assert.equal(session.investigationLedger.filter(x=>
+    x.criterionId==="patio" && x.evidenceCollected.length===1).length,3);
+  assert.equal(status(session,"Harbor"),"needs-verification");
+  assert.equal(status(session,"Girvin"),"needs-verification");
+  assert.equal(status(session,"Terra"),"known-mismatch");
+  assert.ok(session.investigationPlan.every(x=>
+    x.reason.includes("Source-reported")));
+});
+
+test("HL-012B preserves contradictory square footage and marks must-have unresolved",()=>{
+  const input=original();
+  const home=input.properties[0];
+  home.squareFeet=2300;
+  home.dossier={claims:[{
+    key:"squareFeet",label:"Living area",value:1628,units:"sq ft",
+    category:"physical",qualifier:"historical",
+    source:{url:"https://example.org/other-survey",publisher:"Other historical source",
+      recordId:"other-record-1",observedAt:timestamp}
+  }]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const ranked=result.results.find(r=>r.decision.property.sourceId==="Harbor");
+  const area=ranked.decision.criteria.find(c=>c.criterion.id==="area");
+  assert.equal(area.status,"conflicting");
+  assert.equal(ranked.eligibility,"needs-verification");
+  assert.match(area.explanation,/2300/);
+  assert.match(area.explanation,/1628/);
+  assert.deepEqual(result.properties[0].dossier,home.dossier);
+  assert.ok(result.investigationPlan.some(x=>
+    x.propertySourceId==="Harbor" && x.criterionId==="area" &&
+    x.reason==="Conflicting source evidence"));
+});
+test("identical numeric evidence or same-source revisions do not create a false independent conflict",()=>{
+  const input=original();
+  input.properties[0].dossier={claims:[{
+    key:"squareFeet",label:"Living area",value:3049,units:"sq ft",
+    category:"physical",source:{url:"https://example.org/second-source",
+      publisher:"Independent assessor",recordId:"assessor-1",observedAt:timestamp}
+  }]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const ranked=result.results.find(r=>r.decision.property.sourceId==="Harbor");
+  assert.equal(ranked.decision.criteria.find(c=>c.criterion.id==="area").status,"verified");
+  assert.equal(ranked.eligibility,"eligible");
+});
+
+test("HL-012B keeps off-market and sold records in physical ranking and audit",()=>{
+  const input=original();
+  input.discoveryAudit={candidates:input.properties.map(p=>({
+    address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,
+    discoveredFields:["bedrooms","squareFeet","listingStatus"]
+  }))};
+  input.properties[0].dossier={claims:[{
+    key:"listingStatus",label:"Market status",value:"Off market",
+    category:"market",source:input.properties[0].source
+  }]};
+  input.properties[1].dossier={claims:[{
+    key:"listingStatus",label:"Market status",value:"Sold",
+    category:"market",source:input.properties[1].source
+  }]};
+  const session=startHomeWorkspace(input).structuredContent;
+  assert.equal(session.properties.length,3);
+  assert.equal(session.results.length,3);
+  assert.equal(status(session,"Harbor"),"eligible");
+  assert.equal(status(session,"Girvin"),"eligible");
+  assert.equal(session.discoveryAudit.retained,3);
+  assert.equal(session.discoveryAudit.omitted,0);
+  assert.deepEqual(session.properties[0].dossier,input.properties[0].dossier);
+  assert.deepEqual(session.properties[1].dossier,input.properties[1].dossier);
+});
+
+test("HL-012B discovery audit recognizes source and dossier containers without fake missing fields",()=>{
+  const input=original();
+  input.properties[0].dossier={claims:[{
+    key:"patio",label:"Patio",value:"Listing mentions patio",
+    category:"feature",source:input.properties[0].source
+  }]};
+  input.discoveryAudit={candidates:[
+    {address:input.properties[0].address,publisher:"Source registry",recordId:"Harbor",
+      discoveredFields:["source","dossier","patio","bedrooms","squareFeet","unknownAmenity"]},
+    ...input.properties.slice(1).map(p=>({
+      address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,
+      discoveredFields:["source","bedrooms","squareFeet"]
+    }))
+  ]};
+  const output=startHomeWorkspace(input).structuredContent;
+  const harbor=output.discoveryAudit.candidates.find(c=>c.identity==="Source registry:Harbor");
+  assert.deepEqual(harbor.missingFields,["unknownAmenity"]);
+  assert.ok(harbor.retainedFields.includes("source"));
+  assert.ok(harbor.retainedFields.includes("dossier"));
+  assert.ok(harbor.retainedFields.includes("patio"));
+  assert.equal(output.discoveryAudit.retained,3);
+});
+test("HL-012B distinguishes actual missing dossier from preserved source on a property",()=>{
+  const input=original();
+  input.discoveryAudit={candidates:input.properties.map(p=>({
+    address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,
+    discoveredFields:["source","dossier"]
+  }))};
+  const result=startHomeWorkspace(input).structuredContent;
+  assert.ok(result.discoveryAudit.candidates.every(c=>
+    c.retainedFields.includes("source") && c.missingFields.length===1 &&
+    c.missingFields[0]==="dossier"));
+});
+
+test("HL-012B distinguishes publisher count from independent physical verification",()=>{
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Patio required",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const primary=input.properties[0].source;
+  input.properties[0].dossier={claims:[
+    {key:"patio",label:"Patio",value:"Private patio",category:"feature",
+      source:primary},
+    {key:"patio",label:"Patio",value:"Outdoor patio",category:"feature",
+      source:{...primary,url:"https://example.org/second-listing",
+        publisher:"Another brokerage",recordId:"secondary-patio"}}
+  ]};
+  input.properties[1].dossier={claims:[{
+    key:"patio",label:"Patio",value:"Back patio",category:"feature",
+    source:input.properties[1].source
+  }]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const multi=result.sourceCorroboration.find(x=>x.propertySourceId==="Harbor");
+  const single=result.sourceCorroboration.find(x=>x.propertySourceId==="Girvin");
+  assert.equal(multi.reportedClaims,2);
+  assert.equal(multi.distinctPublishers,2);
+  assert.equal(multi.level,"multiple-publishers");
+  assert.equal(multi.independentlyVerified,false);
+  assert.match(multi.qualification,/syndicated/);
+  assert.equal(single.level,"single-publisher");
+  assert.equal(single.independentlyVerified,false);
+  assert.equal(status(result,"Harbor"),"needs-verification");
+  assert.equal(status(result,"Girvin"),"needs-verification");
+  assert.equal(result.investigationPlan.some(x=>x.propertySourceId==="Harbor"),true);
+});
+test("HL-012B does not inflate corroboration by counting multiple URLs of one publisher",()=>{
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Patio required",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const primary=input.properties[0].source;
+  input.properties[0].dossier={claims:[
+    {key:"patio",label:"Patio",value:"Patio",category:"feature",source:primary},
+    {key:"patio",label:"Patio",value:"Garden patio",category:"feature",
+      source:{...primary,url:"https://example.org/alternate",recordId:"alternate"}}
+  ]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const report=result.sourceCorroboration.find(x=>x.propertySourceId==="Harbor");
+  assert.equal(report.reportedClaims,2);
+  assert.equal(report.distinctPublishers,1);
+  assert.equal(report.distinctUrls,2);
+  assert.equal(report.independentlyVerified,false);
+});
+
+test("HL-012B defaults initial transaction to Both unless user explicitly selected buy/rent",()=>{
+  const input=original();
+  const implicit=startHomeWorkspace({...input,transactionIntent:"buy"}).structuredContent;
+  assert.equal(implicit.transactionIntent,"both");
+  const explicitlyBuying=startHomeWorkspace({
+    ...input,transactionIntent:"buy",transactionIntentConfirmedByUser:true
+  }).structuredContent;
+  assert.equal(explicitlyBuying.transactionIntent,"buy");
+  const explicitlyRenting=startHomeWorkspace({
+    ...input,transactionIntent:"rent",transactionIntentConfirmedByUser:true
+  }).structuredContent;
+  assert.equal(explicitlyRenting.transactionIntent,"rent");
+  const updated=revise(implicit,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.equal(updated.transactionIntent,"rent");
+  const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
+  assert.equal(reread.transactionIntent,"rent");
+});
