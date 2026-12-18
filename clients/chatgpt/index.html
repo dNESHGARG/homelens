@@ -235,6 +235,14 @@ body:not(.workspace-ready)::before{
   .property-carousel .property-card{border-left:3px solid CanvasText}
 }
 
+/* HL-013 compact evidence summary: source facts stay in expandable ledger. */
+.property-criterion-summary{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 5px}
+.property-criterion-summary .evidence-chip{margin:0;padding:4px 7px}
+.property-patio-summary{font-size:11px;line-height:1.45;color:var(--hl-unknown);margin:5px 0 9px}
+.property-card .property-facts{font-size:11px;line-height:1.45;color:var(--muted)}
+.property-card .property-market{margin:4px 0 6px}
+.property-card .property-opportunity{margin:5px 0 8px}
+.property-card .evidence-body .evidence-chip{margin-top:9px}
 /* HL-012: inspection-friendly discovery and source-retention audit. */
 .discovery-audit{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:left}
 .discovery-audit>summary{cursor:pointer;font-size:12px;font-weight:750}
