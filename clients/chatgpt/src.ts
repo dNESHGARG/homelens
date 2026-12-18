@@ -78,14 +78,13 @@ const container = $<HTMLDivElement>("#criteria");
 const count = $<HTMLSpanElement>("#criteria-count");
 const summary = $<HTMLDivElement>("#summary");
 const status = $<HTMLDivElement>("#status");
-const submit = $<HTMLButtonElement>("#submit");
+
 const newForm = $<HTMLFormElement>("#new-criterion");
 const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
 let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
 let activeTab = "exact";
 let connected = false;
-let requestPending = false;
 let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
@@ -1198,24 +1197,9 @@ function render(result: PreviewResult): void {
     updateStatus("Property evidence assessed. Current sale/rent availability is still unknown.");
     return;
   }
-  if (!("criteria" in response) || Array.isArray(response.criteria)) return;
-  comparison = undefined;
-  assessedProperty = undefined;
-  document.body.classList.remove("comparison-mode", "criteria-expanded");
-  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent" ||
-      response.criteria.transaction === "both") {
-    selectMode(response.criteria.transaction);
-  }
-  if (typeof response.criteria.city === "string") {
-    city.value = response.criteria.city;
-  }
-  if (Array.isArray(response.criteria.criteria)) {
-    // The server confirms the complete search state. Do not silently revert edits.
-    search.criteria = response.criteria.criteria.map(item => ({ ...item }));
-    renderCriteria();
-  }
-  renderSummary();
-  updateStatus(("message" in response ? response.message : undefined) || "Search criteria reviewed. No live listing source is connected.");
+  // No legacy criteria-only preview contract is accepted. A plain search
+  // must arrive through sourced workspace tools, never an empty preview.
+  updateStatus("No sourced property data was returned. Try an authorized HomeLens search.", true);
 }
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
   button.addEventListener("click", () => void updateTransactionIntent(button.dataset.mode as "buy" | "rent" | "both"));
@@ -1278,23 +1262,9 @@ $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   await app.requestDisplayMode({ mode: desired });
 });
 app.ontoolresult = value => render(value as PreviewResult);
-submit.addEventListener("click", async () => {
-  search.city = city.value.trim();
-  if (search.city.length < 2) { updateStatus("Please enter a city or region with at least two characters.", true); city.focus(); return; }
-  if (!connected || requestPending) { updateStatus("The ChatGPT tool connection is not available. Your criteria are still editable.", true); return; }
-  requestPending = true; submit.disabled = true;
-  updateStatus("Reviewing your criteria…");
-  try {
-    const result = await app.callServerTool({ name: "preview_home_search", arguments: { transaction: search.transaction, city: search.city, criteria: search.criteria.map(item => ({ ...item })) } });
-    if (result.isError) throw new Error("Tool error");
-    render(result as PreviewResult);
-  } catch {
-    updateStatus("Could not reach HomeLens preview. Your criteria have been preserved.", true);
-  } finally { requestPending = false; submit.disabled = false; }
-});
 renderCriteria();
 app.connect().then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;
-  updateStatus("Connected. Edit criteria and review your search. Live property retrieval is not yet enabled.");
+  updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
 }).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
