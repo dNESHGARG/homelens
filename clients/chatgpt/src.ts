@@ -802,7 +802,9 @@ function renderRanking(): void {
     (audit && audit.discovered !== null
       ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
       : ranking.properties.length + " retained · discovery totals unknown")));
-  if (audit && audit.status !== "not-provided") auditPanel.open = true;
+  // Keep complete discovery data available without overwhelming the search.
+  // Users can expand the audit, while the headline always exposes coverage.
+  auditPanel.open = false;
   const auditBody = element("div", "discovery-audit-body");
   if (!audit || audit.status === "not-provided") {
     auditBody.append(element("p", "helper",
