@@ -433,10 +433,15 @@ function renderRanking(): void {
       const corroboration = ranking.sourceCorroboration?.find(entry =>
         entry.propertySourceId === item.decision.property.sourceId &&
         entry.criterionId === patio.criterion.id);
+      const patioReported = (property?.dossier?.claims ?? []).some(claim =>
+        claim.category === "feature" && claim.value !== false &&
+        !/^(false|no|none)$/i.test(String(claim.value)) &&
+        /patio/i.test(claim.key + " " + claim.label + " " + String(claim.value)));
+      const reportText = corroboration?.distinctPublishers
+        ? corroboration.distinctPublishers + " publisher(s) report it"
+        : patioReported ? "Patio mentioned in a listing" : "No supporting report established";
       candidate.append(element("p", "helper",
-        "Patio: " + (corroboration
-          ? corroboration.distinctPublishers + " publisher(s) report it"
-          : "no corroborating report counted") + " · not physically verified"));
+        "Patio: " + reportText + " · independent verification outstanding"));
     }
     decisionBrief.append(candidate);
   }
@@ -597,7 +602,12 @@ function renderRanking(): void {
         ? "Patio reported by " + corroboration.distinctPublishers +
           " publisher" + (corroboration.distinctPublishers === 1 ? "" : "s") +
           " · independent verification outstanding"
-        : "Patio evidence remains unverified";
+        : (property?.dossier?.claims ?? []).some(claim =>
+            claim.category === "feature" && claim.value !== false &&
+            !/^(false|no|none)$/i.test(String(claim.value)) &&
+            /patio/i.test(claim.key + " " + claim.label + " " + String(claim.value)))
+          ? "Patio reported by a listing · independent verification outstanding"
+          : "Patio evidence remains unverified";
       content.append(element("p", "property-patio-summary", patioText));
     }
     // A property may genuinely be offered for both sale and rent. Display
