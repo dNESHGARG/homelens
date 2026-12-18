@@ -313,7 +313,7 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
     new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
     "Each supplied record needs a distinct source identity"),
   discoveryAudit: discoveryAuditSchema.optional(),
-  transactionIntent: z.enum(["buy","rent","both"]).default("both"),
+  transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
   transactionIntentConfirmedByUser: z.boolean().optional()
 });
 
@@ -322,8 +322,9 @@ export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
 export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   const data = sourcedRankingInputSchema.parse(input);
-  // Host inference must not silently narrow a search. Explicit user intent is required.
-  if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "both";
+  // Generic property discovery starts in Buy. An explicit Rent/Both choice
+  // is honored; the view selection must not delete or overwrite inventory.
+  if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
   const decisions = data.properties.map(item => evaluatePropertyDecision(toRecord(item), criteria, data.reviewedAt));
   const ranked = rankPropertyDecisions(decisions, criteria);
