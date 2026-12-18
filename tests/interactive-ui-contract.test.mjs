@@ -57,3 +57,16 @@ test("comparison prioritizes usable width and stacks both properties in narrow h
   assert.match(html, /body\.comparison-mode \.comparison-row\{min-width:0;grid-template-columns:1fr\}/);
   assert.match(html, /body\.comparison-mode \.shell > section\[aria-label="Search criteria"\]\{display:none\}/);
 });
+
+test("HL-013 shows editable requirements first and consolidates research behind a single disclosure",()=>{
+  assert.match(src,/let requirementsExpanded = true/);
+  assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
+  assert.match(src,/ranking\.criteria\.length <= 5/);
+  assert.match(src,/results\.replaceChildren\(criteriaDisclosure, heading, decisionBrief/);
+  assert.match(html,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
+  assert.match(html,/overflow-x:auto/);
+  assert.match(src,/const research = element\("details", "research-hub"\)/);
+  assert.match(src,/researchContents\.append\(researchIntro, investigation, auditPanel, provenanceDisclosure\)/);
+  assert.match(src,/research\.open = researchExpanded/);
+  assert.match(src,/Homes found & saved/);
+});
