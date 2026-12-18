@@ -417,39 +417,74 @@ function renderRanking(): void {
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
-    const primaryPrices = prices.filter(claim =>
-      claim.key === "askingPrice" || claim.key === "monthlyRent" ||
-      claim.key === "advertisedRent");
-    const priceClaims = primaryPrices.length ? primaryPrices : prices.slice(0, 2);
-    for (const claim of priceClaims) {
-      const currency = claim.units?.trim().toUpperCase();
-      const isMonthly = claim.key === "monthlyRent" ||
-        claim.key === "advertisedRent" ||
-        /monthly|per month/i.test(claim.label) || claim.label.toLowerCase().includes("/mo");
+    const purchasePrices = prices.filter(claim => claim.key === "askingPrice" ||
+      (claim.category === "price" && !/rent|month/i.test(claim.key + " " + claim.label)));
+    const rentalPrices = prices.filter(claim => claim.key === "monthlyRent" ||
+      claim.key === "advertisedRent" || (claim.category === "rental" &&
+      /rent|month/i.test(claim.key + " " + claim.label)));
+    const formatObservationDate = (iso: string): string =>
+      new Date(iso).toLocaleDateString("en-US", {year:"numeric", month:"short", day:"numeric", timeZone:"UTC"});
+    // Preserve every distinct observation and show the most recently OBSERVED
+    // price first, not a claim that it is currently available or the latest listing.
+    // Historical figures remain in the dossier and a compact earlier-prices summary.
+    const renderPriceHistory = (claims: typeof prices, rental: boolean): void => {
+      if (!claims.length) return;
+      const sorted = [...claims].sort((a, b) =>
+        b.source.observedAt.localeCompare(a.source.observedAt));
+      const newest = sorted[0];
+      const currency = newest.units?.trim().toUpperCase();
+      const priceText = (claim: typeof prices[number]) => renderClaimValue(claim);
+      const sameObservation = sorted.filter(claim =>
+        claim.source.observedAt === newest.source.observedAt);
       content.append(element("p", "property-price",
-        (isMonthly ? "Advertised rent" : claim.key === "askingPrice" ? "Asking price" : claim.label) + ": " +
-        renderClaimValue(claim) + (isMonthly ? " / month" : "")));
-      if (typeof claim.value === "number" &&
-          (claim.category === "price" || claim.category === "rental") &&
-          !currency) {
+        (rental ? "Reported monthly rent" : "Reported asking price") +
+        ": " + priceText(newest) + (rental ? " / month" : "")));
+      content.append(element("p", "helper",
+        "Observed " + formatObservationDate(newest.source.observedAt) +
+        " · " + newest.source.publisher + " · not confirmed current"));
+      if (sorted.length > 1) {
+        const others = element("details", "property-price-history");
+        others.append(element("summary", "",
+          (sorted.length - 1) + " additional " +
+          (rental ? "rental" : "asking-price") + " observation" +
+          (sorted.length > 2 ? "s" : "")));
+        for (const earlier of sorted.slice(1)) {
+          others.append(element("p", "helper",
+            priceText(earlier) + (rental ? " / month" : "") +
+            " · " + formatObservationDate(earlier.source.observedAt) +
+            " · " + earlier.source.publisher));
+        }
+        content.append(others);
+      }
+      if (sameObservation.some(claim =>
+          claim.value !== newest.value || claim.units !== newest.units)) {
+        content.append(element("p", "property-warning",
+          "Sources disagree on this reported price; see all observations."));
+      }
+      if (typeof newest.value === "number" &&
+          !currency && (newest.category === "price" || newest.category === "rental")) {
         content.append(element("p", "helper",
-          "Currency was not supplied in the source handoff; amount is not assumed to be USD."));
+          "Currency not supplied by the source; no currency assumed."));
       }
-      if (typeof claim.value === "number" && claim.value >= 0 &&
+      // A price-per-foot estimate is meaningful only if source-reported area is
+      // not known to conflict. Do not make a confident ratio from disputed area.
+      const disputedArea = result.decision.criteria.some(item =>
+        item.criterion.field === "squareFeet" && item.status === "conflicting");
+      if (!disputedArea && typeof newest.value === "number" && newest.value >= 0 &&
           property?.squareFeet !== undefined && property.squareFeet > 0 &&
-          currency && /^[A-Z]{3}$/.test(currency) &&
-          (claim.key === "askingPrice" || isMonthly)) {
-        const perFoot = claim.value / property.squareFeet;
-        const computed = new Intl.NumberFormat("en-US", {
-          style: "currency", currency, maximumFractionDigits: 2
-        }).format(perFoot);
-        content.append(element("p", "helper", isMonthly
-          ? "Advertised monthly rent per sq ft: " + computed +
-              "/sq ft/month (required fees may be unreported)"
-          : "Asking price per sq ft: " + computed +
-              "/sq ft (calculated from source-reported price and area)"));
+          currency && /^[A-Z]{3}$/.test(currency)) {
+        const formatted = new Intl.NumberFormat("en-US", {
+          style:"currency", currency, maximumFractionDigits:2
+        }).format(newest.value / property.squareFeet);
+        content.append(element("p", "helper", rental ?
+          "Reported monthly rent per sq ft: " + formatted +
+          "/sq ft/month (required fees may be unreported)" :
+          "Asking price per sq ft: " + formatted +
+          "/sq ft (based on source-reported area)"));
       }
-    }
+    };
+    renderPriceHistory(purchasePrices, false);
+    renderPriceHistory(rentalPrices, true);
     if (market) {
       content.append(element("p", "property-market", "Reported " + market.label + ": " +
         renderClaimValue(market) + " · " + market.source.publisher));
