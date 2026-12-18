@@ -55,3 +55,5 @@ Verify one marketplace entry and identity, bundled manifest + skill path, local 
 
 ### HL-020
 Synthetic 30 identities / 2 full: 28 unaccounted or metadata-only, not evaluated; no trace means totals unknown; 30 full trace/manifest yields ready but market coverage unknown; omitted known fields trigger partial. Inspect real MCP registry (submit widget, no begin), canonical revision parity on first call and explicit later show, follow-up no duplicate widget. Live repeat same prompt with authorized other providers on/off; record exact actions, compare reported manifest, widget, prose; no paid calls.
+
+HL-020 Test A regression: two unknown/conflicting listing statuses and unverified qualitative criteria yield zero recommendations, nonempty unknown-status fallback, exact per-record reasons, three synthetic warning details, same revision text/structured snapshot, explicit partial. User-selected nonempty filter retained; all-saved fallback for sold-only. Recommended source-reported opportunities with unresolved mandatory checks are not fully supported matches. Inspect rendered widget and prose in fresh host, then read-only audit of original warning values if available.

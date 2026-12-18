@@ -169,7 +169,8 @@ function output(id: string, workspace: Workspace) {
         typeof c.value==="string" && c.value.trim().toLowerCase()===c.key.trim().toLowerCase() &&
         !claims.some(other=>enrichesFeatureWording(c,other)))))
       .map(c=>({propertyAddress:p.address,propertyPublisher:p.source.publisher,propertySourceId:p.source.recordId,
-        claimKey:c.key,source:c.source,reason:isAskingPrice(c)?"Missing reported currency; numeric amount retained, not comparable":
+        claimKey:c.key,source:c.source,code:isAskingPrice(c)?"missing-currency":"missing-feature-wording",
+        observedValue:c.value,units:c.units??null,sourceText:c.sourceText??null,reason:isAskingPrice(c)?"Missing reported currency; numeric amount retained, not comparable":
           "Generic feature text; original source wording unavailable. Preserve it if already known; do not infer Boolean support."}));
   });
   const recommended = (view.orders["best-match"] ?? []).map(id => {
@@ -183,8 +184,13 @@ function output(id: string, workspace: Workspace) {
   });
   const value = view.valuePick ? ranked.structuredContent.results.find(r =>
     JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===view.valuePick) : undefined;
+  const decisionSummary = { revision:workspace.revision, phase:workspace.phase,
+    text:view.presentation.summary + "\n" + (workspace.phase==="partial"?"Partial discovery. ":"") +
+      receipt.fullRecords+" full source records retained; "+(receipt.traceReported?receipt.reportedPassIdentities+" caller-reported source identities.":"discovery totals unknown.")+
+      " Market coverage unknown." };
   return {
     content: [{ type: "text" as const, text:
+      "USER-FACING CANONICAL SUMMARY (use this text as the basis of the response; do not add a separate shortlist from discovery):\n"+decisionSummary.text+"\nEND CANONICAL SUMMARY.\n"+
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " sourced properties retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
@@ -204,6 +210,7 @@ function output(id: string, workspace: Workspace) {
     structuredContent: {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
+      decisionSummary,
       evidenceGaps,
       handoffWarnings,
       investigationPlan,

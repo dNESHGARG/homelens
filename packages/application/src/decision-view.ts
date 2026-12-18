@@ -3,6 +3,17 @@ import type { ResolvedAsk } from "./asking-price.ts";
 export type SortMode = "best-match"|"best-value"|"lowest-price"|"most-space";
 export const SORT_MODES: readonly SortMode[] = ["best-match","best-value","lowest-price","most-space"];
 export type PrimaryGroup = "recommended"|"known-mismatch"|"sold"|"off-market"|"pending"|"unknown-status"|"other-transaction"|"proposed-or-land-only";
+export type GalleryGroup = PrimaryGroup | "eligible" | "needs-verification" | "all";
+/** Prefer meaningful saved alternatives, never promote them to recommendations.
+ * Preserve a user's populated selection; when it becomes empty, fall back. */
+export function chooseGalleryGroup<T extends GalleryGroup>(sections: readonly {id:T; count:number}[], current?:T): T {
+  const populated = (id:GalleryGroup) => sections.find(s=>s.id===id && s.count>0);
+  if(current) { const selected=populated(current); if(selected) return selected.id; }
+  for(const id of ["recommended","unknown-status","known-mismatch","pending","all"] as const) {
+    const section=populated(id); if(section) return section.id;
+  }
+  return sections.find(s=>s.count>0)?.id ?? sections[0]!.id;
+}
 export type Candidate = RankedDecision & {
   opportunity: {status:string; actionable:boolean;statusRank:number};
   askingPrice: ResolvedAsk;
@@ -64,6 +75,28 @@ export function compareCandidates(a:Candidate,b:Candidate,mode:SortMode):number 
   }
   return stable(a,b);
 }
+/** Explicit machine-readable explanations derived from exactly the same
+ * eligibility and opportunity values used by grouping and ranking. */
+function explainCandidate(candidate:Candidate) {
+  const group=primaryGroup(candidate);
+  const reasons: {code:string;message:string}[]=[];
+  if(group==="unknown-status") reasons.push(candidate.opportunity.status==="conflicting"
+    ? {code:"market-status-conflicting",message:"Listing-status reports conflict."}
+    : candidate.opportunity.status==="active-reported" ? {code:"market-transaction-unconfirmed",message:"Active status is source-reported, but sale/rental transaction is not established."}
+    : {code:"market-status-unknown",message:"No qualifying sale/rental status established."});
+  if(group==="other-transaction") reasons.push({code:"other-transaction",message:"Reported listing transaction differs from the selected search."});
+  if(group==="sold" || group==="off-market" || group==="pending") reasons.push({code:"market-"+group,message:
+    group==="sold"?"Reported sold.":group==="off-market"?"Reported off market.":"Reported pending."});
+  if(group==="proposed-or-land-only") reasons.push({code:"project-or-land-only",message:"Source describes a proposed project or land, not an existing-home opportunity."});
+  if(candidate.eligibility==="excluded") reasons.push({code:"excluded-evidence",message:"Property assessment excluded; review its source data warnings."});
+  for(const detail of candidate.decision.criteria.filter(d=>d.criterion.importance==="must" && d.status!=="verified")) {
+    reasons.push({code:detail.status==="contradicted"?"required-mismatch":detail.status==="conflicting"?"required-conflicting":"required-unresolved",
+      message:detail.criterion.userText+": "+(detail.status==="contradicted"?"known mismatch.":detail.status==="conflicting"?"conflicting evidence.":"not established.")});
+  }
+  return {id:decisionIdentity(candidate),address:candidate.decision.property.address,group,eligibility:candidate.eligibility,
+    marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons};
+}
+
 export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
   const groups:Record<PrimaryGroup,string[]>={recommended:[],"known-mismatch":[],sold:[],"off-market":[],
     pending:[],"unknown-status":[],"other-transaction":[],"proposed-or-land-only":[]};
@@ -82,8 +115,21 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
   const valuePick=orderedComparable.length>=2 &&
     pricePerSquareFoot(orderedComparable[0])!==pricePerSquareFoot(orderedComparable[1])
     ? decisionIdentity(orderedComparable[0]):null;
+  const ordered=[...candidates].sort((a,b)=>compareCandidates(a,b,"best-match"));
+  const explanations=ordered.map(explainCandidate);
+  const defaultGroup=chooseGalleryGroup<GalleryGroup>([...Object.entries(groups).map(([id,ids])=>({id:id as PrimaryGroup,count:ids.length})),{id:"all",count:candidates.length}]);
+  const recommendedEligible=recommended.filter(c=>c.eligibility==="eligible").length;
+  const headline=recommended.length
+    ? recommended.length+" recommended source-reported "+(recommended.length===1?"opportunity":"opportunities")+"; "+recommendedEligible+" with all mandatory requirements supported, "+(recommended.length-recommendedEligible)+" requiring further evidence."
+    : "No recommended source-reported opportunities yet. "+candidates.length+" saved "+(candidates.length===1?"record remains":"records remain")+" available for review.";
+  const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
+  const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?(x.eligibility==="needs-verification"?"Source-reported candidate requiring verification":"Recommended source-reported opportunity"):"Saved alternative, not recommended")+
+      (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+x.askingPrice.amount+"; currency unknown"):"")+
+      (x.reasons.length?": "+x.reasons.map(r=>r.message).join(" "):"; all mandatory criteria supported by supplied evidence.") ),
+    "Current listing availability is not independently confirmed."].join("\n");
   return {
     groups, orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
+    presentation:{defaultGroup,headline,summary,explanations,recommendedEligible},
     valueComparableCount:comparable.length,
     counts:{evaluated:candidates.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
       needsVerification:candidates.filter(c=>c.eligibility==="needs-verification").length,

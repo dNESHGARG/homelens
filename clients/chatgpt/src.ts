@@ -3,7 +3,7 @@ import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, same
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import type { dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
-import type { SortMode, PrimaryGroup, buildDecisionView } from "../../packages/application/src/decision-view.ts";
+import { chooseGalleryGroup, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -54,6 +54,8 @@ type RankingOutput = {
       publisher: string; observedAt: string
     }[]
   }[];
+  decisionSummary?: {revision:number;phase:string;text:string};
+  handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
   discoveryReceipt?: {
     traceReported: boolean; marketCoverage: "unknown"; recordedIdentities: number;
     fullRecords: number; metadataOnly: number; reportedPassIdentities: number | null;
@@ -405,6 +407,7 @@ function renderRanking(): void {
       {id:"known-mismatch",label:"Falls short",items:transactionVisible.filter(r=>r.eligibility==="known-mismatch"||r.eligibility==="excluded")},
       {id:"all",label:"All saved",items:ranking.results}
     ];
+  activePropertyGroup=chooseGalleryGroup(sections.map(section=>({id:section.id,count:section.items.length})),activePropertyGroup);
   const availableSection=sections.find(section=>section.id===activePropertyGroup) ?? sections[0];
   activePropertyGroup=availableSection.id;
   const visibleResults=availableSection.items;
@@ -415,7 +418,7 @@ function renderRanking(): void {
     const tab = element("button", "property-group-button",
       section.label + " · " + section.items.length);
     tab.type = "button";
-    tab.disabled = section.items.length === 0 && section.id !== "recommended";
+    tab.disabled = section.items.length === 0;
     tab.dataset.propertyGroup=section.id;
     tab.setAttribute("aria-pressed", String(section.id === activePropertyGroup));
     tab.addEventListener("click", () => {
@@ -441,10 +444,11 @@ function renderRanking(): void {
     const option=element("option","",sortLabels[mode]); option.value=mode; sortSelect.append(option);
   }
   sortSelect.value=activeSort;
+  sortSelect.disabled=recommended.length===0;
   sortSelect.addEventListener("change",()=>{activeSort=sortSelect.value as SortMode;activePropertyGroup="recommended";renderRanking();});
   sortControls.append(sortLabel,sortSelect);
-  decisionBrief.append(element("p","helper",recommended.length+" recommended source-reported opportunities · "+
-    (ranking.results.length-recommended.length)+" other saved records · availability not independently confirmed."));
+  decisionBrief.append(element("p","helper",view?.presentation?.headline ?? (recommended.length+" recommended source-reported opportunities · "+
+    (ranking.results.length-recommended.length)+" other saved records · availability not independently confirmed.")));
   const fmtAsk=(price:ResolvedAsk)=>new Intl.NumberFormat("en-US",{style:"currency",currency:price.currency!,maximumFractionDigits:0}).format(price.amount!);
 
   for (const item of best) {
@@ -523,8 +527,8 @@ function renderRanking(): void {
           " and "+Math.abs(area).toLocaleString()+" sq ft "+(area>0?"more":"less")+" living area":"")+". Neither price nor availability has been independently verified."));
     }
   }
-  if (!best.length) decisionBrief.append(element("p", "helper",
-    "No source-reported opportunities without a known hard mismatch. Other saved records remain available."));
+  if (!best.length && visibleResults.length) decisionBrief.append(element("p", "helper",
+    "Showing "+availableSection.label.toLowerCase()+" for review, not recommendations."));
   const opportunityPolicy = element("p", "helper",view?.policy ??
     "Physical fit, preferences and source-reported opportunity determine order. Availability remains unconfirmed.");
   const list = element("div", "property-carousel");
@@ -624,6 +628,14 @@ function renderRanking(): void {
         info.append(" · ", ref);
       }
       content.append(info);
+    }
+    const why=view?.presentation?.explanations.find(item=>item.id===identity(result));
+    if(why && why.group!=="recommended" && why.reasons.length){
+      const reasonPanel=element("details","evidence-body");
+      reasonPanel.append(element("summary","","Why not recommended"));
+      reasonPanel.open=true;
+      for(const reason of why.reasons) reasonPanel.append(element("p","helper",reason.message));
+      content.append(reasonPanel);
     }
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
@@ -1174,6 +1186,22 @@ function renderRanking(): void {
       ? "See the unresolved requirements, available evidence and the next check for each home."
       : "Review the information and sources behind these homes.");
   researchContents.append(researchIntro, investigation, auditPanel, provenanceDisclosure);
+  const warnings=ranking.handoffWarnings??[];
+  if(warnings.length){
+    const details=element("details","discovery-audit");
+    details.append(element("summary","","Incomplete source handoff · "+warnings.length+" warnings"));
+    for(const warning of warnings){
+      const row=element("div","evidence-body");
+      row.append(element("strong","",warning.propertyAddress+" · "+warning.claimKey),
+        element("p","helper",warning.reason),
+        element("p","helper","Saved value: "+String(warning.observedValue)+" ("+typeof warning.observedValue+")"+(warning.units?" · "+warning.units:warning.code==="missing-currency"?" · currency missing":"")));
+      row.append(element("p","helper",warning.sourceText?"Original wording: "+warning.sourceText:"Original source wording not supplied"));
+      const source=element("a","",warning.source.publisher+" · "+warning.source.recordId+" · "+warning.source.observedAt+" · Source");
+      source.href=warning.source.url;source.target="_blank";source.rel="noopener noreferrer";
+      row.append(source); details.append(row);
+    }
+    researchContents.append(details);
+  }
   research.append(researchContents);
   results.dataset.workspaceRevision=String(ranking.workspace?.revision??"");
   results.dataset.activePropertyGroup=activePropertyGroup;
@@ -1324,7 +1352,7 @@ function render(result: ToolResult): void {
     const incomingIdentity = response.workspace?.sessionId ??
       response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
     if (incomingIdentity !== activeWorkspaceIdentity) {
-      activePropertyGroup = "recommended";
+      activePropertyGroup = response.decisionView?.presentation?.defaultGroup ?? "recommended";
       activeSort="best-match";
       activeWorkspaceIdentity = incomingIdentity;
     }

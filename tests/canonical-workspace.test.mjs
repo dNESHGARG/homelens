@@ -204,3 +204,47 @@ test("HL-020 unreported discovery and dropped known fields remain explicitly par
   assert.equal(dropped.workspace.phase,"partial");
   assert.match(dropped.workspace.discoveryLimitation,/Discovered fields not fully transferred/);
 });
+
+// Synthetic reproduction: two retained homes, no recommendation because
+// transaction/status is unknown or conflicting, and a missing qualitative check.
+test("HL-020 live regression: nonempty default gallery, canonical prose and exact warning data",async()=>{
+ const {chooseGalleryGroup}=await import("../packages/application/src/decision-view.ts");
+ const a=property(1), b=property(2);
+ a.dossier.claims=[claim("1","listingStatus","Active","market"),claim("1","askingPrice",2400000,"price"),claim("1","patio","Patio")];
+ b.dossier.claims=[claim("2","listingStatus","For sale","market"),claim("2","listingStatus","Sold","market","Another publisher"),claim("2","askingPrice",1295000,"price")];
+ const r=submitHomeSearch(input([a,b]));const s=payload(r);
+ assert.equal(s.decisionView.counts.recommended,0);
+ assert.equal(s.decisionView.counts.eligible,0);
+ assert.equal(s.decisionView.presentation.defaultGroup,"unknown-status");
+ assert.equal(s.decisionView.groups["unknown-status"].length,2);
+ assert.match(s.decisionSummary.text,/No recommended source-reported opportunities yet/);
+ assert.match(s.decisionSummary.text,/Saved alternative, not recommended/);
+ assert.match(s.decisionSummary.text,/transaction is not established/);
+ assert.match(s.decisionSummary.text,/Listing-status reports conflict/);
+ assert.match(s.decisionSummary.text,/Patio: not established/);
+ assert.match(s.decisionSummary.text,/currency unknown/);
+ assert.ok(r.content[0].text.startsWith("USER-FACING CANONICAL SUMMARY"));
+ assert.ok(r.content[0].text.includes(s.decisionSummary.text));
+ assert.equal(s.decisionSummary.revision,s.workspace.revision);
+ assert.equal(s.handoffWarnings.length,3);
+ assert.equal(s.handoffWarnings[0].code,"missing-currency");
+ assert.equal(s.handoffWarnings[0].observedValue,2400000);
+ assert.equal(s.handoffWarnings[0].units,null);
+ assert.equal(s.handoffWarnings[1].code,"missing-feature-wording");
+ assert.equal(s.handoffWarnings[1].sourceText,null);
+ assert.deepEqual(payload(getHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+ const sections=[{id:"recommended",count:0},{id:"unknown-status",count:2},{id:"all",count:2}];
+ assert.equal(chooseGalleryGroup(sections,"recommended"),"unknown-status");
+ assert.equal(chooseGalleryGroup(sections,"all"),"all");
+ assert.equal(chooseGalleryGroup([{id:"recommended",count:0},{id:"sold",count:2},{id:"all",count:2}]),"all");
+ assert.equal(chooseGalleryGroup([{id:"recommended",count:1},{id:"unknown-status",count:2},{id:"all",count:3}]),"recommended");
+});
+
+test("canonical summary distinguishes recommended opportunities from fully supported requirements",()=>{
+ const r=submitHomeSearch(input([property(1,true),property(2)]));const s=payload(r);
+ assert.equal(s.decisionView.presentation.defaultGroup,"recommended");
+ assert.equal(s.decisionView.presentation.recommendedEligible,0);
+ assert.match(s.decisionSummary.text,/2 requiring further evidence/);
+ assert.match(s.decisionSummary.text,/candidate requiring verification/);
+ assert.doesNotMatch(s.decisionSummary.text,/meets all requirements/);
+});

@@ -421,6 +421,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   const recommendations = (decisionView.orders["best-match"] ?? []).map(id =>
     projectedResults.find(r=>decisionIdentity(r)===id)!);
   const text = [
+    decisionView.presentation.summary,
     "Use ONLY these canonical recommended source-reported opportunities for the default shortlist: " +
       (recommendations.map(r=>r.decision.property.address+" ("+r.eligibility+")").join("; ") || "none") +
       ". Other records remain accessible in the primary market/fit groups. Do not claim visible or rendered cards without actual widget observation.",

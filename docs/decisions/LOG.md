@@ -81,3 +81,5 @@ Approved by owner: consolidate Core and Enhanced into HomeLens. Preserve modular
 
 ### HL-020 (2026-12-18): Single initial search facade
 The collecting path protected state but host abandoned the lifecycle. Replace live begin route with atomic submit_home_search; no second initial rendering call. Keep internal staged reducer and follow-up API. Use derived partial reasons instead of requiring model to decide completeness. Provider-specific UI is host-controlled; no direct provider integration or completeness guarantee.
+
+HL-020 Test A correction: display a populated alternative group when recommendations empty, preserve user's nonempty selected filter, never reclassify alternatives as recommended. Canonical decision projection owns default group, reason codes and summary, not separate client ranking. Retain distinction between generic active and sale/rent-specific source reports. Handoff warnings expose exact saved claim fields; original live workspace was not read or changed.
