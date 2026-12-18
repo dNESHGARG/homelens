@@ -14,7 +14,8 @@ test("live HomeLens tool registry cannot route normal searches to a criteria-onl
   const widget=read("../clients/chatgpt/src.ts");
   const html=read("../clients/chatgpt/index.html");
   assert.match(server,/registerAppTool\(server, "start_home_workspace"/);
-  assert.match(server,/registerAppTool\(server, "refine_home_workspace"/);
+  assert.match(server,/server\.registerTool\("refine_home_workspace"/);
+  assert.match(server,/registerAppTool\(server, "show_home_workspace"/);
   assert.match(server,/registerAppResource\(server, WIDGET_URI/);
   assert.doesNotMatch(server,/preview_home_search|buildSearchPreview|previewInputSchema|provider-not-connected/);
   assert.doesNotMatch(widget,/preview_home_search|callServerTool\(\{ name: "preview_home_search"/);

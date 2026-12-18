@@ -196,6 +196,7 @@ async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<v
     updateStatus("Search type updated. Sourced properties and requirements were preserved.");
   } catch {
     updateStatus("Could not change search type. The previous selection is preserved.", true);
+    $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
   } finally { rankingBusy = false; }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
@@ -256,6 +257,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
     updateStatus("Could not update the ranking. Prior results were preserved. Refresh the workspace if it is stale.", true);
+    if (original.workspace) $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
     showTab("exact");
   } finally {
     rankingBusy = false;
@@ -1181,12 +1183,41 @@ function showTab(tab: string): void {
     element("p", "", descriptions[tab] || descriptions.exact)
   );
 }
+async function refreshSavedResults(): Promise<void> {
+  if (!ranking?.workspace || !connected || rankingBusy) return;
+  const sessionId = ranking.workspace.sessionId;
+  const button = $<HTMLButtonElement>("#refresh-results");
+  const feedback = $<HTMLSpanElement>("#refresh-status");
+  rankingBusy = true;
+  button.disabled = true;
+  feedback.textContent = "Refreshing…";
+  try {
+    const result = await app.callServerTool({
+      name: "get_home_workspace", arguments: { sessionId }
+    });
+    const latest = (result as ToolResult).structuredContent;
+    if (result.isError || !latest || !("kind" in latest) ||
+        latest.kind !== "ranked-sourced-properties" || latest.workspace?.sessionId !== sessionId ||
+        ranking?.workspace?.sessionId !== sessionId) throw new Error("Unexpected workspace response");
+    if (latest.workspace.revision > ranking.workspace.revision) {
+      render(result as ToolResult);
+      feedback.textContent = "Saved results updated.";
+    } else feedback.textContent = "Already up to date.";
+  } catch {
+    feedback.textContent = "Could not refresh. Previous results are unchanged.";
+  } finally {
+    button.disabled = false;
+    rankingBusy = false;
+  }
+}
+
 function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
   // Host-supplied data may arrive after the iframe mounts; avoid briefly
   // displaying the generic search preview as though it were the active workspace.
   document.body.classList.add("workspace-ready");
+  $<HTMLDivElement>("#workspace-refresh").hidden = !("kind" in response && response.kind === "ranked-sourced-properties" && response.workspace);
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
     // A new response is a new workspace (or new sourced result set); open on
     // best matches rather than inheriting a previously scrolled filter.
@@ -1242,6 +1273,7 @@ function render(result: ToolResult): void {
   // must arrive through sourced workspace tools, never an empty preview.
   updateStatus("No sourced property data was returned. Try an authorized HomeLens search.", true);
 }
+$<HTMLButtonElement>("#refresh-results").addEventListener("click", () => void refreshSavedResults());
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
   button.addEventListener("click", () => void updateTransactionIntent(button.dataset.mode as "buy" | "rent" | "both"));
 });

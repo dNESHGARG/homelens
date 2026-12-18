@@ -578,3 +578,49 @@ test("HL-013 defaults generic request to Buy but preserves explicit Buy/Rent/Bot
   assert.equal(reread.transactionIntent,"rent");
 });
 
+
+test("focused follow-up saves new cost evidence without widget metadata; explicit show preserves revision", async () => {
+  const { createHomeLensServer } = await import("../apps/mcp-server/src/server.ts");
+  const { InMemoryTransport } = await import("@modelcontextprotocol/server");
+  const { Client } = await import("@modelcontextprotocol/client");
+  const server = createHomeLensServer();
+  const client = new Client({name:"follow-up-contract-test", version:"1.0.0"});
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  try {
+    await client.connect(clientTransport);
+    const {tools} = await client.listTools();
+    const byName = new Map(tools.map(tool => [tool.name,tool]));
+    for (const name of ["get_home_workspace","refine_home_workspace"]) {
+      assert.ok(byName.has(name));
+      assert.equal(byName.get(name)._meta?.ui?.resourceUri, undefined);
+      assert.equal(byName.get(name)._meta?.["ui/resourceUri"], undefined);
+    }
+    for (const name of ["start_home_workspace","show_home_workspace"]) {
+      assert.equal(byName.get(name)._meta?.ui?.resourceUri, "ui://homelens/search.html");
+    }
+    const started = await client.callTool({name:"start_home_workspace",arguments:original()});
+    assert.equal(started.isError, undefined);
+    const initial = started.structuredContent;
+    const {sessionId,revision} = initial.workspace;
+    const saved = await client.callTool({name:"refine_home_workspace",arguments:{
+      sessionId, expectedRevision:revision, operations:[{
+        type:"attach-evidence", propertySourceId:"Harbor", propertyPublisher:"Source registry",
+        claim:{key:"hoaFee",label:"Monthly HOA dues",value:0,category:"price",units:"USD",
+          qualifier:"reported",source:initial.properties[0].source}
+      }]
+    }});
+    assert.ok(!saved.isError);
+    assert.equal(saved.structuredContent.workspace.revision, revision+1);
+    assert.deepEqual(saved.structuredContent.criteria,initial.criteria);
+    assert.equal(saved.structuredContent.properties.length,initial.properties.length);
+    const read = await client.callTool({name:"get_home_workspace",arguments:{sessionId}});
+    assert.equal(read.structuredContent.properties[0].dossier.claims[0].value,0);
+    const shown = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
+    assert.deepEqual(shown.structuredContent,read.structuredContent);
+    assert.equal(shown.structuredContent.workspace.revision,revision+1);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
