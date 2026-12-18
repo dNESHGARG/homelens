@@ -82,7 +82,7 @@ const submit = $<HTMLButtonElement>("#submit");
 const newForm = $<HTMLFormElement>("#new-criterion");
 const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
-let search: SearchState = { transaction: "both", city: "", criteria: cloneDefaults() };
+let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
 let activeTab = "exact";
 let connected = false;
 let requestPending = false;
@@ -328,15 +328,23 @@ function renderRanking(): void {
     return classifyTransaction(property);
   };
   for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
+  // The segmented control filters presentation only. Every handed-off record
+  // remains in ranking.properties and its complete source dossier.
+  const intent = ranking.transactionIntent ?? "buy";
+  const transactionVisible = ranking.results.filter(result => {
+    if (intent === "both") return true;
+    const kind = classifyResult(result);
+    return kind === "both" || (intent === "buy" ? kind === "sale" : kind === "rental");
+  });
   const sections = [
     {id: "eligible" as const, label: "Physical matches", count:
-      ranking.results.filter(r => r.eligibility === "eligible").length},
+      transactionVisible.filter(r => r.eligibility === "eligible").length},
     {id: "needs-verification" as const, label: "Needs evidence", count:
-      ranking.results.filter(r => r.eligibility === "needs-verification").length},
+      transactionVisible.filter(r => r.eligibility === "needs-verification").length},
     {id: "known-mismatch" as const, label: "Falls short", count:
-      ranking.results.filter(r => r.eligibility === "known-mismatch" ||
+      transactionVisible.filter(r => r.eligibility === "known-mismatch" ||
         r.eligibility === "excluded").length},
-    {id: "all" as const, label: "All candidates", count: ranking.results.length}
+    {id: "all" as const, label: "All in view", count: transactionVisible.length}
   ];
   const currentSection = sections.find(section => section.id === activePropertyGroup)!;
   const availableSection = currentSection.count > 0 ? currentSection :
@@ -344,7 +352,7 @@ function renderRanking(): void {
     sections.find(section => section.id === "known-mismatch" && section.count > 0) ??
     sections[3];
   activePropertyGroup = availableSection.id;
-  const visibleResults = ranking.results.filter(result =>
+  const visibleResults = transactionVisible.filter(result =>
     activePropertyGroup === "all" ||
     (activePropertyGroup === "known-mismatch"
       ? result.eligibility === "known-mismatch" || result.eligibility === "excluded"
@@ -369,7 +377,7 @@ function renderRanking(): void {
   // complete cards/dossier or asserts that a listing is still available.
   const decisionBrief = element("section", "decision-brief");
   decisionBrief.append(element("strong", "", "At a glance"));
-  const best = ranking.results.slice(0, 2);
+  const best = transactionVisible.slice(0, 2);
   for (const item of best) {
     const property = ranking.properties.find(p =>
       p.source.publisher === item.decision.property.provider &&
@@ -446,8 +454,10 @@ function renderRanking(): void {
   if (!best.length) decisionBrief.append(element("p", "helper",
     "No sourced candidates in this comparison."));
   const opportunityPolicy = element("p", "helper",
-    "Prioritized by physical fit, preferred features, then source-reported opportunity. " +
-    "Availability is not confirmed.");
+    "Physical fit, preferences and source-reported opportunity determine order. " +
+    (intent === "both" ? "Showing all supplied transaction types." :
+    "Buy/Rent changes which sourced properties are shown, not what is retained.") +
+    " Availability remains unconfirmed.");
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
@@ -1005,11 +1015,14 @@ function renderRanking(): void {
     investigationBody.append(history);
   }
   investigation.append(investigationBody);
-  const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
+  const counts = element("p", "helper",
+    ranking.results.length + " property records preserved in this workspace. " +
+    transactionCounts.sale + " source-supported purchase · " +
     transactionCounts.rental + " rental · " + transactionCounts.both +
-    " both · " + transactionCounts.unknown +
-    " transaction type unconfirmed. All " + ranking.results.length +
-    " records remain available in the All tab and discovery trail.");
+    " both · " + transactionCounts.unknown + " transaction type unconfirmed. " +
+    transactionVisible.length + " shown in " + (intent === "buy" ? "Buy" :
+      intent === "rent" ? "Rent" : "Both") + " view. " +
+    "Choose Both to reveal records with unconfirmed transaction types; no records are deleted.");
   const orderExplainer = opportunityPolicy;
   const provenanceDisclosure = element("details", "on-demand-section provenance-disclosure");
   provenanceDisclosure.append(element("summary", "", "Search coverage & evidence policy · See details"));
