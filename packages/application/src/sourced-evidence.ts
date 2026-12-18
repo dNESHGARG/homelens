@@ -273,6 +273,8 @@ export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
 export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   const data = sourcedRankingInputSchema.parse(input);
+  // Host inference must not silently narrow a search. Explicit user intent is required.
+  if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "both";
   const criteria = data.criteria as PropertyCriterion[];
   const decisions = data.properties.map(item => evaluatePropertyDecision(toRecord(item), criteria, data.reviewedAt));
   const ranked = rankPropertyDecisions(decisions, criteria);
