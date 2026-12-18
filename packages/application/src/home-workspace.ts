@@ -167,6 +167,7 @@ function output(id: string, workspace: Workspace) {
 
 export function startHomeWorkspace(raw: SourcedRankingInput) {
   const input = sourcedRankingInputSchema.parse(raw);
+  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "both";
   prune();
   const id = randomUUID();
   const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now(), attempts: [] };
@@ -245,6 +246,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (operation.weight !== undefined) criterion.weight = operation.weight;
     } else if (operation.type === "set-transaction") {
       next.transactionIntent = operation.transactionIntent;
+      next.transactionIntentConfirmedByUser = true;
     } else if (operation.type === "record-investigation-attempt") {
       const knownProperty = next.properties.some(p =>
         p.source.recordId === operation.propertySourceId &&
