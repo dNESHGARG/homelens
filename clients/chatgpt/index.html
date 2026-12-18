@@ -243,6 +243,12 @@ body:not(.workspace-ready)::before{
 .property-card .property-market{margin:4px 0 6px}
 .property-card .property-opportunity{margin:5px 0 8px}
 .property-card .evidence-body .evidence-chip{margin-top:9px}
+/* Expand/collapse is progressive disclosure, not an evidence lookup gate. */
+.on-demand-section{border:1px solid var(--line);border-radius:11px;margin:11px 0;padding:10px 12px}
+.on-demand-section>summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:700;line-height:1.5}
+.on-demand-section[open]>summary{margin-bottom:10px}
+.on-demand-section .compact-evidence-list{margin-top:0}
+.on-demand-section .helper{margin:7px 0}
 /* HL-012: inspection-friendly discovery and source-retention audit. */
 .discovery-audit{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:left}
 .discovery-audit>summary{cursor:pointer;font-size:12px;font-weight:750}
