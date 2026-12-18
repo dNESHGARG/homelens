@@ -167,7 +167,7 @@ function output(id: string, workspace: Workspace) {
 
 export function startHomeWorkspace(raw: SourcedRankingInput) {
   const input = sourcedRankingInputSchema.parse(raw);
-  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "both";
+  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   prune();
   const id = randomUUID();
   const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now(), attempts: [] };
