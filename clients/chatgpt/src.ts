@@ -275,15 +275,10 @@ function rankCriterionLabel(criterion: RankCriterion): string {
   }
   return criterion.target.trim() || criterion.userText.trim() || "Requirement";
 }
-function renderRanking(): void {
-  if (!ranking) return;
-  const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
-  const notice = element("p", "helper",
-    "Property facts are caller-supplied, not independently checked. " +
-    "Listing availability is only source-reported when attributed.");
+/** Renders the editable criteria rail without participating in ranking logic. */
+function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
   const criteriaPanel = element("div", "compact-evidence-list");
-  for (const criterion of ranking.criteria) {
+  for (const criterion of current.criteria) {
     const row = element("div", "compact-evidence-row");
     const top = element("div", "evidence-headline");
     const title = rankCriterionLabel(criterion);
@@ -296,7 +291,7 @@ function renderRanking(): void {
     }
     selector.addEventListener("change", () => {
       if (!ranking || rankingBusy) return;
-      const modified = ranking.criteria.map(item => item.id === criterion.id
+      const modified = current.criteria.map(item => item.id === criterion.id
         ? {...item, importance: selector.value as Importance} : item);
       void updateRankedCriteria(modified);
     });
@@ -313,12 +308,23 @@ function renderRanking(): void {
   criteriaDisclosure.addEventListener("toggle", () => {
     requirementsExpanded = criteriaDisclosure.open;
   });
-  if (ranking.criteria.length <= 5) criteriaDisclosure.classList.add("criteria-compact");
+  if (current.criteria.length <= 5) criteriaDisclosure.classList.add("criteria-compact");
   criteriaDisclosure.append(element("summary", "",
-    "Search requirements · " + ranking.criteria.filter(c => c.importance === "must").length +
-    " must-have · " + ranking.criteria.filter(c => c.importance === "prefer").length +
+    "Search requirements · " + current.criteria.filter(c => c.importance === "must").length +
+    " must-have · " + current.criteria.filter(c => c.importance === "prefer").length +
     " preferred"));
   criteriaDisclosure.append(criteriaPanel);
+  return criteriaDisclosure;
+}
+
+function renderRanking(): void {
+  if (!ranking) return;
+  const results = $<HTMLDivElement>("#results");
+  const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
+  const notice = element("p", "helper",
+    "Property facts are caller-supplied, not independently checked. " +
+    "Listing availability is only source-reported when attributed.");
+  const criteriaDisclosure = renderRankedFilters(ranking);
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
   const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "both" | "unknown" => {
