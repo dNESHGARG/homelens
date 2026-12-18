@@ -60,6 +60,10 @@ type RankingOutput = {
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
     preferenceFit: { percent: number | null; supportedWeight: number; possibleWeight: number; unresolvedWeight: number };
     source: { url: string; publisher: string; observedAt: string };
+    opportunity?: { status: string; actionable: boolean; statusRank: number;
+      ageDays: number | null; publisher: string | null;
+      observedAt: string | null; sourceUrl: string | null;
+      qualifier: "source-reported" };
     reasons: string[];
   }[];
 };
@@ -352,6 +356,63 @@ function renderRanking(): void {
     });
     categoryTabs.append(tab);
   }
+  // A compact, source-attributed decision brief. It never replaces the
+  // complete cards/dossier or asserts that a listing is still available.
+  const decisionBrief = element("section", "decision-brief");
+  decisionBrief.append(element("strong", "", "At a glance"));
+  const best = ranking.results.slice(0, 2);
+  const bestLabels = best.map(item => {
+    const openMust = item.decision.criteria.filter(d =>
+      d.criterion.importance === "must" &&
+      (d.status === "unknown" || d.status === "conflicting")).length;
+    const missingMust = item.decision.criteria.filter(d =>
+      d.criterion.importance === "must" && d.status === "contradicted").length;
+    const reportedOpportunity = item.opportunity;
+    const statusText = reportedOpportunity?.status === "sale-reported" ?
+      "sale listing reported" : reportedOpportunity?.status === "rental-reported" ?
+      "rental listing reported" : reportedOpportunity?.status === "pending" ?
+      "pending (reported)" : reportedOpportunity?.status === "sold" ?
+      "sold (reported)" : reportedOpportunity?.status === "off-market" ?
+      "off market (reported)" : "availability unknown or conflicting";
+    return item.decision.property.address +
+      " · " + statusText +
+      (missingMust ? " · " + missingMust + " unmet requirement(s)" : "") +
+      (openMust ? " · " + openMust + " must-have(s) need evidence" : "");
+  });
+  for (const line of bestLabels) decisionBrief.append(element("p", "helper", line));
+  const topHomes = best.map(result => ranking!.properties.find(property =>
+    property.source.publisher === result.decision.property.provider &&
+    property.source.recordId === result.decision.property.sourceId));
+  const reliablePrice = (property: RankProperty | undefined) => {
+    const claims = (property?.dossier?.claims ?? []).filter(c =>
+      c.key === "askingPrice" && c.category === "price" &&
+      typeof c.value === "number" && c.qualifier !== "historical" &&
+      c.qualifier !== "conflicting" && c.qualifier !== "unverified" &&
+      /^[A-Z]{3}$/.test(c.units?.trim().toUpperCase() ?? ""));
+    if (claims.length !== 1) return null;
+    return { amount: claims[0].value as number,
+      currency: claims[0].units!.trim().toUpperCase() };
+  };
+  if (topHomes.length === 2) {
+    const first = reliablePrice(topHomes[0]), second = reliablePrice(topHomes[1]);
+    if (first && second && first.currency === second.currency &&
+        first.amount !== second.amount) {
+      const delta = Math.abs(first.amount - second.amount);
+      const lower = first.amount < second.amount ? topHomes[0]! : topHomes[1]!;
+      const formatted = new Intl.NumberFormat("en-US", {
+        style:"currency",currency:first.currency,maximumFractionDigits:0
+      }).format(delta);
+      decisionBrief.append(element("p", "decision-tradeoff",
+        lower.address + " has a " + formatted +
+        " lower source-reported asking price than the other highlighted home. " +
+        "Neither price nor availability has been independently verified."));
+    }
+  }
+  if (!best.length) decisionBrief.append(element("p", "helper",
+    "No sourced candidates in this comparison."));
+  const opportunityPolicy = element("p", "helper",
+    "Prioritized by physical fit, preferred features, then source-reported opportunity. " +
+    "Availability is not confirmed.");
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
@@ -413,6 +474,25 @@ function renderRanking(): void {
       transactionKind === "rental" ? "Rental candidate" :
       transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
     content.append(element("p", "property-market", transactionLabel));
+    if (result.opportunity) {
+      const o = result.opportunity;
+      const description = o.status === "sale-reported" ? "For sale (source-reported)" :
+        o.status === "rental-reported" ? "For rent (source-reported)" :
+        o.status === "pending" ? "Pending (source-reported)" :
+        o.status === "sold" ? "Sold (source-reported)" :
+        o.status === "off-market" ? "Off market (source-reported)" :
+        o.status === "conflicting" ? "Conflicting listing-status reports" :
+        "Availability not established";
+      const info = element("p", "property-opportunity", description +
+        (o.publisher ? " · " + o.publisher : ""));
+      if (o.sourceUrl) {
+        const ref = element("a", "", "Listing source");
+        ref.href = o.sourceUrl; ref.target = "_blank";
+        ref.rel = "noopener noreferrer";
+        info.append(" · ", ref);
+      }
+      content.append(info);
+    }
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
     const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
@@ -838,12 +918,9 @@ function renderRanking(): void {
     " both · " + transactionCounts.unknown +
     " transaction type unconfirmed. All " + ranking.results.length +
     " records remain available in the All tab and discovery trail.");
-  const orderExplainer = element("p", "helper",
-    "Order: physical requirements first, then supported preferences. " +
-    "Ties use stable source identities, not cheapest price. " +
-    "Reported sale/rental availability is separate from physical eligibility.");
-  results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, orderExplainer,
-    galleryControls, list, counts, investigation, auditPanel);
+  const orderExplainer = opportunityPolicy;
+  results.replaceChildren(heading, notice, criteriaPanel, decisionBrief, categoryTabs,
+    orderExplainer, galleryControls, list, counts, investigation, auditPanel);
   refreshNavigation();
 }
 
