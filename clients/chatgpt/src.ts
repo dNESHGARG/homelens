@@ -68,7 +68,7 @@ type RankingOutput = {
     reasons: string[];
   }[];
 };
-type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent" | "both"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
+type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -186,7 +186,7 @@ async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<v
       }
     });
     if (result.isError) throw new Error("Transaction update failed");
-    const updated = (result as PreviewResult).structuredContent;
+    const updated = (result as ToolResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected workspace response");
     ranking = updated;
@@ -246,7 +246,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     if (!updates.length && original.workspace) return;
     const output = await app.callServerTool(tool);
     if (output.isError) throw new Error("HomeLens could not update the workspace");
-    const updated = (output as PreviewResult).structuredContent;
+    const updated = (output as ToolResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected ranking result");
     ranking = updated;
@@ -1184,7 +1184,7 @@ function showTab(tab: string): void {
     element("p", "", descriptions[tab] || descriptions.exact)
   );
 }
-function render(result: PreviewResult): void {
+function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
   // Host-supplied data may arrive after the iframe mounts; avoid briefly
@@ -1305,7 +1305,7 @@ $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   if (!context?.availableDisplayModes?.includes(desired)) return;
   await app.requestDisplayMode({ mode: desired });
 });
-app.ontoolresult = value => render(value as PreviewResult);
+app.ontoolresult = value => render(value as ToolResult);
 renderCriteria();
 app.connect().then(() => {
   applyHostAppearance(app.getHostContext());
