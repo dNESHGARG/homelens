@@ -19,7 +19,14 @@ export function hasPositiveFeatureReport(claims: readonly PropertyClaim[], featu
   if (!term) return false;
   return claims.some(claim => {
     if (claim.category !== "feature" || claim.value === false) return false;
-    if (typeof claim.value === "string" && negative.test(claim.value.trim())) return false;
+    if (typeof claim.value === "string") {
+      const value = claim.value.trim();
+      if (negative.test(value)) return false;
+      // A denial of the named feature is negative evidence, not a report.
+      const denied = /\b(?:no|without|lacks|does not have|not present)\b/i.test(value);
+      if (denied && new RegExp("\\b" + term.replace(/[^a-z0-9]/g,"") + "\\b","i").test(value))
+        return false;
+    }
     const keyAndLabel = (claim.key + " " + claim.label).toLowerCase();
     if (keyAndLabel.includes(term)) return claim.value !== 0;
     return typeof claim.value === "string" && claim.value.toLowerCase().includes(term) &&
