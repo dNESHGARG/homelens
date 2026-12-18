@@ -162,13 +162,11 @@ export function createHomeLensServer(): McpServer {
       }]
     }));
 
-  registerAppTool(server, "preview_home_search", {
-    title: "Review HomeLens search criteria",
-    description: "Review a user's fully editable buy/rent criteria and show the interactive HomeLens interface. This is a preview only, not a live listing search.",
-    inputSchema: previewInputSchema,
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    _meta: { ui: { resourceUri: WIDGET_URI } }
-  }, async (input) => buildSearchPreview(input));
+  // Criteria-only preview intentionally is not an MCP search tool.
+  // It previously caused ordinary home-search requests to render an empty,
+  // legacy "No live source" screen instead of sourced HomeLens results.
+  // Keep buildSearchPreview as a local/test helper, not a discoverable tool.
+
   server.registerTool("review_sourced_properties", {
     title: "Review source-linked property evidence",
     description: "Evaluate 1–3 property records already observed in legitimate HTTPS source pages supplied explicitly by the caller. Source URL, publisher, source observation time and individual reported attributes are required. HomeLens does not open pages, inspect photographs, fetch new listings or establish active availability. Returns source-linked results for ChatGPT-native presentation, without a custom widget.",
