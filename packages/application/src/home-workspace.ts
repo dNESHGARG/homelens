@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { buildRankedSourcedProperties, sourcedRankingInputSchema, dossierClaimSchema } from "./sourced-evidence.ts";
+import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
@@ -145,7 +145,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
-      "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. " +
+      "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. Append new discoveries with append-discovery batches; retain omitted candidate metadata and existing observations. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
       ". No new listing discovery or independent source verification. " +
       "INVESTIGATION PLAN (up to 3, using the host's authorized public-search tools, not an MCP lookup): " +
@@ -167,7 +167,7 @@ function output(id: string, workspace: Workspace) {
 }
 
 export function startHomeWorkspace(raw: SourcedRankingInput) {
-  const input = sourcedRankingInputSchema.parse(raw);
+  const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   prune();
   const id = randomUUID();
@@ -220,10 +220,15 @@ const recordAttempt = z.object({
   criterionId: z.string().trim().min(1),
   outcome: z.enum(["not-found", "source-inaccessible"])
 }).strict();
+const appendDiscovery = z.object({
+  type: z.literal("append-discovery"),
+  properties: z.array(suppliedSourcePropertySchema).max(12).default([]),
+  candidates: z.array(discoveryCandidateSchema).max(100).default([])
+}).strict().refine(op => op.properties.length + op.candidates.length > 0, "Empty discovery batch");
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -289,6 +294,38 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
         outcome: operation.outcome,
         checkedAt: new Date().toISOString()
       });
+    } else if (operation.type === "append-discovery") {
+      // Merge by the same source identity used by ranking. A metadata entry
+      // may be promoted to a full property, but existing facts are not replaced.
+      const propertyKey = (p: SourcedRankingInput["properties"][number]) =>
+        p.source.publisher + ":" + p.source.recordId;
+      type Candidate = z.infer<typeof discoveryCandidateSchema>;
+      const key = (c: Candidate) => c.publisher + ":" + c.recordId;
+      const ledger = new Map<string, Candidate>(
+        (next.discoveryAudit?.candidates ?? []).map(c => [key(c), c]));
+      const coverageIncomplete = !next.discoveryAudit || !!next.discoveryAudit.coverageIncomplete ||
+        next.properties.some(p => !ledger.has(propertyKey(p)));
+      const merge = (c: Candidate) => {
+        const prior = ledger.get(key(c));
+        if (prior && prior.address.trim().toLowerCase() !== c.address.trim().toLowerCase())
+          throw new Error("Conflicting address for discovery identity");
+        ledger.set(key(c), prior ? {
+          ...c, ...prior,
+          discoveredFields: [...new Set([...prior.discoveredFields, ...c.discoveredFields])]
+        } : c);
+      };
+      for (const p of operation.properties) {
+        if (next.properties.some(existing => propertyKey(existing) === propertyKey(p)))
+          throw new Error("Property already retained; attach evidence rather than overwrite");
+        next.properties.push(p);
+      }
+      for (const c of operation.candidates) merge(c);
+      for (const p of next.properties) {
+        merge({ address: p.address, publisher: p.source.publisher,
+          recordId: p.source.recordId, sourceUrl: p.source.url,
+          observedAt: p.source.observedAt, discoveredFields: [] });
+      }
+      next.discoveryAudit = { candidates: [...ledger.values()], coverageIncomplete };
     } else if (operation.type === "attach-evidence") {
       const property = next.properties.find(p =>
         p.source.recordId === operation.propertySourceId &&
@@ -313,7 +350,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
     }
   }
   // Parse and evaluate before committing: errors cannot corrupt the prior session.
-  const valid = sourcedRankingInputSchema.parse(next);
+  const valid = accumulatedRankingInputSchema.parse(next);
   buildRankedSourcedProperties(valid);
   const updated: Workspace = { input: clone(valid), originalCriteria: current.originalCriteria, revision: current.revision + 1, updatedAt: Date.now(), attempts };
   sessions.delete(data.sessionId);
