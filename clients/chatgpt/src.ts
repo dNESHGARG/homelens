@@ -91,6 +91,8 @@ let ranking: RankingOutput | undefined;
 let rankingBusy = false;
 let activePropertyGroup: "eligible" | "needs-verification" | "known-mismatch" | "all" = "eligible";
 let activeWorkspaceIdentity = "";
+let requirementsExpanded = true;
+let researchExpanded = false;
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -304,10 +306,15 @@ function renderRanking(): void {
   // Expanding this view reveals cached workspace facts and does not block new
   // host-authorized source investigations or subsequent evidence attachments.
   const criteriaDisclosure = element("details", "on-demand-section criteria-disclosure");
+  criteriaDisclosure.open = requirementsExpanded;
+  criteriaDisclosure.addEventListener("toggle", () => {
+    requirementsExpanded = criteriaDisclosure.open;
+  });
+  if (ranking.criteria.length <= 5) criteriaDisclosure.classList.add("criteria-compact");
   criteriaDisclosure.append(element("summary", "",
     "Search requirements · " + ranking.criteria.filter(c => c.importance === "must").length +
     " must-have · " + ranking.criteria.filter(c => c.importance === "prefer").length +
-    " preferred · See details"));
+    " preferred"));
   criteriaDisclosure.append(criteriaPanel);
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
@@ -906,7 +913,7 @@ function renderRanking(): void {
   galleryControls.append(galleryTitle, actions);
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
-  auditPanel.append(element("summary", "", "Discovery trail · " +
+  auditPanel.append(element("summary", "", "Homes found & saved · " +
     (audit && audit.discovered !== null
       ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
       : ranking.properties.length + " retained · discovery totals unknown")));
@@ -916,8 +923,7 @@ function renderRanking(): void {
   const auditBody = element("div", "discovery-audit-body");
   if (!audit || audit.status === "not-provided") {
     auditBody.append(element("p", "helper",
-      "Discovery inventory not supplied by ChatGPT. HomeLens retained " +
-      ranking.properties.length + " handed-off properties; total discovered and omissions cannot be verified."));
+      ranking.properties.length + " homes are saved here. The total number found during discovery wasn't reported, so search completeness is unknown."));
   } else {
     const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
       " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
@@ -958,14 +964,14 @@ function renderRanking(): void {
       c.criterion.importance === "must" &&
       (c.status === "unknown" || c.status === "conflicting")).length, 0);
   investigation.append(element("summary", "",
-    "Evidence to verify" + (unknownMust ? " · " + unknownMust + " unresolved checks" : "")));
+    "What still needs checking" + (unknownMust ? " · " + unknownMust : "")));
   const investigationBody = element("div", "discovery-audit-body");
   investigationBody.append(element("p", "helper",
-    "Listing claims are not independent confirmation."));
+    "A listing can mention a feature without independently establishing it."));
   if (!ranking.workspace) {
     investigationBody.append(element("p", "helper", "Research history unavailable."));
   } else if (plan.length) {
-    investigationBody.append(element("strong", "", "Next checks"));
+    investigationBody.append(element("strong", "", "Priority checks"));
     for (const task of plan) {
       const row = element("div", "investigation-task");
       row.append(element("span", "", task.propertyAddress + " · " + task.requirement));
@@ -977,7 +983,7 @@ function renderRanking(): void {
         item.propertySourceId === task.propertySourceId &&
         item.criterionId === task.criterionId);
       row.append(element("p", "helper", !sourceFound ?
-        "No supporting evidence established" :
+        "No reliable supporting report yet" :
         corroboration && corroboration.distinctPublishers >= 2 ?
           "Multiple publishers report this; independence not established" :
           "One publisher reports this; corroboration needed"));
@@ -1033,10 +1039,30 @@ function renderRanking(): void {
     "Unconfirmed transaction types are shown with a caveat. No records are deleted.");
   const orderExplainer = opportunityPolicy;
   const provenanceDisclosure = element("details", "on-demand-section provenance-disclosure");
-  provenanceDisclosure.append(element("summary", "", "Search coverage & evidence policy · See details"));
+  provenanceDisclosure.append(element("summary", "", "How reliable is this information?"));
   provenanceDisclosure.append(notice, counts);
-  results.replaceChildren(heading, decisionBrief, categoryTabs,
-    galleryControls, list, criteriaDisclosure, investigation, auditPanel, provenanceDisclosure);
+  // Research is important, but three full technical panels are not the
+  // primary decision interface. Keep all data available on demand.
+  const research = element("details", "research-hub");
+  research.open = researchExpanded;
+  research.addEventListener("toggle", () => { researchExpanded = research.open; });
+  const researchSummary = element("summary", "research-hub-title");
+  researchSummary.append(element("strong", "", "Research & sources"));
+  const researchStats = element("span", "research-hub-stats",
+    (unknownMust ? unknownMust + " to check" : "No outstanding must-have checks") +
+    " · " + ranking.properties.length + " homes saved" +
+    (audit?.discovered === null || !audit ? " · coverage incomplete" : ""));
+  researchSummary.append(researchStats);
+  research.append(researchSummary);
+  const researchContents = element("div", "research-hub-content");
+  const researchIntro = element("p", "helper",
+    unknownMust
+      ? "Some home features still need stronger evidence. Explore the checks, sources and search coverage below."
+      : "Explore the original sources and search coverage for these homes.");
+  researchContents.append(researchIntro, investigation, auditPanel, provenanceDisclosure);
+  research.append(researchContents);
+  results.replaceChildren(criteriaDisclosure, heading, decisionBrief, categoryTabs,
+    galleryControls, list, research);
   refreshNavigation();
 }
 
