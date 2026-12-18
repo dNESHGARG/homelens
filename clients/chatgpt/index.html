@@ -246,6 +246,40 @@ body:not(.workspace-ready)::before{
 /* Never flash the legacy criteria editor before an MCP result arrives. */
 body:not(.workspace-ready) .shell{display:none}
 body:not(.workspace-ready) .top{margin-bottom:0}
+/* High-priority filters: expanded by default, user can collapse. */
+.criteria-disclosure{margin:0 0 14px}
+.criteria-disclosure .compact-evidence-list{margin-top:12px}
+.criteria-disclosure.criteria-compact .compact-evidence-list{
+ display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;
+ scroll-snap-type:x proximity;padding:3px 1px 9px;border:0;border-radius:0;
+ scrollbar-width:thin
+}
+.criteria-disclosure.criteria-compact .compact-evidence-row{
+ flex:0 0 clamp(200px,34%,280px);min-width:0;scroll-snap-align:start;
+ border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+ background:var(--panel)
+}
+.criteria-disclosure.criteria-compact .evidence-headline{
+ flex-wrap:wrap;align-items:start;gap:10px;margin:0
+}
+.criteria-disclosure.criteria-compact .evidence-headline .criterion-title{
+ flex:1 1 120px;min-width:0;overflow-wrap:anywhere;line-height:1.4
+}
+.criteria-disclosure.criteria-compact .evidence-headline select{
+ max-width:100%;font-size:11px
+}
+@media(max-width:640px){
+ .criteria-disclosure.criteria-compact .compact-evidence-row{flex-basis:min(80%,250px)}
+}
+.research-hub{margin:16px 0 4px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.research-hub>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer}
+.research-hub>summary::-webkit-details-marker{display:none}
+.research-hub>summary:before{content:"›";font-size:19px;line-height:1;color:var(--muted)}
+.research-hub[open]>summary:before{content:"⌄"}
+.research-hub-title>strong{font-size:13px;flex:1}
+.research-hub-stats{font-size:11px;color:var(--muted);text-align:right}
+.research-hub-content{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.research-hub-content .discovery-audit,.research-hub-content .on-demand-section{margin:8px 0}
 /* Expand/collapse is progressive disclosure, not an evidence lookup gate. */
 .on-demand-section{border:1px solid var(--line);border-radius:11px;margin:11px 0;padding:10px 12px}
 .on-demand-section>summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:700;line-height:1.5}
