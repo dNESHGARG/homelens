@@ -63,3 +63,6 @@ Keep the initial handoff small while permitting bounded append batches and retai
 
 ## 2026-12-18 — Decision-first property cards
 Show named criterion-level outcomes rather than only aggregate counts so users can scan exact trade-offs without opening evidence. Use the canonical evaluation, not a new UI inference; preserve all original evidence and separate mandatory and preferred checks. Do not require a new search or remove excluded properties. Context-adaptive inline views remain #36; conversational consistency remains #38.
+
+## 2026-12-18 — Discovery quality is distinct from handoff retention
+Record bounded host-reported search passes independently from ranked records to detect reported identities not accounted for in the inventory. Never confuse all recorded identities with full market recall or independent source verification. Search broadly on supported numeric constraints, then target qualitative features and complementary authorized sources; evaluate original requirements only after retrieval. Preserve metadata-only and off-market candidates. Successful reads renew the inactivity window without changing the revision. Expired session recovery must be explicitly partial and user-approved; no silent state replacement or new durable storage in this increment. Traces contain caller-reported source identities only; do not persist live search data in Git.

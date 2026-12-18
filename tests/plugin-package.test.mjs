@@ -40,3 +40,13 @@ test("basic home searches are a seamless host-discovery to HomeLens workspace ex
   assert.match(server,/registerAppTool\(server, "start_home_workspace"/);
   assert.doesNotMatch(server,/registerAppTool\(server, "preview_home_search"/);
 });
+
+test("host discovery instructions distinguish broad, targeted and complementary retrieval from evaluation and reconciliation",()=>{
+  const skill=readFileSync(file("skills/home-search/SKILL.md"),"utf8");
+  const server=readFileSync(new URL("../apps/mcp-server/src/server.ts",import.meta.url),"utf8");
+  for(const text of [skill,server]){
+    assert.match(text,/broad/i); assert.match(text,/targeted/i); assert.match(text,/complementary/i);
+    assert.match(text,/discoveryPasses/); assert.match(text,/unaccounted/);
+    assert.match(text,/WORKSPACE_UNAVAILABLE/); assert.match(text,/combinedBedrooms/);
+  }
+});

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { discoveryPassesSchema } from "./discovery-receipt.ts";
 import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
@@ -140,10 +141,22 @@ function output(id: string, workspace: Workspace) {
         "If still not established, retain needs-verification.",
       automaticLookupPerformed: false
     }));
+  const receipt = ranked.structuredContent.discoveryReceipt;
+  const discoverySummary = " Discovery receipt: " + receipt.fullRecords +
+    " full records, " +receipt.metadataOnly + " metadata-only identities. " +
+    (receipt.traceReported
+      ? receipt.reportedPassIdentities + " distinct identities reported by search passes; " +
+        receipt.unaccounted.length + " not yet saved as records or metadata. " +
+        (receipt.unaccounted.length ? "Reconcile these gaps before reporting completed handoff: " +
+          receipt.unaccounted.map(item => item.publisher + "/" + item.recordId).join(", ") + ". " : "")
+      : "No search-pass trace supplied; search coverage cannot be assessed. ") +
+    (receipt.unreportedPassKinds.length
+      ? "Unreported initial search passes: " + receipt.unreportedPassKinds.join(", ") + ". " : "") +
+    "Overall market coverage and relevant-property recall remain unknown.";
   return {
     content: [{ type: "text" as const, text:
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
-      ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
+      ". " + ranked.structuredContent.results.length + " sourced properties retained. " + discoverySummary + " " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
       "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. Append new discoveries with append-discovery batches; retain omitted candidate metadata and existing observations. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
@@ -223,8 +236,9 @@ const recordAttempt = z.object({
 const appendDiscovery = z.object({
   type: z.literal("append-discovery"),
   properties: z.array(suppliedSourcePropertySchema).max(12).default([]),
-  candidates: z.array(discoveryCandidateSchema).max(100).default([])
-}).strict().refine(op => op.properties.length + op.candidates.length > 0, "Empty discovery batch");
+  candidates: z.array(discoveryCandidateSchema).max(100).default([]),
+  passes: discoveryPassesSchema.default([])
+}).strict().refine(op => op.properties.length + op.candidates.length + op.passes.length > 0, "Empty discovery batch");
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
@@ -235,12 +249,18 @@ export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }
 function requireWorkspace(id: string): Workspace {
   prune();
   const workspace = sessions.get(id);
-  if (!workspace) throw new Error("HomeLens workspace not found or expired. Re-submit sourced observations to start again.");
+  if (!workspace) throw new Error("WORKSPACE_UNAVAILABLE: HomeLens workspace not found or expired. No changes were saved. Do not claim earlier records or new discoveries are saved. Offer an explicitly labeled partial recovery using available attributable observations and user approval; otherwise offer a new search.");
   return workspace;
 }
 export function getHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const data = getWorkspaceInputSchema.parse(raw);
-  return output(data.sessionId, requireWorkspace(data.sessionId));
+  const session = requireWorkspace(data.sessionId);
+  // Reading a live workspace renews its inactivity window and LRU recency.
+  // This is session housekeeping, not a change to user data or revision.
+  session.updatedAt = Date.now();
+  sessions.delete(data.sessionId);
+  sessions.set(data.sessionId, session);
+  return output(data.sessionId, session);
 }
 export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>) {
   const data = refineWorkspaceInputSchema.parse(raw);
@@ -326,6 +346,9 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
           observedAt: p.source.observedAt, discoveredFields: [] });
       }
       next.discoveryAudit = { candidates: [...ledger.values()], coverageIncomplete };
+      if (operation.passes.length) next.discoveryPasses = discoveryPassesSchema.parse([
+        ...(next.discoveryPasses ?? []), ...operation.passes
+      ]);
     } else if (operation.type === "attach-evidence") {
       const property = next.properties.find(p =>
         p.source.recordId === operation.propertySourceId &&

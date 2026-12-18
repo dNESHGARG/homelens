@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { discoveryPassesSchema, reconcileDiscovery } from "./discovery-receipt.ts";
 import { evaluatePropertyDecision } from "./property-decision.ts";
 import { compareProperties } from "./property-comparison.ts";
 import { rankPropertyDecisions } from "./personalized-ranking.ts";
@@ -317,6 +318,7 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
     new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
     "Each supplied record needs a distinct source identity"),
   discoveryAudit: discoveryAuditSchema.optional(),
+  discoveryPasses: discoveryPassesSchema.optional(),
   transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
   transactionIntentConfirmedByUser: z.boolean().optional()
 });
@@ -393,6 +395,8 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       properties: data.properties,
       reviewedAt: data.reviewedAt,
       discoveryAudit: summarizeDiscovery(data.properties, data.discoveryAudit),
+      discoveryReceipt: reconcileDiscovery(data.properties.map(p => p.source),
+        data.discoveryAudit?.candidates ?? [], data.discoveryPasses),
       transactionIntent: data.transactionIntent,
       results: results.map(result => ({
         ...result,

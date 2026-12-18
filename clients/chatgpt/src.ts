@@ -51,6 +51,14 @@ type RankingOutput = {
       publisher: string; observedAt: string
     }[]
   }[];
+  discoveryReceipt?: {
+    traceReported: boolean; marketCoverage: "unknown"; recordedIdentities: number;
+    fullRecords: number; metadataOnly: number; reportedPassIdentities: number | null;
+    unaccounted: {publisher: string; recordId: string}[];
+    unreportedPassKinds: string[];
+    passes: {id: string; kind: string; sourceLabel: string; outcome: string;
+      limitation?: string; encountered: number; accounted: number}[];
+  };
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
     discovered: number | null; transmitted: number; retained: number; omitted: number | null;
@@ -898,7 +906,8 @@ function renderRanking(): void {
   auditPanel.append(element("summary", "", "Homes found & saved · " +
     (audit && audit.discovered !== null
       ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
-      : ranking.properties.length + " retained · discovery totals unknown")));
+      : ranking.properties.length + " retained · discovery totals unknown") +
+    (ranking.discoveryReceipt?.unaccounted.length ? " · handoff incomplete" : "")));
   // Keep complete discovery data available without overwhelming the search.
   // Users can expand the audit, while the headline always exposes coverage.
   auditPanel.open = false;
@@ -950,6 +959,27 @@ function renderRanking(): void {
     }
     auditBody.append(element("p", "helper",
       "Discovery counts are caller-reported, not independently observed by HomeLens."));
+  }
+  const receipt = ranking.discoveryReceipt;
+  if (receipt) {
+    const coverage = element("div", "evidence-body");
+    coverage.append(element("strong", "", "Search coverage"));
+    coverage.append(element("p", "helper", "Overall market coverage is unknown."));
+    if (receipt.traceReported) {
+      coverage.append(element("p", "helper", receipt.reportedPassIdentities +
+        " distinct source records reported across search passes; " + receipt.metadataOnly +
+        " saved as metadata only. Different sources may describe the same home."));
+      if (receipt.unaccounted.length) coverage.append(element("p", "property-warning",
+        receipt.unaccounted.length + " reported source records not yet saved."));
+      for (const pass of receipt.passes) {
+        coverage.append(element("p", "helper", pass.kind + " · " + pass.sourceLabel +
+          " · " + pass.outcome + " · " + pass.accounted + "/" + pass.encountered +
+          " reported records saved" + (pass.limitation ? " · " + pass.limitation : "")));
+      }
+      if (receipt.unreportedPassKinds.length) coverage.append(element("p", "helper",
+        "Unreported search passes: " + receipt.unreportedPassKinds.join(", ")));
+    } else coverage.append(element("p", "helper", "Individual search passes were not reported."));
+    auditBody.prepend(coverage);
   }
   auditPanel.append(auditBody);
   // The MCP research task stays internal. This panel reports evidence status,
