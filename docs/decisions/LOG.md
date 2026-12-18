@@ -56,3 +56,6 @@ User decision: HomeLens needs real-property data first, property-specific photos
 ## 2026-12-17 — keep a single search workspace through numeric refinement
 
 Live follow-up test showed a cost-only response without a duplicate widget, but numeric refinement and restoration invoked the initial search tool. Add typed numeric edits and an original-criteria snapshot in the current workspace, with revision guards and no change to evidence or property records. The host should use non-widget read/refine for ordinary follow-ups and only mount another widget when explicitly requested. Cross-message automatic UI replacement is not guaranteed. Larger cumulative inventory is tracked in #35.
+
+## 2026-12-18 — HL-014 cumulative discovery increment
+Keep the initial handoff small while permitting bounded append batches and retaining a metadata ledger within one workspace. Use publisher + record ID as identity; conflicting addresses or duplicate full records fail instead of replacing evidence. Limit total source identities to 100, disclose incomplete coverage and capacity failures, and retain the original requirements for restoration. This is process-local only; pagination and live host validation remain open.

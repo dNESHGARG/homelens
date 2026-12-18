@@ -360,3 +360,5 @@ Live consecutive-prompt retest: the cost-only and focused comparison answers no 
 - Tighten host instructions: initial search only for a new search; do not render a new widget for criteria changes, restore, inventory questions or focused follow-ups. Explicitly opening a widget remains possible. Host compliance must be checked live.
 - Bump Core plugin 0.1.4 to refresh cached tool-routing instructions. Regression tests cover same-ID revisions, threshold reclassification, restoration and atomic failure. Full host/tool validation remains necessary.
 - Larger cumulative inventory, discovery ledger append and repeatable exclusion reasons remain HL-014 (#35), not solved by the numeric fix.
+
+- HL-014 (#35), first increment: cumulative discovery append (12 full records per batch, 100 total source identities including metadata), promotion and reranking across criterion restore. Full test execution, live host validation, and scalable/paginated inventory presentation remain gates; HL-015 (#36) owns adaptive inline cards.

@@ -54,7 +54,7 @@ type RankingOutput = {
     status: "not-provided" | "caller-reported" | "incomplete";
     discovered: number | null; transmitted: number; retained: number; omitted: number | null;
     candidates: {address:string;identity:string;disposition:string;reason:string|null;
-      discoveredFields:string[];retainedFields:string[];missingFields:string[]}[];
+      discoveredFields:string[];retainedFields:string[];missingFields:string[];sourceUrl?:string;observedAt?:string}[];
   };
   results: {
     decision: PropertyDecisionOutput;
@@ -931,7 +931,7 @@ function renderRanking(): void {
       " · Omitted: " + audit.omitted);
     auditBody.append(stats);
     if (audit.status === "incomplete") auditBody.append(element("p", "property-warning",
-      "Incomplete inventory: some retained properties are absent from the supplied discovery manifest."));
+      "Incomplete inventory: some discovery history may be missing; counts cover recorded candidates only."));
     for (const candidate of audit.candidates) {
       const row = element("details", "discovery-audit-candidate");
       const missingCount = candidate.missingFields.length;
@@ -939,7 +939,26 @@ function renderRanking(): void {
         (missingCount ? " · " + missingCount + " fields not transferred" : "")));
       const inner = element("div", "evidence-body");
       inner.append(element("p", "", "Discovery identity: " + candidate.identity));
-      if (candidate.reason) inner.append(element("p", "", "Reason: " + candidate.reason));
+      if (candidate.reason) inner.append(element("p", "", "Handoff reason: " + candidate.reason));
+      const result = ranking.results.find(r =>
+        r.decision.property.provider + ":" + r.decision.property.sourceId === candidate.identity);
+      if (result) {
+        inner.append(element("p", "", "Current fit: " + result.eligibility));
+        if (result.opportunity) inner.append(element("p", "", "Market status (source-reported): " + result.opportunity.status));
+        for (const detail of result.decision.criteria.filter(d =>
+          d.criterion.importance === "must" && d.status !== "verified")) {
+          inner.append(element("p", "", detail.criterion.userText + " — " + detail.status));
+        }
+      } else {
+        inner.append(element("p", "", "Not yet evaluated against current requirements."));
+      }
+      const sourceUrl = candidate.sourceUrl ?? result?.source.url;
+      if (sourceUrl && /^https:\/\//i.test(sourceUrl)) {
+        const link = element("a", "", "Discovery source");
+        link.href = sourceUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+        inner.append(link);
+      }
+      if (candidate.observedAt) inner.append(element("p", "", "Observed: " + candidate.observedAt));
       inner.append(element("p", "", "Discovered fields: " +
         (candidate.discoveredFields.join(", ") || "Not reported")));
       inner.append(element("p", "", "Retained fields: " +

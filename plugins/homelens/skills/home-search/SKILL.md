@@ -45,3 +45,5 @@ description: Find or compare US homes for sale or rent, translate natural langua
 - Do not demand installation, signup or separate credentials to execute the Core workflow.
 
 See [the criteria/evidence contract](references/criteria-and-evidence.md) for normalization and examples.
+
+- **Cumulative discovery:** When a follow-up uncovers additional homes, append sourced records with `refine_home_workspace` / `append-discovery` (up to 12 full records per batch, 100 cumulative distinct source identities including metadata-only candidates). Include known omitted candidates with publisher, record ID, address, source URL/time when available, discovered fields and explicit reason; promote them later with the same identity. Never replace a workspace with a new shortlist. Distinguish missing evidence, known criterion mismatch, market status and incomplete discovery coverage. If a capacity limit is reached, explicitly disclose it. Do not treat a listing-reported patio as a verified match in prose.

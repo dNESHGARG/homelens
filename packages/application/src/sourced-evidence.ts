@@ -40,7 +40,7 @@ const dossierSchema = z.object({
   }).strict().optional()
 }).strict();
 
-const suppliedSourcePropertySchema = z.object({
+export const suppliedSourcePropertySchema = z.object({
   address: z.string().trim().min(1).max(300),
   city: z.string().trim().min(1).max(100),
   state: z.string().regex(/^[A-Z]{2}$/),
@@ -202,14 +202,17 @@ export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
  * Optional discovery manifest reported by the caller. It is NOT a claim that
  * HomeLens observed the broader search. The ledger makes handoff loss visible.
  */
-const discoveryCandidateSchema = z.object({
+export const discoveryCandidateSchema = z.object({
   address: z.string().trim().min(1).max(300),
   publisher: z.string().trim().min(1).max(100),
   recordId: z.string().trim().min(1).max(120),
   discoveredFields: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
-  omittedReason: z.string().trim().min(1).max(500).optional()
+  omittedReason: z.string().trim().min(1).max(500).optional(),
+  sourceUrl: sourceSchema.shape.url.optional(),
+  observedAt: sourceSchema.shape.observedAt.optional()
 }).strict();
 const discoveryAuditSchema = z.object({
+  coverageIncomplete: z.boolean().optional(),
   candidates: z.array(discoveryCandidateSchema).max(100).refine(items =>
     new Set(items.map(c => c.publisher + ":" + c.recordId)).size === items.length,
     "Duplicate discovery identity")
@@ -244,7 +247,8 @@ function summarizeDiscovery(
     const missingFields = c.discoveredFields.filter(key => !retainedFields.includes(key));
     return { address: c.address, identity, disposition: p ? "retained" : "omitted",
       reason: p ? null : c.omittedReason ?? "No reason supplied by discovery caller",
-      discoveredFields: c.discoveredFields, retainedFields, missingFields };
+      discoveredFields: c.discoveredFields, retainedFields, missingFields, ...(c.sourceUrl ? {sourceUrl: c.sourceUrl} : {}),
+      ...(c.observedAt ? {observedAt: c.observedAt} : {}) };
   });
   const missing = properties.filter(p =>
     !audit.candidates.some(c => c.publisher === p.source.publisher && c.recordId === p.source.recordId));
@@ -253,7 +257,7 @@ function summarizeDiscovery(
       disposition:"retained", reason:"Not included in caller discovery manifest",
       discoveredFields:[],retainedFields:[],missingFields:[]});
   }
-  return {status:missing.length?"incomplete":"caller-reported" as const,
+  return {status:missing.length || audit.coverageIncomplete?"incomplete":"caller-reported" as const,
     discovered:audit.candidates.length,transmitted:properties.length,retained:properties.length,
     omitted:candidates.filter(c => c.disposition==="omitted").length,candidates};
 }
@@ -319,9 +323,20 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
 
 export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
 
+// Keep individual tool handoffs small, but rank the cumulative workspace.
+export const MAX_WORKSPACE_CANDIDATES = 100;
+export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExtend({
+  properties: z.array(suppliedSourcePropertySchema).min(1).max(MAX_WORKSPACE_CANDIDATES).refine(items =>
+    new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
+    "Each supplied record needs a distinct source identity")
+}).refine(input => new Set([
+  ...input.properties.map(p => p.source.publisher + ":" + p.source.recordId),
+  ...(input.discoveryAudit?.candidates ?? []).map(c => c.publisher + ":" + c.recordId)
+]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
+
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
 export function buildRankedSourcedProperties(input: SourcedRankingInput) {
-  const data = sourcedRankingInputSchema.parse(input);
+  const data = accumulatedRankingInputSchema.parse(input);
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";

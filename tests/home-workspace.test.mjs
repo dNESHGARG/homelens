@@ -672,3 +672,40 @@ test("invalid numeric edit cannot partially mutate criteria or original snapshot
   assert.throws(()=>revise(initial,[{type:"set-importance",criterionId:"area",importance:"open"},{type:"set-numeric-threshold",criterionId:"patio",threshold:1,userText:"One patio",target:"1"}]),/qualitative criterion/);
   assert.deepEqual(getHomeWorkspace({sessionId:initial.workspace.sessionId}).structuredContent,initial);
 });
+
+test("append discovery preserves a 75-record ledger across threshold changes and restore", () => {
+  const input = original();
+  const initial = startHomeWorkspace(input).structuredContent;
+  const newProperties = Array.from({length: 24}, (_, i) => property("Added" + i, 2200, 2));
+  const metadata = Array.from({length: 48}, (_, i) => ({
+    address: "Lead" + i + " Example Avenue", publisher: "Source registry", recordId: "Lead" + i,
+    sourceUrl: "https://example.org/property/Lead" + i, observedAt: timestamp,
+    discoveredFields: ["bathrooms"], omittedReason: "Not yet reviewed"
+  }));
+  let s = revise(initial, [{type: "append-discovery", properties: newProperties.slice(0,12), candidates: metadata}]);
+  s = revise(s, [{type: "append-discovery", properties: newProperties.slice(12)}]);
+  assert.equal(s.workspace.sessionId, initial.workspace.sessionId);
+  assert.equal(s.properties.length, 27);
+  assert.equal(s.discoveryAudit.discovered, 75);
+  assert.equal(s.discoveryAudit.omitted, 48);
+  assert.equal(s.discoveryAudit.status, "incomplete");
+  assert.deepEqual(s.properties.slice(0, 3), initial.properties);
+  assert.equal(status(s, "Added0"), "known-mismatch");
+  s = revise(s, [{type: "set-numeric-threshold", criterionId: "bathrooms", threshold: 2, userText: "2+ bathrooms", target: "2"}]);
+  assert.equal(status(s, "Added0"), "eligible");
+  s = revise(s, [{type: "restore-original-criteria"}]);
+  assert.equal(status(s, "Added0"), "known-mismatch");
+  assert.equal(s.discoveryAudit.discovered, 75);
+  assert.deepEqual(s.criteria, initial.criteria);
+  const lead = property("Lead0", 2200, 3);
+  s = revise(s, [{type: "append-discovery", properties: [lead]}]);
+  assert.equal(s.properties.length, 28);
+  assert.equal(s.discoveryAudit.discovered, 75);
+  assert.equal(s.discoveryAudit.omitted, 47);
+  assert.equal(s.discoveryAudit.candidates.find(c => c.identity === "Source registry:Lead0").sourceUrl, lead.source.url);
+  assert.throws(() => revise(s, [{type: "append-discovery", properties: [lead]}]), /already retained/);
+  assert.throws(() => revise(s, [{type: "append-discovery", candidates: Array.from({length: 26}, (_, i) => ({
+    address: "Overflow " + i, publisher: "Source registry", recordId: "Overflow" + i
+  }))}]), /too big|too_big|capacity|100/i);
+  assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision, s.workspace.revision);
+});
