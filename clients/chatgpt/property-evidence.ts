@@ -76,3 +76,32 @@ export function reportSupportLabel(
     return "Listing-reported; independent verification outstanding";
   return "No supporting source report supplied";
 }
+
+
+/** Asking price and advertised base rent are not generic monetary claims.
+ * Unknown keys, historical sale prices, cost estimates and fees stay in the
+ * full dossier; never promote one of them to an asking price. */
+export function groupReportedPrices<T extends PropertyClaim>(claims: readonly T[]) {
+  const purchase: T[] = [];
+  const rental: T[] = [];
+  for (const claim of claims) {
+    if (typeof claim.value === "boolean") continue;
+    if (typeof claim.value === "number" && (!Number.isFinite(claim.value) || claim.value <= 0)) continue;
+    if (typeof claim.value === "string" && !moneyInText.test(claim.value)) continue;
+    const key = claim.key.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (claim.category === "price" && ["askingprice", "listprice", "listingprice"].includes(key))
+      purchase.push(claim);
+    else if (["price", "rental"].includes(claim.category) &&
+      ["monthlyrent", "advertisedrent", "baserent"].includes(key))
+      rental.push(claim);
+  }
+  return { purchase, rental };
+}
+
+export type ResearchIdentity = { propertySourceId: string; propertyPublisher: string; criterionId: string };
+
+/** Record IDs are scoped to the publisher, not globally unique. */
+export function sameResearchIdentity(a: ResearchIdentity, b: ResearchIdentity): boolean {
+  return a.propertySourceId === b.propertySourceId &&
+    a.propertyPublisher === b.propertyPublisher && a.criterionId === b.criterionId;
+}

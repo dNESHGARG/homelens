@@ -1,5 +1,5 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
-import { groupReportedCosts, hasPositiveFeatureReport, reportSupportLabel } from "./property-evidence.ts";
+import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -34,7 +34,7 @@ type RankingOutput = {
     independentlyVerified: false; qualification: string
   }[];
   investigationPlan?: {
-    priority: number; propertyAddress: string; propertySourceId: string;
+    priority: number; propertyAddress: string; propertySourceId: string; propertyPublisher: string;
     criterionId: string; requirement: string; reason: string;
     task: string; automaticLookupPerformed: false
   }[];
@@ -43,7 +43,7 @@ type RankingOutput = {
     outcome: "not-found" | "source-inaccessible"; checkedAt: string
   }[];
   investigationLedger?: {
-    propertyAddress: string; propertySourceId: string; criterionId: string;
+    propertyAddress: string; propertySourceId: string; propertyPublisher: string; criterionId: string;
     stillUnverified: true;
     evidenceCollected: {
       value: string | number | boolean; qualifier: string; sourceUrl: string;
@@ -439,10 +439,11 @@ function renderRanking(): void {
     if (patio) {
       const corroboration = ranking.sourceCorroboration?.find(entry =>
         entry.propertySourceId === item.decision.property.sourceId &&
+        entry.propertyPublisher === item.decision.property.provider &&
         entry.criterionId === patio.criterion.id);
       const patioReported = hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio");
       const reportText = corroboration?.distinctPublishers
-        ? corroboration.distinctPublishers + " publisher(s) report it"
+        ? corroboration.distinctPublishers + " publisher(s) supplied observations"
         : patioReported ? "Patio mentioned in a listing" : "No supporting report established";
       candidate.append(element("p", "helper",
         "Patio: " + reportText + " · independent verification outstanding"));
@@ -521,8 +522,8 @@ function renderRanking(): void {
     const content = element("div", "property-card-content");
     const claims = property?.dossier?.claims ?? [];
     const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
-    const prices = claims.filter(claim => claim.category === "price" ||
-      (claim.category === "rental" && ["monthlyRent", "advertisedRent"].includes(claim.key)));
+    const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
+    const prices = [...purchasePrices, ...rentalPrices];
     const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
@@ -603,7 +604,7 @@ function renderRanking(): void {
         entry.propertyPublisher === result.decision.property.provider &&
         entry.criterionId === patioGap.criterion.id);
       const patioText = corroboration?.distinctPublishers
-        ? "Patio reported by " + corroboration.distinctPublishers +
+        ? "Patio evidence from " + corroboration.distinctPublishers +
           " publisher" + (corroboration.distinctPublishers === 1 ? "" : "s") +
           " · independent verification outstanding"
         : hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio")
@@ -614,11 +615,6 @@ function renderRanking(): void {
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
-    const purchasePrices = prices.filter(claim => claim.key === "askingPrice" ||
-      (claim.category === "price" && !/rent|month/i.test(claim.key + " " + claim.label)));
-    const rentalPrices = prices.filter(claim => claim.key === "monthlyRent" ||
-      claim.key === "advertisedRent" || (claim.category === "rental" &&
-      /rent|month/i.test(claim.key + " " + claim.label)));
     const formatObservationDate = (iso: string): string =>
       new Date(iso).toLocaleDateString("en-US", {year:"numeric", month:"short", day:"numeric", timeZone:"UTC"});
     // Preserve every distinct observation and show the most recently OBSERVED
@@ -746,8 +742,8 @@ function renderRanking(): void {
         const criterion = ranking.criteria.find(c => c.id === entry.criterionId);
         const title = criterion?.userText ?? entry.criterionId;
         const textLabel = entry.distinctPublishers >= 2
-          ? entry.distinctPublishers + " publishers report this"
-          : "One publisher reports this";
+          ? entry.distinctPublishers + " publishers supplied observations"
+          : "One publisher supplied observations";
         const row = element("p", "helper", title + ": " + textLabel +
           " · not independently verified");
         const matchingClaims = claims.filter(claim =>
@@ -971,38 +967,40 @@ function renderRanking(): void {
   const investigationBody = element("div", "discovery-audit-body");
   investigationBody.append(element("p", "helper",
     "A listing can mention a feature without independently establishing it."));
-  if (!ranking.workspace) {
-    investigationBody.append(element("p", "helper", "Research history unavailable."));
-  } else if (plan.length) {
-    investigationBody.append(element("strong", "", "Priority checks"));
-    for (const task of plan) {
+  const unresolved = ranking.results.flatMap(result =>
+    result.decision.criteria.filter(detail => detail.criterion.importance === "must" &&
+      (detail.status === "unknown" || detail.status === "conflicting")).map(detail => ({
+      propertyAddress: result.decision.property.address,
+      propertySourceId: result.decision.property.sourceId,
+      propertyPublisher: result.decision.property.provider,
+      criterionId: detail.criterion.id,
+      detail
+    })));
+  if (unresolved.length) {
+    for (const gap of unresolved) {
       const row = element("div", "investigation-task");
-      row.append(element("span", "", task.propertyAddress + " · " + task.requirement));
-      const sourceFound = ledger.some(entry =>
-        entry.propertySourceId === task.propertySourceId &&
-        entry.criterionId === task.criterionId &&
-        entry.evidenceCollected.length > 0);
-      const corroboration = (ranking.sourceCorroboration ?? []).find(item =>
-        item.propertySourceId === task.propertySourceId &&
-        item.criterionId === task.criterionId);
-      const property = ranking.properties.find(item =>
-        item.source.recordId === task.propertySourceId &&
-        item.source.publisher === task.propertyPublisher);
-      const reportedFeature = hasPositiveFeatureReport(
-        property?.dossier?.claims ?? [],
-        /patio/i.test(task.requirement) ? "patio" : task.requirement
-      );
-      row.append(element("p", "helper", reportSupportLabel(
-        corroboration?.distinctPublishers, reportedFeature, sourceFound
-      )));
+      row.append(element("strong", "", gap.propertyAddress + " · " + gap.detail.criterion.userText));
+      row.append(element("p", "helper", gap.detail.explanation));
+      const reports = ledger.find(entry => sameResearchIdentity(entry, gap))?.evidenceCollected ?? [];
+      for (const report of reports) {
+        const observation = element("p", "", String(report.value) + " · " + report.qualifier + " · ");
+        const link = element("a", "", report.publisher);
+        link.href = report.sourceUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+        observation.append(link);
+        row.append(observation);
+      }
+      const lastAttempt = attempts.filter(attempt => sameResearchIdentity(attempt, gap))
+        .sort((a,b) => b.checkedAt.localeCompare(a.checkedAt))[0];
+      if (lastAttempt) row.append(element("p", "helper",
+        lastAttempt.outcome === "not-found" ? "Previous check: no corroborating evidence found" :
+          "Previous check: source unavailable"));
+      row.append(element("p", "helper", "Next: " + (gap.detail.nextAction ?? "Seek attributable evidence")));
+      if (plan.some(task => sameResearchIdentity(task, gap)))
+        row.append(element("span", "research-stat", "Priority check"));
       investigationBody.append(row);
     }
-  } else if (unknownMust) {
-    investigationBody.append(element("p", "helper",
-      "Some requirements remain uncertain. No additional checks are queued."));
   } else {
-    investigationBody.append(element("p", "helper",
-      "No unresolved mandatory requirements in this comparison."));
+    investigationBody.append(element("p", "helper", "No unresolved mandatory requirements in this comparison."));
   }
   if (claimCount || attempts.length) {
     const history = element("details", "discovery-audit-candidate");
@@ -1056,15 +1054,14 @@ function renderRanking(): void {
   research.addEventListener("toggle", () => { researchExpanded = research.open; });
   const researchSummary = element("summary", "research-hub-title");
   const researchHeading = element("div", "research-hub-heading");
-  researchHeading.append(element("strong", "", "More about these homes"));
-  researchHeading.append(element("span", "research-hub-subtitle",
-    "Evidence checks, original sources and search history"));
+  researchHeading.append(element("strong", "", "Research & next steps"));
   researchSummary.append(researchHeading);
   const researchStats = element("div", "research-hub-stats");
   researchStats.append(element("span", "research-stat",
     ranking.properties.length + " saved"));
   const homesWithOpenChecks = ranking.results.filter(result =>
-    result.eligibility === "needs-verification").length;
+    result.decision.criteria.some(detail => detail.criterion.importance === "must" &&
+      (detail.status === "unknown" || detail.status === "conflicting"))).length;
   if (homesWithOpenChecks) researchStats.append(
     element("span", "research-stat research-stat-warning",
       homesWithOpenChecks + " homes to verify"));
@@ -1075,7 +1072,7 @@ function renderRanking(): void {
   const researchContents = element("div", "research-hub-content");
   const researchIntro = element("p", "research-intro",
     unknownMust
-      ? "A few details could change which home fits best. Explore what needs checking, then review the sources."
+      ? "See the unresolved requirements, available evidence and the next check for each home."
       : "Review the information and sources behind these homes.");
   researchContents.append(researchIntro, investigation, auditPanel, provenanceDisclosure);
   research.append(researchContents);
@@ -1312,3 +1309,4 @@ app.connect().then(() => {
   connected = true;
   updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
 }).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
+

@@ -185,7 +185,7 @@ test("HL-013 contradictory source-reported statuses remain conflicting, never co
   assert.equal(y.results[0].opportunity.status,"conflicting");
   assert.equal(y.results[0].opportunity.actionable,false);
   assert.equal(y.results[0].opportunity.sourceUrl!==null,true);
-  assert.deepEqual(y.properties[0].dossier.claims,x.properties[0].dossier.claims);
+  assert.deepEqual(y.properties[0].dossier.claims,x.properties[0].dossier.claims.map(claim => ({ ...claim, qualifier: "reported" })));
 });
 test("HL-013 older reported sale does not outrank a more recent equally fitting one",()=>{
   const x=input();
@@ -219,3 +219,4 @@ test("HL-013 honors generic source reported active and sold status without assum
   assert.equal(y.listingAvailability,"unknown");
   assert.equal(y.properties.length,2);
 });
+

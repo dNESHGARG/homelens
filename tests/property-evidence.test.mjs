@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   groupReportedCosts,
   hasPositiveFeatureReport,
-  reportSupportLabel
+  reportSupportLabel, groupReportedPrices, sameResearchIdentity
 } from "../clients/chatgpt/property-evidence.ts";
 
 const claim = (key, value, overrides={}) => ({
@@ -52,4 +52,26 @@ test("patio report is sourced but never classified as independently verified",()
   assert.match(reportSupportLabel(2,true,false),/Multiple publishers/);
   assert.match(reportSupportLabel(undefined,true,false),/Listing-reported/);
   assert.equal(reportSupportLabel(undefined,false,false),"No supporting source report supplied");
+});
+
+
+test("only explicit asking or base rent claims become headline prices", () => {
+  const facts = [
+    claim("askingPrice", 899000, {category:"price", units:"USD"}),
+    claim("hoaFee", 608, {category:"price", units:"USD"}),
+    claim("soldPrice", 800000, {category:"price", units:"USD"}),
+    claim("monthlyRent", 2500, {category:"rental", units:"USD"}),
+    claim("monthlyParking", 100, {category:"rental", units:"USD"}),
+    claim("askingPrice", "unknown", {category:"price"})
+  ];
+  const {purchase, rental} = groupReportedPrices(facts);
+  assert.deepEqual(purchase, [facts[0]]);
+  assert.deepEqual(rental, [facts[3]]);
+  assert.equal(facts.length, 6);
+});
+test("research claims are associated by publisher, record and criterion", () => {
+  const a = {propertyPublisher:"A", propertySourceId:"1", criterionId:"patio"};
+  assert.equal(sameResearchIdentity(a, {...a}), true);
+  assert.equal(sameResearchIdentity(a, {...a, propertyPublisher:"B"}), false);
+  assert.equal(sameResearchIdentity(a, {...a, criterionId:"garage"}), false);
 });

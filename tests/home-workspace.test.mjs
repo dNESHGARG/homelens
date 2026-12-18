@@ -449,11 +449,11 @@ test("HL-012B keeps off-market and sold records in physical ranking and audit",(
   }))};
   input.properties[0].dossier={claims:[{
     key:"listingStatus",label:"Market status",value:"Off market",
-    category:"market",source:input.properties[0].source
+    category:"market",source:input.properties[0].source,qualifier:"reported"
   }]};
   input.properties[1].dossier={claims:[{
     key:"listingStatus",label:"Market status",value:"Sold",
-    category:"market",source:input.properties[1].source
+    category:"market",source:input.properties[1].source,qualifier:"reported"
   }]};
   const session=startHomeWorkspace(input).structuredContent;
   assert.equal(session.properties.length,3);
@@ -577,3 +577,4 @@ test("HL-013 defaults generic request to Buy but preserves explicit Buy/Rent/Bot
   const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
   assert.equal(reread.transactionIntent,"rent");
 });
+

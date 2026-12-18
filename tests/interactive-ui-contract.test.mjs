@@ -62,7 +62,7 @@ test("comparison prioritizes usable width and stacks both properties in narrow h
 test("HL-013 shows editable requirements first and consolidates research behind a single disclosure",()=>{
   assert.match(src,/let requirementsExpanded = true/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
-  assert.match(src,/ranking\.criteria\.length <= 5/);
+  assert.match(src,/current\.criteria\.length <= 5/);
   assert.match(src,/results\.replaceChildren\(criteriaDisclosure, heading, decisionBrief/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
@@ -80,14 +80,15 @@ test("the widget loads an external stylesheet with a single canonical compact la
   assert.equal((css.match(/\.criteria-disclosure\.criteria-compact \.compact-evidence-row\s*\{/g) ?? []).length,2);
   assert.match(css,/align-items:flex-start/);
   assert.match(css,/scroll-snap-type:x proximity/);
-  assert.match(src,/More about these homes/);
+  assert.match(src,/Research & next steps/);
   assert.match(src,/Homes found & saved/);
 });
 test("evidence and fees use tested pure classifiers rather than repeated regexes in card UI",()=>{
-  assert.match(src,/import \{ groupReportedCosts, hasPositiveFeatureReport, reportSupportLabel \}/);
+  assert.match(src,/import \{ groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity \}/);
   assert.match(src,/groupReportedCosts\(claims\)/);
   assert.match(src,/hasPositiveFeatureReport\(/);
-  assert.match(src,/reportSupportLabel\(/);
+  assert.match(src,/sameResearchIdentity\(/);
   assert.doesNotMatch(src,/const monetaryClaims = claims\.filter/);
   assert.doesNotMatch(src,/const costAmount =/);
 });
+
