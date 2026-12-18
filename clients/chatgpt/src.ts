@@ -498,6 +498,13 @@ function renderRanking(): void {
     const transactionLabel = transactionKind === "sale" ? "Purchase candidate" :
       transactionKind === "rental" ? "Rental candidate" :
       transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
+    const address = element("a", "property-address", result.decision.property.address);
+    address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
+    const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
+      result.eligibility === "needs-verification" ? "Needs verification" :
+      result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
+    head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
+    content.append(head);
     content.append(element("p", "property-market", transactionLabel));
     if (result.opportunity) {
       const o = result.opportunity;
@@ -521,13 +528,6 @@ function renderRanking(): void {
       }
       content.append(info);
     }
-    const address = element("a", "property-address", result.decision.property.address);
-    address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
-    const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
-      result.eligibility === "needs-verification" ? "Needs verification" :
-      result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
-    head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
-    content.append(head);
     // Compact, evidence-specific counts: expanded detail holds every criterion.
     const mandatory = result.decision.criteria.filter(d => d.criterion.importance === "must");
     const supportedMust = mandatory.filter(d => d.status === "verified").length;
@@ -544,6 +544,24 @@ function renderRanking(): void {
     if (unmetMust) criterionSummary.append(element("span", "evidence-chip contradicted",
       unmetMust + " not met"));
     content.append(criterionSummary);
+    // Do not bury the only unresolved mandatory criterion under a long list of
+    // green chips. Show why the patio stays amber, but keep its full provenance
+    // and all other requirement details in the expandable evidence ledger.
+    const patioGap = mandatory.find(d =>
+      (d.status === "unknown" || d.status === "conflicting") &&
+      /patio/i.test(d.criterion.userText + " " + d.criterion.target));
+    if (patioGap) {
+      const corroboration = ranking.sourceCorroboration?.find(entry =>
+        entry.propertySourceId === result.decision.property.sourceId &&
+        entry.propertyPublisher === result.decision.property.provider &&
+        entry.criterionId === patioGap.criterion.id);
+      const patioText = corroboration?.distinctPublishers
+        ? "Patio reported by " + corroboration.distinctPublishers +
+          " publisher" + (corroboration.distinctPublishers === 1 ? "" : "s") +
+          " · independent verification outstanding"
+        : "Patio evidence remains unverified";
+      content.append(element("p", "property-patio-summary", patioText));
+    }
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
@@ -746,8 +764,10 @@ function renderRanking(): void {
       (item.status === "unknown" || item.status === "conflicting"));
     if (unmet.length) content.append(element("p", "property-warning known-mismatch",
       "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    if (unknown.length) content.append(element("p", "property-warning",
-      "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    const remainingUnknown = unknown.filter(item => item !== patioGap);
+    if (remainingUnknown.length) content.append(element("p", "property-warning",
+      "Verify: " + remainingUnknown.map(item =>
+        rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
     const preferred = result.decision.criteria.filter(item => item.criterion.importance === "prefer");
     if (preferred.length) {
       const supported = preferred.filter(item => item.status === "verified").length;
