@@ -374,7 +374,8 @@ function renderRanking(): void {
     const candidate = element("div", "decision-candidate");
     candidate.append(element("strong", "", item.decision.property.address));
     if (facts.length) candidate.append(element("p", "helper", facts.join(" · ")));
-    const marketText = item.opportunity?.status === "sale-reported" ? "For sale reported" :
+    const marketText = item.opportunity?.status === "active-reported" ? "Active listing reported" :
+      item.opportunity?.status === "sale-reported" ? "For sale reported" :
       item.opportunity?.status === "rental-reported" ? "For rent reported" :
       item.opportunity?.status === "pending" ? "Pending reported" :
       item.opportunity?.status === "sold" ? "Sold reported" :
@@ -508,7 +509,8 @@ function renderRanking(): void {
     content.append(element("p", "property-market", transactionLabel));
     if (result.opportunity) {
       const o = result.opportunity;
-      const description = o.status === "sale-reported" ? "For sale (source-reported)" :
+      const description = o.status === "active-reported" ? "Active listing reported (sale/rent unconfirmed)" :
+        o.status === "sale-reported" ? "For sale (source-reported)" :
         o.status === "rental-reported" ? "For rent (source-reported)" :
         o.status === "pending" ? "Pending (source-reported)" :
         o.status === "sold" ? "Sold (source-reported)" :
