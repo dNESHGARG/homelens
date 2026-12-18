@@ -92,3 +92,15 @@ test("evidence and fees use tested pure classifiers rather than repeated regexes
   assert.doesNotMatch(src,/const costAmount =/);
 });
 
+
+test("ranked cards render named read-only criterion checklist rows with text and icons", () => {
+  assert.match(src,/checklistGroups\(result\.decision\.criteria\)/);
+  assert.match(src,/checklistStatus\(detail\.status\)/);
+  assert.match(src,/rankCriterionLabel\(detail\.criterion as RankCriterion\)/);
+  assert.match(src,/information\.append\(element\("span", "property-checklist-status", presentation\.label\)\)/);
+  assert.match(src,/Listing reports a patio; not independently verified/);
+  assert.match(src,/Evidence & source/);
+  assert.doesNotMatch(src,/supportedMust \+ " supported"/);
+  for (const state of ["supported","unknown","conflicting","contradicted"])
+    assert.ok(css.includes(".property-checklist-row."+state));
+});
