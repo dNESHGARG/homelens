@@ -403,3 +403,38 @@ test("source-reported patios remain unresolved across multiple candidates, never
   assert.ok(session.investigationPlan.every(x=>
     x.reason.includes("Source-reported")));
 });
+
+test("HL-012B preserves contradictory square footage and marks must-have unresolved",()=>{
+  const input=original();
+  const home=input.properties[0];
+  home.squareFeet=2300;
+  home.dossier={claims:[{
+    key:"squareFeet",label:"Living area",value:1628,units:"sq ft",
+    category:"physical",qualifier:"historical",
+    source:{url:"https://example.org/other-survey",publisher:"Other historical source",
+      recordId:"other-record-1",observedAt:timestamp}
+  }]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const ranked=result.results.find(r=>r.decision.property.sourceId==="Harbor");
+  const area=ranked.decision.criteria.find(c=>c.criterion.id==="area");
+  assert.equal(area.status,"conflicting");
+  assert.equal(ranked.eligibility,"needs-verification");
+  assert.match(area.explanation,/2300/);
+  assert.match(area.explanation,/1628/);
+  assert.deepEqual(result.properties[0].dossier,home.dossier);
+  assert.ok(result.investigationPlan.some(x=>
+    x.propertySourceId==="Harbor" && x.criterionId==="area" &&
+    x.reason==="Conflicting source evidence"));
+});
+test("identical numeric evidence or same-source revisions do not create a false independent conflict",()=>{
+  const input=original();
+  input.properties[0].dossier={claims:[{
+    key:"squareFeet",label:"Living area",value:3049,units:"sq ft",
+    category:"physical",source:{url:"https://example.org/second-source",
+      publisher:"Independent assessor",recordId:"assessor-1",observedAt:timestamp}
+  }]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const ranked=result.results.find(r=>r.decision.property.sourceId==="Harbor");
+  assert.equal(ranked.decision.criteria.find(c=>c.criterion.id==="area").status,"verified");
+  assert.equal(ranked.eligibility,"eligible");
+});
