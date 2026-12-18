@@ -84,3 +84,13 @@ test("HL-013 displays concise research facts and has readable compact filters",(
   assert.match(html,/\.criteria-disclosure\.criteria-compact \.criterion-title/);
   assert.match(html,/scroll-snap-type:x proximity/);
 });
+
+test("HL-013 audit fixes stop stretching filter cards and keep non-fee flags out of costs",()=>{
+  assert.match(html,/align-items:flex-start;gap:8px;max-height:unset/);
+  assert.match(html,/min-height:0;height:auto/);
+  assert.match(html,/justify-content:flex-start/);
+  assert.match(src,/const monetaryClaims = claims\.filter\(claim => isCostObservation\(claim\) && costAmount\(claim\)\)/);
+  assert.match(src,/typeof claim\.value === "number" && Number\.isFinite\(claim\.value\)/);
+  assert.match(src,/sourceFound \|\| reportedFeature/);
+  assert.match(src,/Listing-reported; independent verification outstanding/);
+});
