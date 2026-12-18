@@ -195,7 +195,7 @@ test("without discovery manifest, HomeLens reports unknown discovered/omitted to
 });
 
 test("buy/rent/both intent is versioned and preserved across requirements", () => {
-  const sourceInput = {...original(), transactionIntent:"both"};
+  const sourceInput = {...original(), transactionIntent:"both", transactionIntentConfirmedByUser:true};
   let current = startHomeWorkspace(sourceInput).structuredContent;
   assert.equal(current.transactionIntent,"both");
   assert.equal(current.workspace.revision,1);
@@ -211,14 +211,16 @@ test("buy/rent/both intent is versioned and preserved across requirements", () =
   const reread = getHomeWorkspace({sessionId:current.workspace.sessionId}).structuredContent;
   assert.equal(reread.transactionIntent,"both");
 });
-test("unspecified transaction intent defaults to both instead of silently assuming buying",()=>{
+test("unspecified transaction intent defaults to Buy view without discarding candidates",()=>{
   const workspace = startHomeWorkspace(original()).structuredContent;
-  assert.equal(workspace.transactionIntent,"both");
+  assert.equal(workspace.transactionIntent,"buy");
+  assert.equal(workspace.properties.length,3);
 });
 
 test("mixed transaction records retain purchase and monthly rent separately across refinements", () => {
   const source = original();
   source.transactionIntent = "both";
+  source.transactionIntentConfirmedByUser = true;
   const record = source.properties[0];
   record.dossier = {
     summary: "The seller also advertises a monthly rental option.",
@@ -550,10 +552,10 @@ test("HL-012B does not inflate corroboration by counting multiple URLs of one pu
   assert.equal(report.independentlyVerified,false);
 });
 
-test("HL-012B defaults initial transaction to Both unless user explicitly selected buy/rent",()=>{
+test("HL-013 defaults generic request to Buy but preserves explicit Buy/Rent/Both",()=>{
   const input=original();
   const implicit=startHomeWorkspace({...input,transactionIntent:"buy"}).structuredContent;
-  assert.equal(implicit.transactionIntent,"both");
+  assert.equal(implicit.transactionIntent,"buy");
   const explicitlyBuying=startHomeWorkspace({
     ...input,transactionIntent:"buy",transactionIntentConfirmedByUser:true
   }).structuredContent;
@@ -562,6 +564,14 @@ test("HL-012B defaults initial transaction to Both unless user explicitly select
     ...input,transactionIntent:"rent",transactionIntentConfirmedByUser:true
   }).structuredContent;
   assert.equal(explicitlyRenting.transactionIntent,"rent");
+  const explicitlyBoth=startHomeWorkspace({
+    ...input,transactionIntent:"both",transactionIntentConfirmedByUser:true
+  }).structuredContent;
+  assert.equal(explicitlyBoth.transactionIntent,"both");
+  const unconfirmedRent=startHomeWorkspace({
+    ...input,transactionIntent:"rent"
+  }).structuredContent;
+  assert.equal(unconfirmedRent.transactionIntent,"buy");
   const updated=revise(implicit,[{type:"set-transaction",transactionIntent:"rent"}]);
   assert.equal(updated.transactionIntent,"rent");
   const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
