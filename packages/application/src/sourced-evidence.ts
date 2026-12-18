@@ -264,7 +264,8 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
     new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
     "Each supplied record needs a distinct source identity"),
   discoveryAudit: discoveryAuditSchema.optional(),
-  transactionIntent: z.enum(["buy","rent","both"]).default("both")
+  transactionIntent: z.enum(["buy","rent","both"]).default("both"),
+  transactionIntentConfirmedByUser: z.boolean().optional()
 });
 
 export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
