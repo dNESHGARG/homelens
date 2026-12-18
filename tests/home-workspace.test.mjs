@@ -299,7 +299,10 @@ test("HL-012B accepts attributed source claims without inventing patio verificat
   assert.deepEqual(updated.properties[0].dossier.claims,[claim]);
   assert.equal(updated.properties[0].squareFeet,originalRecord.squareFeet);
   assert.equal(updated.investigationPlan.some(x=>
-    x.propertySourceId==="Harbor" && x.criterionId==="patio"),false);
+    x.propertySourceId==="Harbor" && x.criterionId==="patio"),true);
+  assert.ok(updated.investigationPlan.some(x =>
+    x.propertySourceId==="Harbor" &&
+    x.reason.includes("Source-reported")));
   assert.ok(updated.investigationLedger.some(x=>
     x.propertySourceId==="Harbor" && x.criterionId==="patio" &&
     x.stillUnverified && x.evidenceCollected.length===1));
@@ -374,4 +377,29 @@ test("HL-012B rejects invalid investigation batches without changing prior state
   assert.throws(()=>revise(initial,failure),/Unknown property or criterion/);
   assert.equal(getHomeWorkspace({sessionId:initial.workspace.sessionId})
     .structuredContent.workspace.revision,1);
+});
+
+test("source-reported patios remain unresolved across multiple candidates, never false confirmed",()=>{
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Patio must be present",
+    importance:"must",field:"qualitative",comparison:"requires-verification"
+  });
+  for(const p of input.properties) {
+    p.dossier={claims:[{
+      key:"patio",label:"Patio",value:"Patio",
+      category:"feature",qualifier:"reported",
+      source:{url:"https://example.org/patio/"+p.source.recordId,
+        publisher:"Listing source",recordId:p.source.recordId,observedAt:timestamp}
+    }]};
+  }
+  const session=startHomeWorkspace(input).structuredContent;
+  assert.equal(session.investigationPlan.length,2);
+  assert.equal(session.investigationLedger.filter(x=>
+    x.criterionId==="patio" && x.evidenceCollected.length===1).length,3);
+  assert.equal(status(session,"Harbor"),"needs-verification");
+  assert.equal(status(session,"Girvin"),"needs-verification");
+  assert.equal(status(session,"Terra"),"known-mismatch");
+  assert.ok(session.investigationPlan.every(x=>
+    x.reason.includes("Source-reported")));
 });
