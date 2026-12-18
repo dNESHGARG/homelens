@@ -77,6 +77,31 @@ function output(id: string, workspace: Workspace) {
         stillUnverified: true
       }));
   });
+  // Distinct publisher labels are a useful report count, not independent
+  // verification: a brokerage and its syndicated listing may share the MLS.
+  // Preserve explicit qualifiers and URLs; do not upgrade canonical eligibility.
+  const sourceCorroboration = investigationLedger
+    .filter(entry => entry.evidenceCollected.length)
+    .map(entry => {
+      const reports = entry.evidenceCollected;
+      const publishers = [...new Set(reports.map(r => r.publisher.trim().toLowerCase()))];
+      const references = [...new Set(reports.map(r => r.sourceUrl))];
+      return {
+        propertyAddress: entry.propertyAddress,
+        propertySourceId: entry.propertySourceId,
+        propertyPublisher: entry.propertyPublisher,
+        criterionId: entry.criterionId,
+        reportedClaims: reports.length,
+        distinctPublishers: publishers.length,
+        distinctUrls: references.length,
+        level: publishers.length >= 2 ? "multiple-publishers" as const :
+          "single-publisher" as const,
+        independentlyVerified: false as const,
+        qualification: publishers.length >= 2
+          ? "Multiple publishers report this; common syndicated source is possible."
+          : "Source-reported; independent corroboration not established."
+      };
+    });
   // A bounded research plan, not automatic browsing. The host may investigate
   // these evidence gaps with its authorized search tools, then attach sources.
   // Never request repeated searches for every retained candidate at once.
@@ -134,6 +159,7 @@ function output(id: string, workspace: Workspace) {
       evidenceGaps,
       investigationPlan,
       investigationLedger,
+      sourceCorroboration,
       investigationAttempts: clone(workspace.attempts)
     }
   };
