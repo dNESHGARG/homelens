@@ -397,7 +397,7 @@ function renderRanking(): void {
         } catch { /* retain the attributed raw number on invalid currency codes */ }
       }
       if (typeof claim.value === "number") return claim.value.toLocaleString("en-US") +
-        (claim.units ? " " + claim.units : claim.category === "price" ? " (currency unspecified)" : "");
+        (claim.units ? " " + claim.units : "");
       return String(claim.value) + (claim.units ? " " + claim.units : "");
     };
 
@@ -429,6 +429,12 @@ function renderRanking(): void {
       content.append(element("p", "property-price",
         (isMonthly ? "Advertised rent" : claim.label) + ": " +
         renderClaimValue(claim) + (isMonthly ? " / month" : "")));
+      if (typeof claim.value === "number" &&
+          (claim.category === "price" || claim.category === "rental") &&
+          !currency) {
+        content.append(element("p", "helper",
+          "Currency was not supplied in the source handoff; amount is not assumed to be USD."));
+      }
       if (typeof claim.value === "number" && claim.value >= 0 &&
           property?.squareFeet !== undefined && property.squareFeet > 0 &&
           currency && /^[A-Z]{3}$/.test(currency) &&
@@ -628,7 +634,7 @@ function renderRanking(): void {
   investigation.append(element("summary", "",
     "Evidence investigation · " + plan.length + " suggested · " +
     ledger.filter(entry => entry.evidenceCollected.length > 0).length +
-    " source reports · " + attempts.length + " inconclusive checks"));
+    " source claims retained · " + attempts.length + " inconclusive checks"));
   const investigationBody = element("div", "discovery-audit-body");
   if (!ranking.workspace) {
     investigationBody.append(element("p", "helper",
@@ -667,7 +673,7 @@ function renderRanking(): void {
   }
   if (ledger.some(entry => entry.evidenceCollected.length > 0)) {
     const recorded = element("details", "discovery-audit-candidate");
-    recorded.append(element("summary", "", "Collected source observations (not independently verified)"));
+    recorded.append(element("summary", "", "Source claims retained (not independently inspected)"));
     const evidence = element("div", "evidence-body");
     for (const entry of ledger.filter(entry => entry.evidenceCollected.length > 0)) {
       for (const claim of entry.evidenceCollected) {
