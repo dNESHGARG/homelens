@@ -996,12 +996,16 @@ function renderRanking(): void {
       const property = ranking.properties.find(item =>
         item.source.recordId === task.propertySourceId &&
         item.source.publisher === task.propertyPublisher);
-      const reportedFeature = (property?.dossier?.claims ?? []).some(claim =>
-        claim.category === "feature" &&
-        (claim.key.toLowerCase().includes(task.requirement.toLowerCase().replace(/[^a-z]/g, "")) ||
-         claim.label.toLowerCase().includes(task.requirement.toLowerCase()) ||
-         /patio/i.test(task.requirement) &&
-         /patio/i.test(claim.key + " " + claim.label + " " + String(claim.value))));
+      const reportedFeature = (property?.dossier?.claims ?? []).some(claim => {
+        // A source explicitly saying "no patio" must not count as supporting it.
+        if (claim.category !== "feature" || claim.value === false ||
+            (typeof claim.value === "string" &&
+             /^(?:false|no|none|not present|not available)$/i.test(claim.value.trim()))) return false;
+        const namedFeature = claim.key + " " + claim.label;
+        return /patio/i.test(task.requirement)
+          ? /patio/i.test(namedFeature + " " + String(claim.value))
+          : namedFeature.toLowerCase().includes(task.requirement.toLowerCase());
+      });
       row.append(element("p", "helper",
         corroboration && corroboration.distinctPublishers >= 2 ?
           "Multiple publishers report this; independent verification outstanding" :
@@ -1078,8 +1082,11 @@ function renderRanking(): void {
   const researchStats = element("div", "research-hub-stats");
   researchStats.append(element("span", "research-stat",
     ranking.properties.length + " saved"));
-  if (unknownMust) researchStats.append(element("span", "research-stat research-stat-warning",
-    unknownMust + " to check"));
+  const homesWithOpenChecks = ranking.results.filter(result =>
+    result.eligibility === "needs-verification").length;
+  if (homesWithOpenChecks) researchStats.append(
+    element("span", "research-stat research-stat-warning",
+      homesWithOpenChecks + " homes to verify"));
   if (!audit || audit.discovered === null) researchStats.append(
     element("span", "research-stat research-stat-muted", "Coverage unknown"));
   researchSummary.append(researchStats);
