@@ -505,22 +505,43 @@ function renderRanking(): void {
     }
     // Show financially significant recurring obligations on the card, even
     // though the optional dossier is not part of eligibility scoring.
-    const recurringCostKeys = /hoa|association|maintenance|parkingfee|parkingcost|utility|servicefee|amenityfee|petfee|insurance|propertytax|taxes|additionalfee|recurring|monthlyfee/i;
-    const recurring = claims.filter(claim =>
-      recurringCostKeys.test(claim.key.replace(/[^a-z]/gi, "")) ||
-      (claim.category === "rental" &&
-        /fee|utilities|parking|deposit|insurance|tax|extra/i.test(claim.label)));
-    if (recurring.length) {
-      const recurringSummary = element("div", "property-recurring");
-      recurringSummary.append(element("strong", "", "Additional costs reported"));
-      for (const claim of recurring.slice(0, 4)) {
+    const keyNorm = (claim: typeof claims[number]) =>
+      (claim.key + " " + claim.label).toLowerCase().replace(/[^a-z0-9 ]/gi," ");
+    const isUpfront = (claim: typeof claims[number]) =>
+      /deposit|application fee|move.in|upfront|one.time|security fee|broker fee|initial fee|closing cost/i.test(keyNorm(claim));
+    const isRecurring = (claim: typeof claims[number]) =>
+      !isUpfront(claim) &&
+      (/hoa|homeowners association|association dues|monthly fee|monthly cost|maintenance fee|parking fee|parking cost|utility|utilities|service fee|amenity fee|pet rent|insurance premium|property tax|taxes|recurring|management fee/i.test(keyNorm(claim)) ||
+      ((claim.category === "rental" || claim.category === "other") &&
+        /fee per month|monthly charge|monthly parking/i.test(keyNorm(claim))));
+    const recurring = claims.filter(isRecurring);
+    const upfront = claims.filter(isUpfront);
+    if (recurring.length || upfront.length) {
+      const costSection = element("div", "property-recurring");
+      costSection.append(element("strong", "", "Additional costs reported"));
+      const renderCost = (claim: typeof claims[number]) => {
         const row = element("p", "helper", claim.label + ": " +
           renderClaimValue(claim) + " · " + claim.source.publisher);
-        recurringSummary.append(row);
+        const source = element("a", "", "Source");
+        source.href = claim.source.url;
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        row.append(" · ", source);
+        return row;
+      };
+      if (recurring.length) {
+        costSection.append(element("p", "helper", "Recurring"));
+        for (const claim of recurring.slice(0, 4)) costSection.append(renderCost(claim));
       }
-      if (recurring.length > 4) recurringSummary.append(element("p", "helper",
-        (recurring.length - 4) + " more cost observations in Evidence & source"));
-      content.append(recurringSummary);
+      if (upfront.length) {
+        costSection.append(element("p", "helper", "Upfront / one-time"));
+        for (const claim of upfront.slice(0, 3)) costSection.append(renderCost(claim));
+      }
+      if (recurring.length > 4 || upfront.length > 3) {
+        costSection.append(element("p", "helper",
+          "Additional cost observations are preserved in Evidence & source."));
+      }
+      content.append(costSection);
     }
     if (transactionKind === "rental" || transactionKind === "both") {
       content.append(element("p", "helper",
