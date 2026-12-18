@@ -497,3 +497,55 @@ test("HL-012B distinguishes actual missing dossier from preserved source on a pr
     c.retainedFields.includes("source") && c.missingFields.length===1 &&
     c.missingFields[0]==="dossier"));
 });
+
+test("HL-012B distinguishes publisher count from independent physical verification",()=>{
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Patio required",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const primary=input.properties[0].source;
+  input.properties[0].dossier={claims:[
+    {key:"patio",label:"Patio",value:"Private patio",category:"feature",
+      source:primary},
+    {key:"patio",label:"Patio",value:"Outdoor patio",category:"feature",
+      source:{...primary,url:"https://example.org/second-listing",
+        publisher:"Another brokerage",recordId:"secondary-patio"}}
+  ]};
+  input.properties[1].dossier={claims:[{
+    key:"patio",label:"Patio",value:"Back patio",category:"feature",
+    source:input.properties[1].source
+  }]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const multi=result.sourceCorroboration.find(x=>x.propertySourceId==="Harbor");
+  const single=result.sourceCorroboration.find(x=>x.propertySourceId==="Girvin");
+  assert.equal(multi.reportedClaims,2);
+  assert.equal(multi.distinctPublishers,2);
+  assert.equal(multi.level,"multiple-publishers");
+  assert.equal(multi.independentlyVerified,false);
+  assert.match(multi.qualification,/syndicated/);
+  assert.equal(single.level,"single-publisher");
+  assert.equal(single.independentlyVerified,false);
+  assert.equal(status(result,"Harbor"),"needs-verification");
+  assert.equal(status(result,"Girvin"),"needs-verification");
+  assert.equal(result.investigationPlan.some(x=>x.propertySourceId==="Harbor"),true);
+});
+test("HL-012B does not inflate corroboration by counting multiple URLs of one publisher",()=>{
+  const input=original();
+  input.criteria.push({
+    id:"patio",userText:"Patio",target:"Patio required",importance:"must",
+    field:"qualitative",comparison:"requires-verification"
+  });
+  const primary=input.properties[0].source;
+  input.properties[0].dossier={claims:[
+    {key:"patio",label:"Patio",value:"Patio",category:"feature",source:primary},
+    {key:"patio",label:"Patio",value:"Garden patio",category:"feature",
+      source:{...primary,url:"https://example.org/alternate",recordId:"alternate"}}
+  ]};
+  const result=startHomeWorkspace(input).structuredContent;
+  const report=result.sourceCorroboration.find(x=>x.propertySourceId==="Harbor");
+  assert.equal(report.reportedClaims,2);
+  assert.equal(report.distinctPublishers,1);
+  assert.equal(report.distinctUrls,2);
+  assert.equal(report.independentlyVerified,false);
+});
