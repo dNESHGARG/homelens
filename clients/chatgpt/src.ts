@@ -436,30 +436,36 @@ function renderRanking(): void {
       const priceText = (claim: typeof prices[number]) => renderClaimValue(claim);
       const sameObservation = sorted.filter(claim =>
         claim.source.observedAt === newest.source.observedAt);
-      content.append(element("p", "property-price",
-        (rental ? "Reported monthly rent" : "Reported asking price") +
-        ": " + priceText(newest) + (rental ? " / month" : "")));
-      content.append(element("p", "helper",
-        "Observed " + formatObservationDate(newest.source.observedAt) +
-        " · " + newest.source.publisher + " · not confirmed current"));
-      if (sorted.length > 1) {
+      const conflictingSnapshot = sameObservation.some(claim =>
+        claim.value !== newest.value || claim.units !== newest.units);
+      if (conflictingSnapshot) {
+        content.append(element("p", "property-price", rental ?
+          "Conflicting reported monthly rents" : "Conflicting reported asking prices"));
+        content.append(element("p", "property-warning",
+          "Multiple amounts were observed on the same date. The current price is not established."));
+      } else {
+        content.append(element("p", "property-price",
+          (rental ? "Reported monthly rent" : "Reported asking price") +
+          ": " + priceText(newest) + (rental ? " / month" : "")));
+        content.append(element("p", "helper",
+          "Observed " + formatObservationDate(newest.source.observedAt) +
+          " · " + newest.source.publisher + " · not confirmed current"));
+      }
+      if (sorted.length > 1 || conflictingSnapshot) {
         const others = element("details", "property-price-history");
         others.append(element("summary", "",
+          conflictingSnapshot ? "Compare reported amounts" :
           (sorted.length - 1) + " additional " +
           (rental ? "rental" : "asking-price") + " observation" +
           (sorted.length > 2 ? "s" : "")));
-        for (const earlier of sorted.slice(1)) {
+        for (const earlier of conflictingSnapshot ? sorted : sorted.slice(1)) {
           others.append(element("p", "helper",
             priceText(earlier) + (rental ? " / month" : "") +
             " · " + formatObservationDate(earlier.source.observedAt) +
-            " · " + earlier.source.publisher));
+            " · " + earlier.source.publisher +
+            " · " + earlier.label));
         }
         content.append(others);
-      }
-      if (sameObservation.some(claim =>
-          claim.value !== newest.value || claim.units !== newest.units)) {
-        content.append(element("p", "property-warning",
-          "Sources disagree on this reported price; see all observations."));
       }
       if (typeof newest.value === "number" &&
           !currency && (newest.category === "price" || newest.category === "rental")) {
@@ -470,7 +476,7 @@ function renderRanking(): void {
       // not known to conflict. Do not make a confident ratio from disputed area.
       const disputedArea = result.decision.criteria.some(item =>
         item.criterion.field === "squareFeet" && item.status === "conflicting");
-      if (!disputedArea && typeof newest.value === "number" && newest.value >= 0 &&
+      if (!conflictingSnapshot && !disputedArea && typeof newest.value === "number" && newest.value >= 0 &&
           property?.squareFeet !== undefined && property.squareFeet > 0 &&
           currency && /^[A-Z]{3}$/.test(currency)) {
         const formatted = new Intl.NumberFormat("en-US", {
