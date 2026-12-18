@@ -245,3 +245,118 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 - The widget now links individual publisher names directly beside source-report corroboration, so users can inspect which two reports allegedly support a patio claim. Multiple publishers do not establish physical independence.
 - Follow-up smoke: unspecified buy/rent must default to Both. Explicit 'buy only' or 'rent only' must retain the selected mode. Changing to Rent in the widget then changing a criterion must not bounce back to Both. Check one qualifying candidate with a sourced HOA cost and one rental with a sourced deposit; neither fee should be fabricated, and all costs must link to claims.
 - Re-run `npm run check && npm run build:widget` for the latest commit. Earlier green local runs do not cover these new commits.
+
+
+### HL-013 — Lossless Decision Experience (implementation in progress)
+- Branch `feature/HL-013-lossless-decision-experience` created from latest `develop` after merged PR #32. Tracking issue #33.
+- First increment creates a separate `sourceReportedOpportunity` signal based only on attributed market-status observations and their observation age; it does **not** change physical requirement eligibility or pretend to know real-time market availability. Stable ranking: physical eligibility, supported preferences, source-reported opportunity rank, stable source identity. Sold/pending/off-market and contradicted records are retained and accessible.
+- Widget presents a brief top-two decision summary with sourced availability caveats and a price-difference comparison **only when both homes have a single compatible, non-conflicting asking-price claim in the same reported currency**. Price comparison is never treated as a definitive current market quote.
+- Property cards show attributed sale/rental/pending/sold/off-market/unknown opportunity labels and a source link, alongside the full existing dossier. The complete discovery trail is collapsed by default; the headline continues to show handoff coverage. No information is discarded.
+- Regression tests cover: sourced sale vs sold opportunity ordering within equal physical fit; physical requirement outranks listing opportunity; contradictory statuses stay unresolved; source freshness tie-break.
+- Follow-up within HL-013: richer comparison of conditions, lot size and fees; test fee-bearing Oakland property and rental with both recurring and upfront charges, and a dedicated no-loss field inventory. ChatGPT host may still duplicate widget narrative; improve tools/description but do not claim total host control.
+- Developer validation required: `npm run check && npm run build:widget`, inspect widget in ChatGPT with source-backed Oakland test, verify required evidence isn't upgraded and omitted records remain accessible. Do not merge until validation.
+
+
+### HL-013 — semantic status UI increment (Dec 17, 2026)
+- Introduced restrained, accessible source-aware semantic colors: **supported** (green), **unverified** (amber), **known mismatch** (red), **conflicting evidence** (purple), **source-reported opportunity** (blue), all alongside readable text labels. Themes use ChatGPT host typography/surface/link variables with dark/light fallbacks. Color never substitutes for explicit words or source links.
+- Property cards show a requirement-by-requirement, color-coded evidence strip and a left status accent. The status chips intentionally mark listing-reported patios as **Unverified**, not green-supported. Sourced market opportunity remains visually separate from physical fit, with sold/pending/off-market subdued.
+- The At a glance summary now displays source-reported physical specifications, supported/unresolved/contradicted must-have counts, patio publisher counts and unconfirmed market opportunity. It keeps the original detailed property dossier accessible.
+- Additional asking-price observations are labeled as historical **only if explicitly qualified historical**; differing amounts at distinct observation times are described as differing reports, *not* assumed to be a verified price history. The details preserve every value and qualifier.
+- Updated host tool description to avoid misleading green-check marks or 'confirmed' wording for solely listing-reported mandatory features. Host compliance is not enforceable from MCP.
+- Validation gate: `npm run check && npm run build:widget`; exercise light/dark mode, 12-property results, patio verified/unknown/conflicting states, sold/off-market listing statuses, price variation, recurring costs, phone-width layout and discoverability of every source claim. Draft PR #34 remains open until smoke passes.
+
+
+### HL-013 compact property-card refinement
+- Property cards now show compact counts for **supported**, **needs verification**, **conflicting** and **known mismatch** mandatory requirements, rather than a vertically stacked chip per criterion. The patio, if unresolved, still gets one concise source-report count and an explicit physical-verification caveat. All supported and unresolved requirement explanations remain accessible under **Evidence & source**.
+- The first card heading is the clickable property address; the attributed market-status label follows it, preserving separate **source-reported** and **live-availability-unverified** meanings.
+- Opportunity classification accepts attributed generic `listingStatus`/market-status claims under `market` or `other` categories. Generic "Active" remains `active-reported` with sale-vs-rent type unknown; generic "Sold July 2024" remains `sold`. Never convert either to a verified current listing; the overall availability limitation remains unknown.
+- Additional regression covers active-versus-sold report preservation with type and availability caveats. Perform `npm run check && npm run build:widget` and UI smoke before merging PR #34. No live local checks have yet been run for this follow-up.
+
+
+### HL-013 — progressive disclosure is not a research restriction
+- The HomeLens ranking view now starts with a concise decision brief, ranked property cards and immediate evidence caveats. Editable search requirements and the provenance/search-coverage explanation have native expandable `<details>` sections. Existing per-property **Evidence & source**, investigation checks and discovery trail remain expandable.
+- Expand/Collapse reads already attached workspace content; it is **not** a prohibition on making new network calls. The ChatGPT host is still instructed to perform additional authorized public source lookups to resolve unknown or financially material attributes when useful and attach attributed evidence back to the existing HomeLens workspace.
+- Avoid a second report-style narrative enumerating the same saved requirements, property rows and evidence details below the widget. The ChatGPT host ultimately controls its own message length, so this remains a host-level integration limit, not an enforced UI contract.
+- Test: open and close requirements and provenance in the widget with no criteria loss; edit a requirement while expanded; verify source investigation still works via `refine_home_workspace` and all prior claims remain present; run `npm run check && npm run build:widget`.
+
+
+### HL-013 — natural-language onboarding and intent-driven transaction view
+- A typical user prompt can be just **"Find 3-bedroom homes in Oakland"**, **"Find rentals in Berkeley"**, or **"Find a house with a patio"**. HomeLens does not require users to request evidence checks, citation collection, lossless persistence or technical session management. These are implicit tool behaviors. The ChatGPT host must still make authorized searches; the MCP server itself cannot browse.
+- For generic homes, initial segmented view is **Buy**. Explicit rental requests use **Rent**, and explicit "rent or buy"/"either" use **Both**. Mark explicitly chosen transaction intents; leave inferred default unconfirmed. Users can change modes at any point.
+- **Filter, never delete:** the active view uses existing source-reported sale/rental status and keeps source-unknown homes visible with a caveat. All handed-off property records, evidence and source links remain in canonical workspace data when the segmented selection changes.
+- Added regression coverage for the Buy default, explicit Buy/Rent/Both, persistent transaction changes across criteria refinements and unchanged retained records. Test using very simple, non-technical user prompts; ensure a request for rentals is not routed into a Buy-only view.
+- Future improvement: if a user's request explicitly includes **rent and buy** with no preferred transaction, preserve Both; if intent is ambiguous from e.g. "a home to live in", start Buy with a visible easy toggle rather than asking a blocking question.
+
+
+### HL-013 — legacy preview routing and cached skill (Dec 17)
+- A real user test rendered **No live source / No properties loaded** with the editable criteria split-view. This is the output of the historical `preview_home_search` tool and does **not** establish a source-backed HomeLens search. The user invoked a HomeLens-enhanced prompt but the host selected the old preview.
+- Removed `preview_home_search` from live MCP tool registration. `buildSearchPreview` remains available as local/test implementation but cannot be selected as the response to a real search from MCP. The sourced `start_home_workspace` is the primary search entrypoint.
+- Found a cached local skill read at `~/.codex/plugins/cache/homelens-local/homelens/0.1.0/skills/home-search/SKILL.md`. This indicates Codex read plugin instructions, **not** that HomeLens searched property sources. The cached file derives from `plugins/homelens/skills/home-search/SKILL.md` and may be older than the repo.
+- Updated the bundled skill to prefer sourced Enhanced workspace when connected, not the preview; clarified off-market/sold records are retained and users need only basic prompts. Bumped packaged plugin manifest version to `0.1.1` for future installs; the local 0.1.0 cache is **not automatically refreshed** by a GitHub commit, and existing installations may require reconnect/update through the plugin manager. Do not edit the cache by hand without a supported install workflow.
+- Smoke gates: refresh MCP tool registry after restarting the updated server; verify `preview_home_search` is absent and `start_home_workspace` is present. Verify cached skill version actually in use, not merely repo manifest version. Use a basic request ("Find 3-bedroom homes in Oakland") and require sourced candidate cards, a cited source trail, and honest no-results behavior when authorized discovery fails. `npm run check && npm run build:widget` still required.
+
+
+### HL-013 — routing regression root cause and completed cleanup
+- Root cause was **parallel generations of HomeLens**: legacy `preview_home_search` stayed registered beside `start_home_workspace`, so the host could select criteria-only output rather than sourced results. Our earlier tests tested the old preview as an expected feature instead of asserting the product routing invariant.
+- Cleanup removes the obsolete tool registration, preview input schemas/handler from the production server, the widget's dead `preview_home_search` button invocation, preview-only response rendering, and corresponding obsolete empty-state copy. The widget does not show a legacy empty editor while waiting for the MCP result.
+- Replacement tests assert that server, widget and HTML never reference the legacy preview route, that the primary sourced tools remain registered, and that a sourced ranking drives the widget. These are **static integration contracts**, not proof of which tool a particular ChatGPT conversation chooses.
+- Updated README and bundled skill with the actual HomeLens product entrypoint. Core-only skill and Enhanced MCP remain distinct: the skills-only package has no direct access to sourced MCP results without a connected server, and installed cached skill versions may be stale.
+- Follow-up gates: run `npm run check && npm run build:widget`, inspect runtime `tools/list` to ensure `preview_home_search` is absent, test a simple user prompt, verify that the host actually hands `start_home_workspace` sourced records, and that the UI shows ranked cards rather than an empty preview. Explicitly test a chat with no accessible source to ensure the response is an honest no-results explanation, not a fake property inventory.
+- Remaining later cleanup: consider unifying the multi-purpose widget's static editor/legacy decision/comparison rendering into separate explicit states or entrypoints after the current PR is validated. Do not remove working evidence and comparison capabilities under an unrelated cleanup.
+
+
+### HL-013 — no technical preamble / source-backed workflow (December 17, 2026)
+- Real-user observation: the host exposed its `cat ~/.codex/plugins/cache/homelens-local/homelens/0.1.0/skills/home-search/SKILL.md` action, then narrated `HomeLens Enhanced can compare listings but can't fetch them directly. I'll check public listings...`. This is a host workflow disclosure, not an actual property lookup. The expected HomeLens experience is **host searches authorized sources → handoff of sourced records → HomeLens evidence-preserving workspace**.
+- The instruction file is read as part of Codex plugin initialization. The **tool-activity row is controlled by the host** and cannot be suppressed by the MCP server or this repository. We can—and must—prevent unnecessary technical preamble in our skill and MCP tool description. Do not falsely claim that a plugin update hides host activity logs.
+- Updated onboarding skill to make searches immediate, avoiding host-to-MCP explanations, and updated the default `start_home_workspace` metadata. If source discovery truly fails, describe the unavailable *results*, not general SDK limitations.
+- Plugin version now `0.1.2` for changed onboarding instructions. A previously installed cached `0.1.0` is not automatically replaced by a GitHub update; use the supported plugin update/reinstall workflow and verify the active cached version. Restarting the MCP server / refreshing tools alone does not update the Codex skill cache.
+- Static regression test asserts routing and no-technical-preamble instruction contract. Still require `npm run check && npm run build:widget` and an end-to-end basic-prompt test to verify the actual host response. Keep PR #34 draft until those pass.
+
+
+### HL-013 — user-first filter priority and progressive research presentation (December 17)
+- Search requirements are the first section within sourced search results, **open by default**, and users can collapse/re-expand them. Disclosure state persists through local widget rerenders; it does not change saved requirements.
+- For five or fewer filters, the criteria editor is a horizontally scrollable row of independent compact cells. Each cell retains the source criterion label and Must/Good-to-have/Not-needed selection, with keyboard scroll/focus intact. More than five filters retain the vertical layout.
+- Replaces three adjacent technical panels with one collapsed-by-default **Research & sources** disclosure. Its summary gives concise priority-check, saved-home and incomplete-coverage counts; expanded content retains all original evidence checks, source-linked investigation history, full discovery audit, and evidence-policy details. No facts are deleted and expanding does not inhibit future source lookups.
+- Relabels user-facing sections as **What still needs checking**, **Homes found & saved**, and **How reliable is this information?** Unknowns stay explicitly unknown; discovery totals are not inferred when absent. Regression guards verify ordering and preservation of the nested sections.
+- Run `npm run check && npm run build:widget` locally and inspect compact rail overflow at desktop/mobile widths, requirements edit rerender behavior, collapse persistence, and all source/evidence disclosures before merging PR #34.
+
+
+### HL-013 — compact filter and research hub visual polish (Dec 17, 2026)
+- Real smoke screenshots exposed clipped filter labels, inconsistent selector position and excessive card padding in the 5-filter horizontal strip. Changed filter rail cards to uniform minimum heights, a dedicated stacked title/control layout, full-width dropdowns, more consistent 10–14 px insets and a touch-friendly mobile width. Kept horizontal overflow and swipe support to preserve every filter.
+- Replaced the technical top-level `Research & sources · 5 to check · 5 saved · coverage incomplete` line with **More about these homes** and a short purpose subtitle. Compact badges distinguish saved homes, open checks, and incomplete discovery. The expanded area still holds all original evidence checks, source observations, discovery audit and evidence policy; no data or authorized investigation is discarded.
+- Improved no-discovery-inventory wording: homes remain saved, and coverage beyond the handed-off results is unknown. No false claims about completeness.
+- Added UI contract regression assertions for compact control spacing and research disclosure structure. Run `npm run check && npm run build:widget` and screenshot full-width and compact host widths to verify no clipped controls or labels before merging PR #34.
+
+### HL-013 screenshot audit: filter sizing, financial claims, feature attribution
+- In the Dec 17 live screenshots the horizontal filter cards expanded to a huge height. Removed stretch in the compact rail and set explicit top alignment and intrinsic heights for both filter cards and their form controls. Test across full-width and embedded viewport sizes.
+- `Has HOA: false` had been categorized as a recurring financial expense. Cost cards now accept actual sourced monetary observations, not boolean feature/presence flags. The flag remains in the complete property evidence ledger, and no HOA cost is inferred from a false flag.
+- The research section said there was no supporting patio report although cards contained listing-reported patios. Evidence investigation now checks attached dossier reports as well as investigation ledger/corroboration; it consistently distinguishes a listing statement from independent verification and does not count a false/negative claim as evidence of presence. The top-two summary and card copy also fall back to listing reports rather than falsely claiming none.
+- Research summary now says how many **homes** need verification, not the number of unresolved criterion checks; the expanded checks still show the complete criterion count.
+- Added static UI regression coverage for sizing, source attribution, boolean fee exclusion and check count distinction. Run `npm run check && npm run build:widget` and conduct another real ChatGPT smoke before merging. Source-related correctness requires real record verification; current screenshots are UI evidence, not proof of property facts.
+
+
+
+### P0 release gate — data, photos, interactive map and deeper verification (Dec 17, 2026)
+
+User-approved priority: the interview product must be materially more useful than ordinary ChatGPT. Photos, map and deeper verification are P0 rather than optional post-demo enhancements; do not expand this draft into a multi-provider mega-PR. Finish HL-013 stabilization, then deliver focused linked increments in dependency order: real-property data/identity and source validation, photo handoff/display, linked geographic map, deeper evidence workflow, and paired live comparative acceptance. Data/media/map authorization must be established, and fallback is not acceptance of a photograph-rich/map-based demo. See the updated product specification.
+
+HL-013 stabilization increment: separate asking/base-rent observations from HOA, sold prices and other monetary observations; do not promote a generic price-category claim. Scope research record matching by publisher, source record and criterion. Replace the repetitive More about these homes panel with Research & next steps: all unresolved mandatory checks, attributed findings and next actions; top-three investigation scheduling is not the coverage limit. Retain complete evidence and the discovery audit. Local validation: npm run check (141/141 tests plus TypeScript) and npm run build:widget passed; real-host verification remains required. Three obsolete test expectations were corrected (criteria variable rename and two schema-default qualifier expectations).
+
+
+### HL-013 — focused follow-ups must not recreate the search (Dec 17, 2026)
+
+Codex live Test 1 exposed a full duplicate widget for a cost-only follow-up. The second widget showed two newly supplied cost observations but repeated the entire property/search UI. The initial textual answer also included an asking price absent from the card, and described sold candidates without an accompanying complete inventory. These are separate handoff gaps: reinforce canonical askingPrice and complete inventory instructions; actual data coverage/price transfer still requires live validation.
+
+- Separate get/refine (ordinary non-widget tools) from explicit show_home_workspace (widget rendering). New evidence and revisions use the existing session, not a new search. Cost/feature questions should produce only the requested findings.
+- Add Refresh saved results to the existing widget for on-demand read of the newest revision; old embedded messages are snapshots and may not receive unsolicited cross-message changes. Stale writes retain the saved workspace.
+- Bump Core plugin to 0.1.3 for updated host instructions; refresh MCP tools and reinstall/update the local Core plugin if Codex is using cached instructions.
+- Integration test uses an actual in-memory MCP server/client to check tool metadata, attach source-backed HOA evidence, preserve criteria/inventory, then explicitly show the same new revision. Live Codex behavior remains unverified.
+
+### HL-013 — numeric refinement and widget recreation regression
+
+Live consecutive-prompt retest: the cost-only and focused comparison answers no longer visibly remounted the widget. Changing a garage preference and minimum bathroom count together, and restoring original requirements, still invoked the initial-search tool. The screenshot does not expose session IDs; treat this as a new-workspace risk, not proof that a session survived. The explicit all-discoveries request invoked show, but only five records were retained while the host reconstructed 45 addresses separately.
+
+- Add atomic `set-numeric-threshold` and `restore-original-criteria` operations; preserve the initial criteria snapshot, attached evidence and investigation history. Existing widgets can read the latest revision using Refresh saved results.
+- Tighten host instructions: initial search only for a new search; do not render a new widget for criteria changes, restore, inventory questions or focused follow-ups. Explicitly opening a widget remains possible. Host compliance must be checked live.
+- Bump Core plugin 0.1.4 to refresh cached tool-routing instructions. Regression tests cover same-ID revisions, threshold reclassification, restoration and atomic failure. Full host/tool validation remains necessary.
+- Larger cumulative inventory, discovery ledger append and repeatable exclusion reasons remain HL-014 (#35), not solved by the numeric fix.

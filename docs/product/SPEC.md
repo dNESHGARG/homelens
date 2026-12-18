@@ -65,7 +65,7 @@
 - `packages/providers`: optional licensed source adapters; no mandatory provider secret.
 - `clients/chatgpt`: host-adaptive widget where direct interaction adds value.
 
-Future extensions can consume the same contracts: more providers, maps/commutes, lifestyle enrichment, financial analysis, private saved searches, user accounts and monitoring. Do not build speculative infrastructure solely to advertise extensibility.
+Future extensions can consume the same contracts: more providers, commute analysis, lifestyle enrichment, financial analysis, private saved searches, user accounts and monitoring. Do not build speculative infrastructure solely to advertise extensibility.
 
 ## Evidence informing this version
 
@@ -73,7 +73,17 @@ Three user-run scenarios compared logged-in and signed-out ChatGPT: P01 (Oakland
 
 ## Definition of done for the interview
 
-A repeatable ChatGPT conversation finds **actual** US candidates with legitimate source links, explicitly passes them into HomeLens, and returns eligibility, optional fit and reasons. Editing Must/Good to have/Not needed changes ranking without modifying property observations or creating a new provider request. Test at least one complex off-market search and one different constraint scenario; run TypeScript, unit tests, widget build and host smoke test. Record what did not work and avoid claiming superiority without comparable measurements.
+A user can enter a basic home-search request and receive an interactive, photograph-rich, map-based set of actual US properties, refine the search conversationally, investigate uncertain features, and understand the trade-offs without encountering technical implementation details. **HomeLens must outperform ordinary ChatGPT on decision usefulness, not merely render the same information in a different widget.**
+
+Release-blocking P0 capabilities:
+- Data first: real source-backed property discovery (including off-market candidates), property/unit identity reconciliation, complete attributed field retention and source freshness. No invented records or unsupported availability.
+- Property photographs: actual property-specific images from sources with display permission; preserve provenance and use a clear fallback when no image is available. For the interview demonstrate legitimate photos on real results, not generated approximations.
+- Interactive geographic map: attributable coordinates only; selecting a marker identifies its corresponding card and selecting a card highlights its marker; respect filtering; clearly distinguish homes without locations.
+- Deeper verification: investigate material unresolved requirements with available authorized sources, show actual findings, conflicts and useful next actions; source mentions do not prove a complex physical relationship.
+- Conversational continuity: preserve earlier criteria, source observations and user changes; distinguish local reranking from refreshed discovery. Explain trade-offs, not duplicate cards or generic caveats.
+- Comparative acceptance: run paired ordinary ChatGPT and HomeLens searches with comparable source access, including an off-market/view task, accessibility task and rental-cost task. HomeLens must show a measurable decision-progress or correction/effort advantage without sacrificing hard-requirement fidelity or source precision, and offer working photos, map, refinement and evidence investigation. Record limitations rather than claiming superiority before evaluation.
+
+Run TypeScript, unit tests, widget build and real-host smoke tests; no P0 is complete merely because a schema or placeholder exists.
 
 ## Property profiles, rental economics and public contacts (HL-012 contract)
 
@@ -83,4 +93,5 @@ A repeatable ChatGPT conversation finds **actual** US candidates with legitimate
 - **Rental profile**: advertised base rent, mandatory recurring charges (including parking), optional recurring charges, upfront/one-time fees and deposits, lease terms, pet policy, availability, and a date/source for each value. Monthly all-in rent may only be treated as a firm budget match when all required charges are reported; unknown required fees prevent a guaranteed under-budget claim.
 - **Contact footer**: expose public business contact information for the **currently associated** rental leasing office/property manager or sales listing agent/broker, if supported by a source and date. Include name/role, business phone/email, listing/contact URL, and observation timestamp as available. Never infer a current agent from historical sales data. No private homeowner contact details, personal phone/email or speculative ownership lookup for off-market homes. Otherwise show "No verified current contact" and the original property source.
 - Automatic **evidence gap resolution** in HL-012 should prioritize mandatory unknown facts on otherwise viable homes, use authorized public/provider sources under explicit call/token budgets, cache provenance and freshness, and recompute the canonical session. Source independence and current condition must be evaluated separately from historical listing claims.
-- A search workspace is authoritative, but ChatGPT may create a new embedded widget on each tool invocation; in-place replacement of a previously rendered message is not guaranteed. Edits inside a widget should update it directly; conversational edits should preserve the session and render the latest authoritative state. Do not produce separate local HTML in place of the app.
+- A search workspace is authoritative. Separate reads and state updates from rendering: focused cost/research/factual follow-ups should save new attributable evidence and answer only the new question, without recreating the search widget. Save numerical threshold and priority changes in the same workspace; allow restoring the original criteria without discarding any property evidence. Render a new comparison widget only when the user explicitly asks to open it; ordinary edits, restoration and inventory/exclusion questions should not create another widget. Earlier widgets can be refreshed in place. Earlier embedded messages are snapshots; a refresh control reads the latest saved revision in place, while direct widget edits update locally. Host-driven automatic replacement of earlier messages is not guaranteed. Do not produce separate local HTML in place of the app.
+

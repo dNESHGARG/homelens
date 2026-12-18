@@ -1,4 +1,5 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
+import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -33,7 +34,7 @@ type RankingOutput = {
     independentlyVerified: false; qualification: string
   }[];
   investigationPlan?: {
-    priority: number; propertyAddress: string; propertySourceId: string;
+    priority: number; propertyAddress: string; propertySourceId: string; propertyPublisher: string;
     criterionId: string; requirement: string; reason: string;
     task: string; automaticLookupPerformed: false
   }[];
@@ -42,7 +43,7 @@ type RankingOutput = {
     outcome: "not-found" | "source-inaccessible"; checkedAt: string
   }[];
   investigationLedger?: {
-    propertyAddress: string; propertySourceId: string; criterionId: string;
+    propertyAddress: string; propertySourceId: string; propertyPublisher: string; criterionId: string;
     stillUnverified: true;
     evidenceCollected: {
       value: string | number | boolean; qualifier: string; sourceUrl: string;
@@ -60,10 +61,14 @@ type RankingOutput = {
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
     preferenceFit: { percent: number | null; supportedWeight: number; possibleWeight: number; unresolvedWeight: number };
     source: { url: string; publisher: string; observedAt: string };
+    opportunity?: { status: string; actionable: boolean; statusRank: number;
+      ageDays: number | null; publisher: string | null;
+      observedAt: string | null; sourceUrl: string | null;
+      qualifier: "source-reported" };
     reasons: string[];
   }[];
 };
-type PreviewResult = { structuredContent?: ({ criteria: { transaction?: "buy" | "rent" | "both"; city?: string; criteria?: Criterion[] }; message?: string; dataStatus?: string } | PropertyDecisionOutput | ComparisonOutput | RankingOutput) };
+type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -74,20 +79,21 @@ const container = $<HTMLDivElement>("#criteria");
 const count = $<HTMLSpanElement>("#criteria-count");
 const summary = $<HTMLDivElement>("#summary");
 const status = $<HTMLDivElement>("#status");
-const submit = $<HTMLButtonElement>("#submit");
+
 const newForm = $<HTMLFormElement>("#new-criterion");
 const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
 const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
-let search: SearchState = { transaction: "both", city: "", criteria: cloneDefaults() };
+let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
 let activeTab = "exact";
 let connected = false;
-let requestPending = false;
 let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
 let activePropertyGroup: "eligible" | "needs-verification" | "known-mismatch" | "all" = "eligible";
 let activeWorkspaceIdentity = "";
+let requirementsExpanded = true;
+let researchExpanded = false;
 
 function updateStatus(message: string, error = false): void {
   status.textContent = message;
@@ -158,10 +164,16 @@ function selectMode(mode: "buy" | "rent" | "both"): void {
   renderSummary();
 }
 async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<void> {
-  if (!ranking || !ranking.workspace || !connected || rankingBusy) {
-    if (!ranking) selectMode(mode);
+  if (!ranking) { selectMode(mode); return; }
+  if (rankingBusy) return;
+  if (!ranking.workspace) {
+    // Standalone ranked observations also support local view switching.
+    ranking = {...ranking, transactionIntent:mode};
+    selectMode(mode);
+    showTab("exact");
     return;
   }
+  if (!connected) return;
   if ((ranking.transactionIntent ?? "both") === mode) return;
   rankingBusy = true;
   try {
@@ -174,7 +186,7 @@ async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<v
       }
     });
     if (result.isError) throw new Error("Transaction update failed");
-    const updated = (result as PreviewResult).structuredContent;
+    const updated = (result as ToolResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected workspace response");
     ranking = updated;
@@ -184,6 +196,7 @@ async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<v
     updateStatus("Search type updated. Sourced properties and requirements were preserved.");
   } catch {
     updateStatus("Could not change search type. The previous selection is preserved.", true);
+    $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
   } finally { rankingBusy = false; }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
@@ -234,7 +247,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     if (!updates.length && original.workspace) return;
     const output = await app.callServerTool(tool);
     if (output.isError) throw new Error("HomeLens could not update the workspace");
-    const updated = (output as PreviewResult).structuredContent;
+    const updated = (output as ToolResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected ranking result");
     ranking = updated;
@@ -244,6 +257,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
     updateStatus("Could not update the ranking. Prior results were preserved. Refresh the workspace if it is stale.", true);
+    if (original.workspace) $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
     showTab("exact");
   } finally {
     rankingBusy = false;
@@ -263,15 +277,10 @@ function rankCriterionLabel(criterion: RankCriterion): string {
   }
   return criterion.target.trim() || criterion.userText.trim() || "Requirement";
 }
-function renderRanking(): void {
-  if (!ranking) return;
-  const results = $<HTMLDivElement>("#results");
-  const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
-  const notice = element("p", "helper",
-    "Property facts are caller-supplied, not independently checked. " +
-    "Listing availability is only source-reported when attributed.");
+/** Renders the editable criteria rail without participating in ranking logic. */
+function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
   const criteriaPanel = element("div", "compact-evidence-list");
-  for (const criterion of ranking.criteria) {
+  for (const criterion of current.criteria) {
     const row = element("div", "compact-evidence-row");
     const top = element("div", "evidence-headline");
     const title = rankCriterionLabel(criterion);
@@ -284,13 +293,40 @@ function renderRanking(): void {
     }
     selector.addEventListener("change", () => {
       if (!ranking || rankingBusy) return;
-      const modified = ranking.criteria.map(item => item.id === criterion.id
+      const modified = current.criteria.map(item => item.id === criterion.id
         ? {...item, importance: selector.value as Importance} : item);
       void updateRankedCriteria(modified);
     });
     top.append(selector);
-    row.append(top); criteriaPanel.append(row);
+    row.append(top);
+    row.setAttribute("title", title);
+    criteriaPanel.append(row);
   }
+  // Progressive disclosure affects presentation, never evidence collection.
+  // Expanding this view reveals cached workspace facts and does not block new
+  // host-authorized source investigations or subsequent evidence attachments.
+  const criteriaDisclosure = element("details", "on-demand-section criteria-disclosure");
+  criteriaDisclosure.open = requirementsExpanded;
+  criteriaDisclosure.addEventListener("toggle", () => {
+    requirementsExpanded = criteriaDisclosure.open;
+  });
+  if (current.criteria.length <= 5) criteriaDisclosure.classList.add("criteria-compact");
+  criteriaDisclosure.append(element("summary", "",
+    "Search requirements · " + current.criteria.filter(c => c.importance === "must").length +
+    " must-have · " + current.criteria.filter(c => c.importance === "prefer").length +
+    " preferred"));
+  criteriaDisclosure.append(criteriaPanel);
+  return criteriaDisclosure;
+}
+
+function renderRanking(): void {
+  if (!ranking) return;
+  const results = $<HTMLDivElement>("#results");
+  const heading = element("strong", "", ranking.results.length + " sourced candidates retained");
+  const notice = element("p", "helper",
+    "Property facts are caller-supplied, not independently checked. " +
+    "Listing availability is only source-reported when attributed.");
+  const criteriaDisclosure = renderRankedFilters(ranking);
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
   const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "both" | "unknown" => {
@@ -315,15 +351,26 @@ function renderRanking(): void {
     return classifyTransaction(property);
   };
   for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
+  // The segmented control filters presentation only. Every handed-off record
+  // remains in ranking.properties and its complete source dossier.
+  const intent = ranking.transactionIntent ?? "buy";
+  const transactionVisible = ranking.results.filter(result => {
+    if (intent === "both") return true;
+    const kind = classifyResult(result);
+    // Unknown transaction type is shown, visibly caveated, rather than
+    // silently disappearing from an otherwise sparse Buy/Rent result.
+    return kind === "both" || kind === "unknown" ||
+      (intent === "buy" ? kind === "sale" : kind === "rental");
+  });
   const sections = [
     {id: "eligible" as const, label: "Physical matches", count:
-      ranking.results.filter(r => r.eligibility === "eligible").length},
+      transactionVisible.filter(r => r.eligibility === "eligible").length},
     {id: "needs-verification" as const, label: "Needs evidence", count:
-      ranking.results.filter(r => r.eligibility === "needs-verification").length},
+      transactionVisible.filter(r => r.eligibility === "needs-verification").length},
     {id: "known-mismatch" as const, label: "Falls short", count:
-      ranking.results.filter(r => r.eligibility === "known-mismatch" ||
+      transactionVisible.filter(r => r.eligibility === "known-mismatch" ||
         r.eligibility === "excluded").length},
-    {id: "all" as const, label: "All candidates", count: ranking.results.length}
+    {id: "all" as const, label: "All in view", count: transactionVisible.length}
   ];
   const currentSection = sections.find(section => section.id === activePropertyGroup)!;
   const availableSection = currentSection.count > 0 ? currentSection :
@@ -331,7 +378,7 @@ function renderRanking(): void {
     sections.find(section => section.id === "known-mismatch" && section.count > 0) ??
     sections[3];
   activePropertyGroup = availableSection.id;
-  const visibleResults = ranking.results.filter(result =>
+  const visibleResults = transactionVisible.filter(result =>
     activePropertyGroup === "all" ||
     (activePropertyGroup === "known-mismatch"
       ? result.eligibility === "known-mismatch" || result.eligibility === "excluded"
@@ -352,6 +399,94 @@ function renderRanking(): void {
     });
     categoryTabs.append(tab);
   }
+  // A compact, source-attributed decision brief. It never replaces the
+  // complete cards/dossier or asserts that a listing is still available.
+  const decisionBrief = element("section", "decision-brief");
+  decisionBrief.append(element("strong", "", "At a glance"));
+  const best = transactionVisible.slice(0, 2);
+  for (const item of best) {
+    const property = ranking.properties.find(p =>
+      p.source.publisher === item.decision.property.provider &&
+      p.source.recordId === item.decision.property.sourceId);
+    const facts = [
+      property?.bedrooms === undefined ? null : property.bedrooms + " beds",
+      property?.bathrooms === undefined ? null : property.bathrooms + " baths",
+      property?.squareFeet === undefined ? null : property.squareFeet.toLocaleString("en-US") + " sq ft",
+      property?.garageSpaces === undefined ? null : property.garageSpaces + " source-reported garage spaces"
+    ].filter((v): v is string => v !== null);
+    const candidate = element("div", "decision-candidate");
+    candidate.append(element("strong", "", item.decision.property.address));
+    if (facts.length) candidate.append(element("p", "helper", facts.join(" · ")));
+    const marketText = item.opportunity?.status === "active-reported" ? "Active listing reported" :
+      item.opportunity?.status === "sale-reported" ? "For sale reported" :
+      item.opportunity?.status === "rental-reported" ? "For rent reported" :
+      item.opportunity?.status === "pending" ? "Pending reported" :
+      item.opportunity?.status === "sold" ? "Sold reported" :
+      item.opportunity?.status === "off-market" ? "Off market reported" :
+      "Availability unknown or conflicting";
+    candidate.append(element("p", "opportunity-label", marketText + " · not live-confirmed"));
+    const musts = item.decision.criteria.filter(d => d.criterion.importance === "must");
+    const supported = musts.filter(d => d.status === "verified");
+    const unresolved = musts.filter(d => d.status === "unknown" || d.status === "conflicting");
+    const contradicted = musts.filter(d => d.status === "contradicted");
+    const tags = element("div", "decision-statuses");
+    if (supported.length) tags.append(element("span", "evidence-chip supported",
+      supported.length + " sourced requirements supported"));
+    if (unresolved.length) tags.append(element("span", "evidence-chip unknown",
+      unresolved.length + " mandatory checks unresolved"));
+    if (contradicted.length) tags.append(element("span", "evidence-chip contradicted",
+      contradicted.length + " must-haves not met"));
+    candidate.append(tags);
+    const patio = unresolved.find(d => /patio/i.test(d.criterion.userText + " " + d.criterion.target));
+    if (patio) {
+      const corroboration = ranking.sourceCorroboration?.find(entry =>
+        entry.propertySourceId === item.decision.property.sourceId &&
+        entry.propertyPublisher === item.decision.property.provider &&
+        entry.criterionId === patio.criterion.id);
+      const patioReported = hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio");
+      const reportText = corroboration?.distinctPublishers
+        ? corroboration.distinctPublishers + " publisher(s) supplied observations"
+        : patioReported ? "Patio mentioned in a listing" : "No supporting report established";
+      candidate.append(element("p", "helper",
+        "Patio: " + reportText + " · independent verification outstanding"));
+    }
+    decisionBrief.append(candidate);
+  }
+  const topHomes = best.map(result => ranking!.properties.find(property =>
+    property.source.publisher === result.decision.property.provider &&
+    property.source.recordId === result.decision.property.sourceId));
+  const reliablePrice = (property: RankProperty | undefined) => {
+    const claims = (property?.dossier?.claims ?? []).filter(c =>
+      c.key === "askingPrice" && c.category === "price" &&
+      typeof c.value === "number" && c.qualifier !== "historical" &&
+      c.qualifier !== "conflicting" && c.qualifier !== "unverified" &&
+      /^[A-Z]{3}$/.test(c.units?.trim().toUpperCase() ?? ""));
+    if (claims.length !== 1) return null;
+    return { amount: claims[0].value as number,
+      currency: claims[0].units!.trim().toUpperCase() };
+  };
+  if (topHomes.length === 2) {
+    const first = reliablePrice(topHomes[0]), second = reliablePrice(topHomes[1]);
+    if (first && second && first.currency === second.currency &&
+        first.amount !== second.amount) {
+      const delta = Math.abs(first.amount - second.amount);
+      const lower = first.amount < second.amount ? topHomes[0]! : topHomes[1]!;
+      const formatted = new Intl.NumberFormat("en-US", {
+        style:"currency",currency:first.currency,maximumFractionDigits:0
+      }).format(delta);
+      decisionBrief.append(element("p", "decision-tradeoff",
+        lower.address + " has a " + formatted +
+        " lower source-reported asking price than the other highlighted home. " +
+        "Neither price nor availability has been independently verified."));
+    }
+  }
+  if (!best.length) decisionBrief.append(element("p", "helper",
+    "No sourced candidates in this comparison."));
+  const opportunityPolicy = element("p", "helper",
+    "Physical fit, preferences and source-reported opportunity determine order. " +
+    (intent === "both" ? "Showing all supplied transaction types." :
+    "Buy/Rent changes which sourced properties are shown, not what is retained.") +
+    " Availability remains unconfirmed.");
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
@@ -389,8 +524,8 @@ function renderRanking(): void {
     const content = element("div", "property-card-content");
     const claims = property?.dossier?.claims ?? [];
     const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
-    const prices = claims.filter(claim => claim.category === "price" ||
-      (claim.category === "rental" && ["monthlyRent", "advertisedRent"].includes(claim.key)));
+    const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
+    const prices = [...purchasePrices, ...rentalPrices];
     const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
@@ -412,7 +547,6 @@ function renderRanking(): void {
     const transactionLabel = transactionKind === "sale" ? "Purchase candidate" :
       transactionKind === "rental" ? "Rental candidate" :
       transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
-    content.append(element("p", "property-market", transactionLabel));
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
     const eligibility = result.eligibility === "eligible" ? "Requirements supported" :
@@ -420,14 +554,69 @@ function renderRanking(): void {
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
+    content.append(element("p", "property-market", transactionLabel));
+    if (result.opportunity) {
+      const o = result.opportunity;
+      const description = o.status === "active-reported" ? "Active listing reported (sale/rent unconfirmed)" :
+        o.status === "sale-reported" ? "For sale (source-reported)" :
+        o.status === "rental-reported" ? "For rent (source-reported)" :
+        o.status === "pending" ? "Pending (source-reported)" :
+        o.status === "sold" ? "Sold (source-reported)" :
+        o.status === "off-market" ? "Off market (source-reported)" :
+        o.status === "conflicting" ? "Conflicting listing-status reports" :
+        "Availability not established";
+      const info = element("p", "property-opportunity" +
+        (o.status === "conflicting" ? " opportunity-conflicting" :
+          o.status === "sold" || o.status === "off-market" || o.status === "pending" ?
+            " opportunity-stale" : ""), description +
+        (o.publisher ? " · " + o.publisher : ""));
+      if (o.sourceUrl) {
+        const ref = element("a", "", "Listing source");
+        ref.href = o.sourceUrl; ref.target = "_blank";
+        ref.rel = "noopener noreferrer";
+        info.append(" · ", ref);
+      }
+      content.append(info);
+    }
+    // Compact, evidence-specific counts: expanded detail holds every criterion.
+    const mandatory = result.decision.criteria.filter(d => d.criterion.importance === "must");
+    const supportedMust = mandatory.filter(d => d.status === "verified").length;
+    const unknownMust = mandatory.filter(d => d.status === "unknown").length;
+    const conflictingMust = mandatory.filter(d => d.status === "conflicting").length;
+    const unmetMust = mandatory.filter(d => d.status === "contradicted").length;
+    const criterionSummary = element("div", "property-criterion-summary");
+    if (supportedMust) criterionSummary.append(element("span", "evidence-chip supported",
+      supportedMust + " supported"));
+    if (unknownMust) criterionSummary.append(element("span", "evidence-chip unknown",
+      unknownMust + " to verify"));
+    if (conflictingMust) criterionSummary.append(element("span", "evidence-chip conflicting",
+      conflictingMust + " conflicting"));
+    if (unmetMust) criterionSummary.append(element("span", "evidence-chip contradicted",
+      unmetMust + " not met"));
+    content.append(criterionSummary);
+    // Do not bury the only unresolved mandatory criterion under a long list of
+    // green chips. Show why the patio stays amber, but keep its full provenance
+    // and all other requirement details in the expandable evidence ledger.
+    const patioGap = mandatory.find(d =>
+      (d.status === "unknown" || d.status === "conflicting") &&
+      /patio/i.test(d.criterion.userText + " " + d.criterion.target));
+    if (patioGap) {
+      const corroboration = ranking.sourceCorroboration?.find(entry =>
+        entry.propertySourceId === result.decision.property.sourceId &&
+        entry.propertyPublisher === result.decision.property.provider &&
+        entry.criterionId === patioGap.criterion.id);
+      const patioText = corroboration?.distinctPublishers
+        ? "Patio evidence from " + corroboration.distinctPublishers +
+          " publisher" + (corroboration.distinctPublishers === 1 ? "" : "s") +
+          " · independent verification outstanding"
+        : hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio")
+          ? "Patio reported by a listing · independent verification outstanding"
+          : "Patio evidence remains unverified";
+      content.append(element("p", "property-patio-summary", patioText));
+    }
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
-    const purchasePrices = prices.filter(claim => claim.key === "askingPrice" ||
-      (claim.category === "price" && !/rent|month/i.test(claim.key + " " + claim.label)));
-    const rentalPrices = prices.filter(claim => claim.key === "monthlyRent" ||
-      claim.key === "advertisedRent" || (claim.category === "rental" &&
-      /rent|month/i.test(claim.key + " " + claim.label)));
     const formatObservationDate = (iso: string): string =>
       new Date(iso).toLocaleDateString("en-US", {year:"numeric", month:"short", day:"numeric", timeZone:"UTC"});
     // Preserve every distinct observation and show the most recently OBSERVED
@@ -444,6 +633,9 @@ function renderRanking(): void {
         claim.source.observedAt === newest.source.observedAt);
       const conflictingSnapshot = sameObservation.some(claim =>
         claim.value !== newest.value || claim.units !== newest.units);
+      const divergentReports = sorted.some(claim =>
+        claim.value !== newest.value || claim.units !== newest.units);
+      const explicitHistorical = sorted.some(claim => claim.qualifier === "historical");
       if (conflictingSnapshot) {
         content.append(element("p", "property-price", rental ?
           "Conflicting reported monthly rents" : "Conflicting reported asking prices"));
@@ -457,6 +649,12 @@ function renderRanking(): void {
           "Observed " + formatObservationDate(newest.source.observedAt) +
           " · " + newest.source.publisher + " · not confirmed current"));
       }
+      if (sorted.length > 1) {
+        content.append(element("p", "helper",
+          explicitHistorical ? "Includes an explicitly historical price observation." :
+          divergentReports ? "Different amounts were reported at different observation times; price history not established." :
+          "Multiple sources or observations report the same amount."));
+      }
       if (sorted.length > 1 || conflictingSnapshot) {
         const others = element("details", "property-price-history");
         others.append(element("summary", "",
@@ -469,7 +667,7 @@ function renderRanking(): void {
             priceText(earlier) + (rental ? " / month" : "") +
             " · " + formatObservationDate(earlier.source.observedAt) +
             " · " + earlier.source.publisher +
-            " · " + earlier.label));
+            " · " + earlier.label + " · " + earlier.qualifier));
         }
         content.append(others);
       }
@@ -503,19 +701,9 @@ function renderRanking(): void {
     } else {
       content.append(element("p", "property-market", "Market status: unknown"));
     }
-    // Show financially significant recurring obligations on the card, even
-    // though the optional dossier is not part of eligibility scoring.
-    const keyNorm = (claim: typeof claims[number]) =>
-      (claim.key + " " + claim.label).toLowerCase().replace(/[^a-z0-9 ]/gi," ");
-    const isUpfront = (claim: typeof claims[number]) =>
-      /deposit|application fee|move.in|upfront|one.time|security fee|broker fee|initial fee|closing cost/i.test(keyNorm(claim));
-    const isRecurring = (claim: typeof claims[number]) =>
-      !isUpfront(claim) &&
-      (/hoa|homeowners association|association dues|monthly fee|monthly cost|maintenance fee|parking fee|parking cost|utility|utilities|service fee|amenity fee|pet rent|insurance premium|property tax|taxes|recurring|management fee/i.test(keyNorm(claim)) ||
-      ((claim.category === "rental" || claim.category === "other") &&
-        /fee per month|monthly charge|monthly parking/i.test(keyNorm(claim))));
-    const recurring = claims.filter(isRecurring);
-    const upfront = claims.filter(isUpfront);
+    // Classify monetary observations once; boolean HOA/fee presence flags
+    // remain available in the full source dossier, not in the cost total.
+    const { recurring, upfront } = groupReportedCosts(claims);
     if (recurring.length || upfront.length) {
       const costSection = element("div", "property-recurring");
       costSection.append(element("strong", "", "Additional costs reported"));
@@ -556,8 +744,8 @@ function renderRanking(): void {
         const criterion = ranking.criteria.find(c => c.id === entry.criterionId);
         const title = criterion?.userText ?? entry.criterionId;
         const textLabel = entry.distinctPublishers >= 2
-          ? entry.distinctPublishers + " publishers report this"
-          : "One publisher reports this";
+          ? entry.distinctPublishers + " publishers supplied observations"
+          : "One publisher supplied observations";
         const row = element("p", "helper", title + ": " + textLabel +
           " · not independently verified");
         const matchingClaims = claims.filter(claim =>
@@ -611,10 +799,12 @@ function renderRanking(): void {
       item.status === "contradicted");
     const unknown = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
       (item.status === "unknown" || item.status === "conflicting"));
-    if (unmet.length) content.append(element("p", "property-warning",
+    if (unmet.length) content.append(element("p", "property-warning known-mismatch",
       "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
-    if (unknown.length) content.append(element("p", "property-warning",
-      "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
+    const remainingUnknown = unknown.filter(item => item !== patioGap);
+    if (remainingUnknown.length) content.append(element("p", "property-warning",
+      "Verify: " + remainingUnknown.map(item =>
+        rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
     const preferred = result.decision.criteria.filter(item => item.criterion.importance === "prefer");
     if (preferred.length) {
       const supported = preferred.filter(item => item.status === "verified").length;
@@ -627,13 +817,19 @@ function renderRanking(): void {
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));
     const body = element("div", "evidence-body");
-    const supported = result.decision.criteria.filter(item => item.criterion.importance === "must" && item.status === "verified");
-    if (supported.length) body.append(element("p", "", supported.length + " mandatory criteria supported by source-reported observations."));
+    // Keep the complete requirement ledger expandable, including supported
+    // observations previously summarized but not individually listed.
+    body.append(element("strong", "", "Requirement-by-requirement evidence"));
     for (const detail of result.decision.criteria.filter(item =>
-      item.criterion.importance !== "open" && item.status !== "verified")) {
+      item.criterion.importance !== "open")) {
       const title = rankCriterionLabel(detail.criterion as RankCriterion);
-      const label = detail.status === "contradicted" ? "Contradicted" :
+      const label = detail.status === "verified" ? "Source-supported" :
+        detail.status === "contradicted" ? "Contradicted" :
         detail.status === "conflicting" ? "Conflicting" : "Unknown";
+      const kind = detail.status === "verified" ? "supported" :
+        detail.status === "contradicted" ? "contradicted" :
+        detail.status === "conflicting" ? "conflicting" : "unknown";
+      body.append(element("span", "evidence-chip " + kind, label));
       body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
       if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
     }
@@ -718,16 +914,17 @@ function renderRanking(): void {
   galleryControls.append(galleryTitle, actions);
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
-  auditPanel.append(element("summary", "", "Discovery trail · " +
+  auditPanel.append(element("summary", "", "Homes found & saved · " +
     (audit && audit.discovered !== null
       ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
       : ranking.properties.length + " retained · discovery totals unknown")));
-  if (audit && audit.status !== "not-provided") auditPanel.open = true;
+  // Keep complete discovery data available without overwhelming the search.
+  // Users can expand the audit, while the headline always exposes coverage.
+  auditPanel.open = false;
   const auditBody = element("div", "discovery-audit-body");
   if (!audit || audit.status === "not-provided") {
     auditBody.append(element("p", "helper",
-      "Discovery inventory not supplied by ChatGPT. HomeLens retained " +
-      ranking.properties.length + " handed-off properties; total discovered and omissions cannot be verified."));
+      ranking.properties.length + " homes saved. Other homes may exist beyond this search; full coverage wasn't provided."));
   } else {
     const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
       " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
@@ -768,37 +965,44 @@ function renderRanking(): void {
       c.criterion.importance === "must" &&
       (c.status === "unknown" || c.status === "conflicting")).length, 0);
   investigation.append(element("summary", "",
-    "Evidence to verify" + (unknownMust ? " · " + unknownMust + " unresolved checks" : "")));
+    "What still needs checking" + (unknownMust ? " · " + unknownMust : "")));
   const investigationBody = element("div", "discovery-audit-body");
   investigationBody.append(element("p", "helper",
-    "Listing claims are not independent confirmation."));
-  if (!ranking.workspace) {
-    investigationBody.append(element("p", "helper", "Research history unavailable."));
-  } else if (plan.length) {
-    investigationBody.append(element("strong", "", "Next checks"));
-    for (const task of plan) {
+    "A listing can mention a feature without independently establishing it."));
+  const unresolved = ranking.results.flatMap(result =>
+    result.decision.criteria.filter(detail => detail.criterion.importance === "must" &&
+      (detail.status === "unknown" || detail.status === "conflicting")).map(detail => ({
+      propertyAddress: result.decision.property.address,
+      propertySourceId: result.decision.property.sourceId,
+      propertyPublisher: result.decision.property.provider,
+      criterionId: detail.criterion.id,
+      detail
+    })));
+  if (unresolved.length) {
+    for (const gap of unresolved) {
       const row = element("div", "investigation-task");
-      row.append(element("span", "", task.propertyAddress + " · " + task.requirement));
-      const sourceFound = ledger.some(entry =>
-        entry.propertySourceId === task.propertySourceId &&
-        entry.criterionId === task.criterionId &&
-        entry.evidenceCollected.length > 0);
-      const corroboration = (ranking.sourceCorroboration ?? []).find(item =>
-        item.propertySourceId === task.propertySourceId &&
-        item.criterionId === task.criterionId);
-      row.append(element("p", "helper", !sourceFound ?
-        "No supporting evidence established" :
-        corroboration && corroboration.distinctPublishers >= 2 ?
-          "Multiple publishers report this; independence not established" :
-          "One publisher reports this; corroboration needed"));
+      row.append(element("strong", "", gap.propertyAddress + " · " + gap.detail.criterion.userText));
+      row.append(element("p", "helper", gap.detail.explanation));
+      const reports = ledger.find(entry => sameResearchIdentity(entry, gap))?.evidenceCollected ?? [];
+      for (const report of reports) {
+        const observation = element("p", "", String(report.value) + " · " + report.qualifier + " · ");
+        const link = element("a", "", report.publisher);
+        link.href = report.sourceUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+        observation.append(link);
+        row.append(observation);
+      }
+      const lastAttempt = attempts.filter(attempt => sameResearchIdentity(attempt, gap))
+        .sort((a,b) => b.checkedAt.localeCompare(a.checkedAt))[0];
+      if (lastAttempt) row.append(element("p", "helper",
+        lastAttempt.outcome === "not-found" ? "Previous check: no corroborating evidence found" :
+          "Previous check: source unavailable"));
+      row.append(element("p", "helper", "Next: " + (gap.detail.nextAction ?? "Seek attributable evidence")));
+      if (plan.some(task => sameResearchIdentity(task, gap)))
+        row.append(element("span", "research-stat", "Priority check"));
       investigationBody.append(row);
     }
-  } else if (unknownMust) {
-    investigationBody.append(element("p", "helper",
-      "Some requirements remain uncertain. No additional checks are queued."));
   } else {
-    investigationBody.append(element("p", "helper",
-      "No unresolved mandatory requirements in this comparison."));
+    investigationBody.append(element("p", "helper", "No unresolved mandatory requirements in this comparison."));
   }
   if (claimCount || attempts.length) {
     const history = element("details", "discovery-audit-candidate");
@@ -833,17 +1037,49 @@ function renderRanking(): void {
     investigationBody.append(history);
   }
   investigation.append(investigationBody);
-  const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
+  const counts = element("p", "helper",
+    ranking.results.length + " property records preserved in this workspace. " +
+    transactionCounts.sale + " source-supported purchase · " +
     transactionCounts.rental + " rental · " + transactionCounts.both +
-    " both · " + transactionCounts.unknown +
-    " transaction type unconfirmed. All " + ranking.results.length +
-    " records remain available in the All tab and discovery trail.");
-  const orderExplainer = element("p", "helper",
-    "Order: physical requirements first, then supported preferences. " +
-    "Ties use stable source identities, not cheapest price. " +
-    "Reported sale/rental availability is separate from physical eligibility.");
-  results.replaceChildren(heading, notice, criteriaPanel, categoryTabs, orderExplainer,
-    galleryControls, list, counts, investigation, auditPanel);
+    " both · " + transactionCounts.unknown + " transaction type unconfirmed. " +
+    transactionVisible.length + " shown in " + (intent === "buy" ? "Buy" :
+      intent === "rent" ? "Rent" : "Both") + " view. " +
+    "Unconfirmed transaction types are shown with a caveat. No records are deleted.");
+  const orderExplainer = opportunityPolicy;
+  const provenanceDisclosure = element("details", "on-demand-section provenance-disclosure");
+  provenanceDisclosure.append(element("summary", "", "How reliable is this information?"));
+  provenanceDisclosure.append(notice, counts);
+  // Research is important, but three full technical panels are not the
+  // primary decision interface. Keep all data available on demand.
+  const research = element("details", "research-hub");
+  research.open = researchExpanded;
+  research.addEventListener("toggle", () => { researchExpanded = research.open; });
+  const researchSummary = element("summary", "research-hub-title");
+  const researchHeading = element("div", "research-hub-heading");
+  researchHeading.append(element("strong", "", "Research & next steps"));
+  researchSummary.append(researchHeading);
+  const researchStats = element("div", "research-hub-stats");
+  researchStats.append(element("span", "research-stat",
+    ranking.properties.length + " saved"));
+  const homesWithOpenChecks = ranking.results.filter(result =>
+    result.decision.criteria.some(detail => detail.criterion.importance === "must" &&
+      (detail.status === "unknown" || detail.status === "conflicting"))).length;
+  if (homesWithOpenChecks) researchStats.append(
+    element("span", "research-stat research-stat-warning",
+      homesWithOpenChecks + " homes to verify"));
+  if (!audit || audit.discovered === null) researchStats.append(
+    element("span", "research-stat research-stat-muted", "Coverage unknown"));
+  researchSummary.append(researchStats);
+  research.append(researchSummary);
+  const researchContents = element("div", "research-hub-content");
+  const researchIntro = element("p", "research-intro",
+    unknownMust
+      ? "See the unresolved requirements, available evidence and the next check for each home."
+      : "Review the information and sources behind these homes.");
+  researchContents.append(researchIntro, investigation, auditPanel, provenanceDisclosure);
+  research.append(researchContents);
+  results.replaceChildren(criteriaDisclosure, heading, decisionBrief, categoryTabs,
+    galleryControls, list, research);
   refreshNavigation();
 }
 
@@ -947,12 +1183,41 @@ function showTab(tab: string): void {
     element("p", "", descriptions[tab] || descriptions.exact)
   );
 }
-function render(result: PreviewResult): void {
+async function refreshSavedResults(): Promise<void> {
+  if (!ranking?.workspace || !connected || rankingBusy) return;
+  const sessionId = ranking.workspace.sessionId;
+  const button = $<HTMLButtonElement>("#refresh-results");
+  const feedback = $<HTMLSpanElement>("#refresh-status");
+  rankingBusy = true;
+  button.disabled = true;
+  feedback.textContent = "Refreshing…";
+  try {
+    const result = await app.callServerTool({
+      name: "get_home_workspace", arguments: { sessionId }
+    });
+    const latest = (result as ToolResult).structuredContent;
+    if (result.isError || !latest || !("kind" in latest) ||
+        latest.kind !== "ranked-sourced-properties" || latest.workspace?.sessionId !== sessionId ||
+        ranking?.workspace?.sessionId !== sessionId) throw new Error("Unexpected workspace response");
+    if (latest.workspace.revision > ranking.workspace.revision) {
+      render(result as ToolResult);
+      feedback.textContent = "Saved results updated.";
+    } else feedback.textContent = "Already up to date.";
+  } catch {
+    feedback.textContent = "Could not refresh. Previous results are unchanged.";
+  } finally {
+    button.disabled = false;
+    rankingBusy = false;
+  }
+}
+
+function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
   // Host-supplied data may arrive after the iframe mounts; avoid briefly
   // displaying the generic search preview as though it were the active workspace.
   document.body.classList.add("workspace-ready");
+  $<HTMLDivElement>("#workspace-refresh").hidden = !("kind" in response && response.kind === "ranked-sourced-properties" && response.workspace);
   if ("kind" in response && response.kind === "ranked-sourced-properties") {
     // A new response is a new workspace (or new sourced result set); open on
     // best matches rather than inheriting a previously scrolled filter.
@@ -1004,25 +1269,11 @@ function render(result: PreviewResult): void {
     updateStatus("Property evidence assessed. Current sale/rent availability is still unknown.");
     return;
   }
-  if (!("criteria" in response) || Array.isArray(response.criteria)) return;
-  comparison = undefined;
-  assessedProperty = undefined;
-  document.body.classList.remove("comparison-mode", "criteria-expanded");
-  if (response.criteria.transaction === "buy" || response.criteria.transaction === "rent" ||
-      response.criteria.transaction === "both") {
-    selectMode(response.criteria.transaction);
-  }
-  if (typeof response.criteria.city === "string") {
-    city.value = response.criteria.city;
-  }
-  if (Array.isArray(response.criteria.criteria)) {
-    // The server confirms the complete search state. Do not silently revert edits.
-    search.criteria = response.criteria.criteria.map(item => ({ ...item }));
-    renderCriteria();
-  }
-  renderSummary();
-  updateStatus(("message" in response ? response.message : undefined) || "Search criteria reviewed. No live listing source is connected.");
+  // No legacy criteria-only preview contract is accepted. A plain search
+  // must arrive through sourced workspace tools, never an empty preview.
+  updateStatus("No sourced property data was returned. Try an authorized HomeLens search.", true);
 }
+$<HTMLButtonElement>("#refresh-results").addEventListener("click", () => void refreshSavedResults());
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
   button.addEventListener("click", () => void updateTransactionIntent(button.dataset.mode as "buy" | "rent" | "both"));
 });
@@ -1083,24 +1334,11 @@ $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   if (!context?.availableDisplayModes?.includes(desired)) return;
   await app.requestDisplayMode({ mode: desired });
 });
-app.ontoolresult = value => render(value as PreviewResult);
-submit.addEventListener("click", async () => {
-  search.city = city.value.trim();
-  if (search.city.length < 2) { updateStatus("Please enter a city or region with at least two characters.", true); city.focus(); return; }
-  if (!connected || requestPending) { updateStatus("The ChatGPT tool connection is not available. Your criteria are still editable.", true); return; }
-  requestPending = true; submit.disabled = true;
-  updateStatus("Reviewing your criteria…");
-  try {
-    const result = await app.callServerTool({ name: "preview_home_search", arguments: { transaction: search.transaction, city: search.city, criteria: search.criteria.map(item => ({ ...item })) } });
-    if (result.isError) throw new Error("Tool error");
-    render(result as PreviewResult);
-  } catch {
-    updateStatus("Could not reach HomeLens preview. Your criteria have been preserved.", true);
-  } finally { requestPending = false; submit.disabled = false; }
-});
+app.ontoolresult = value => render(value as ToolResult);
 renderCriteria();
 app.connect().then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;
-  updateStatus("Connected. Edit criteria and review your search. Live property retrieval is not yet enabled.");
+  updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
 }).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
+

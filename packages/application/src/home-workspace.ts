@@ -15,7 +15,8 @@ type InvestigationAttempt = {
   outcome: "not-found" | "source-inaccessible"; checkedAt: string
 };
 type Workspace = {
-  input: SourcedRankingInput; revision: number; updatedAt: number;
+  input: SourcedRankingInput; originalCriteria: SourcedRankingInput["criteria"];
+  revision: number; updatedAt: number;
   attempts: InvestigationAttempt[]
 };
 const sessions = new Map<string, Workspace>();
@@ -144,7 +145,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
-      "use refine_home_workspace to add or update criteria without resetting earlier edits. " +
+      "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
       ". No new listing discovery or independent source verification. " +
       "INVESTIGATION PLAN (up to 3, using the host's authorized public-search tools, not an MCP lookup): " +
@@ -167,10 +168,11 @@ function output(id: string, workspace: Workspace) {
 
 export function startHomeWorkspace(raw: SourcedRankingInput) {
   const input = sourcedRankingInputSchema.parse(raw);
-  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "both";
+  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   prune();
   const id = randomUUID();
-  const session: Workspace = { input: clone(input), revision: 1, updatedAt: Date.now(), attempts: [] };
+  const session: Workspace = { input: clone(input), originalCriteria: clone(input.criteria),
+    revision: 1, updatedAt: Date.now(), attempts: [] };
   sessions.set(id, session);
   prune();
   return output(id, session);
@@ -195,6 +197,14 @@ const change = z.object({
   importance,
   weight: z.number().finite().min(0).max(100).optional()
 }).strict();
+const setNumericThreshold = z.object({
+  type: z.literal("set-numeric-threshold"),
+  criterionId: z.string().min(1),
+  threshold: z.number().finite().nonnegative(),
+  userText: z.string().trim().min(1).max(150),
+  target: z.string().trim().min(1).max(150)
+}).strict();
+const restoreOriginalCriteria = z.object({type: z.literal("restore-original-criteria")}).strict();
 const remove = z.object({ type: z.literal("remove"), criterionId: z.string().min(1) }).strict();
 const setTransaction = z.object({ type: z.literal("set-transaction"), transactionIntent: z.enum(["buy", "rent", "both"]) }).strict();
 const attachClaim = z.object({
@@ -213,7 +223,7 @@ const recordAttempt = z.object({
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, remove, setTransaction, attachClaim, recordAttempt])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -244,6 +254,18 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (!criterion) throw new Error("Unknown criterion: " + operation.criterionId);
       criterion.importance = operation.importance;
       if (operation.weight !== undefined) criterion.weight = operation.weight;
+    } else if (operation.type === "set-numeric-threshold") {
+      const criterion = next.criteria.find(c => c.id === operation.criterionId);
+      if (!criterion) throw new Error("Unknown criterion: " + operation.criterionId);
+      if (criterion.comparison === "requires-verification")
+        throw new Error("Cannot change a numeric threshold on a qualitative criterion");
+      criterion.threshold = operation.threshold;
+      criterion.userText = operation.userText;
+      criterion.target = operation.target;
+    } else if (operation.type === "restore-original-criteria") {
+      // Restore only the original requirements; preserve every later observation,
+      // investigation attempt, transaction selection and property.
+      next.criteria = clone(current.originalCriteria);
     } else if (operation.type === "set-transaction") {
       next.transactionIntent = operation.transactionIntent;
       next.transactionIntentConfirmedByUser = true;
@@ -293,7 +315,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   // Parse and evaluate before committing: errors cannot corrupt the prior session.
   const valid = sourcedRankingInputSchema.parse(next);
   buildRankedSourcedProperties(valid);
-  const updated: Workspace = { input: clone(valid), revision: current.revision + 1, updatedAt: Date.now(), attempts };
+  const updated: Workspace = { input: clone(valid), originalCriteria: current.originalCriteria, revision: current.revision + 1, updatedAt: Date.now(), attempts };
   sessions.delete(data.sessionId);
   sessions.set(data.sessionId, updated);
   return output(data.sessionId, updated);

@@ -258,13 +258,62 @@ function summarizeDiscovery(
     omitted:candidates.filter(c => c.disposition==="omitted").length,candidates};
 }
 
+/**
+ * A separately sourced opportunity signal, never evidence of physical fit.
+ * This ranks SOURCE-REPORTED status only and never asserts current availability.
+ */
+export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourcePropertySchema>,
+  intent: "buy" | "rent" | "both", reviewedAt: string) {
+  const claims = (property.dossier?.claims ?? []).filter(claim =>
+    /listing.?status|market.?status/i.test(claim.key) &&
+    (claim.category === "market" || claim.category === "other"));
+  const relevant = claims.filter(claim => claim.qualifier !== "historical" &&
+    claim.qualifier !== "unverified");
+  const classified = relevant.map(claim => {
+    const v = String(claim.value).toLowerCase().trim();
+    const hasSale = /for sale|active sale|listed for sale/.test(v);
+    const hasRent = /for rent|available for rent|for lease/.test(v);
+    // Some sources use "Active" without saying whether the offer is for sale
+    // or rental. Preserve that statement without inferring a transaction.
+    const active = /\bactive\b|\bcurrently listed\b/.test(v);
+    const pending = /pending|contingent|under contract/.test(v);
+    const sold = /sold|closed/.test(v);
+    const off = /off.market|not listed|removed|withdrawn|expired/.test(v);
+    const availability = pending ? "pending" : sold ? "sold" :
+      off ? "off-market" : hasSale ? "sale-reported" :
+      hasRent ? "rental-reported" : active ? "active-reported" : "unknown";
+    return {availability, claim};
+  });
+  const unique = [...new Set(classified.map(item => item.availability)
+    .filter(item => item !== "unknown"))];
+  const status = unique.length === 1 ? unique[0] :
+    unique.length > 1 ? "conflicting" : "unknown";
+  const permitted = status === "sale-reported" ? intent !== "rent" :
+    status === "rental-reported" ? intent !== "buy" : false;
+  // Recency is transparency metadata only: a report can go stale between checks.
+  const latest = [...relevant].sort((a,b) =>
+    b.source.observedAt.localeCompare(a.source.observedAt))[0];
+  const ageDays = latest ? Math.max(0, Math.floor(
+    (Date.parse(reviewedAt) - Date.parse(latest.source.observedAt)) / 86400000)) : null;
+  return {
+    status, actionable: permitted,
+    statusRank: permitted ? (ageDays !== null && ageDays <= 7 ? 0 : 1) :
+      status === "pending" ? 2 : status === "unknown" || status === "conflicting" ? 3 :
+      status === "off-market" ? 4 : status === "sold" ? 5 : 3,
+    ageDays, publisher: latest?.source.publisher ?? null,
+    observedAt: latest?.source.observedAt ?? null,
+    sourceUrl: latest?.source.url ?? null,
+    qualifier: "source-reported" as const
+  };
+}
+
 /** Ranking accepts more sourced candidates than the 2–3-property comparison widget. */
 export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(12).refine(items =>
     new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
     "Each supplied record needs a distinct source identity"),
   discoveryAudit: discoveryAuditSchema.optional(),
-  transactionIntent: z.enum(["buy","rent","both"]).default("both"),
+  transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
   transactionIntentConfirmedByUser: z.boolean().optional()
 });
 
@@ -273,8 +322,9 @@ export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
 export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   const data = sourcedRankingInputSchema.parse(input);
-  // Host inference must not silently narrow a search. Explicit user intent is required.
-  if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "both";
+  // Generic property discovery starts in Buy. An explicit Rent/Both choice
+  // is honored; the view selection must not delete or overwrite inventory.
+  if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
   const decisions = data.properties.map(item => evaluatePropertyDecision(toRecord(item), criteria, data.reviewedAt));
   const ranked = rankPropertyDecisions(decisions, criteria);
@@ -290,6 +340,25 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
         independentlyInspectedByHomeLens: false
       }
     };
+  });
+  // Within equal physical fit and preference support, favor better sourced
+  // opportunity status. Never discard pending, sold, or off-market candidates.
+  const eligibilityRank: Record<string,number> = {
+    eligible: 0, "needs-verification": 1, "known-mismatch": 2, excluded: 3
+  };
+  const opportunities = new Map(data.properties.map(p => [
+    p.source.publisher + ":" + p.source.recordId,
+    sourceReportedOpportunity(p, data.transactionIntent, data.reviewedAt)
+  ]));
+  results.sort((a,b) => {
+    const base = eligibilityRank[a.eligibility] - eligibilityRank[b.eligibility] ||
+      (b.preferenceFit.percent ?? -1) - (a.preferenceFit.percent ?? -1);
+    if (base) return base;
+    const opportunityA = opportunities.get(a.decision.property.provider + ":" + a.decision.property.sourceId)!;
+    const opportunityB = opportunities.get(b.decision.property.provider + ":" + b.decision.property.sourceId)!;
+    return opportunityA.statusRank - opportunityB.statusRank ||
+      a.decision.property.provider.localeCompare(b.decision.property.provider) ||
+      a.decision.property.sourceId.localeCompare(b.decision.property.sourceId);
   });
   const text = [
     "HomeLens ranked " + results.length + " caller-supplied properties using immutable source observations.",
@@ -310,7 +379,11 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       reviewedAt: data.reviewedAt,
       discoveryAudit: summarizeDiscovery(data.properties, data.discoveryAudit),
       transactionIntent: data.transactionIntent,
-      results,
+      results: results.map(result => ({
+        ...result,
+        opportunity: opportunities.get(result.decision.property.provider + ":" +
+          result.decision.property.sourceId)!
+      })),
       listingAvailability: "unknown" as const,
       limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."
     }

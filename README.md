@@ -13,8 +13,8 @@ HomeLens is an interactive, evidence-aware US home finder inside ChatGPT. Users 
 ## Current capabilities
 
 - **Core (skills-only package)** — `plugins/homelens/` contains the portable behavioral workflow for natural-language home discovery and evidence-aware assessment using the host's authorized tools. No HomeLens server is required for these instructions; availability of host tools varies.
-- **Enhanced (MCP server)** — `apps/mcp-server/` exposes `review_sourced_properties`, `rank_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
-- **Search preview** — `preview_home_search` and `clients/chatgpt/` demonstrate editable criteria and evidence views. This is deliberately a **preview**, not a live property search; no fake listings or map pins are returned.
+- **Enhanced (MCP server)** — `apps/mcp-server/` exposes `start_home_workspace`, `get_home_workspace`, `refine_home_workspace`, `rank_sourced_properties`, `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. The primary user-facing search starts with `start_home_workspace`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
+- **HomeLens widget** — `clients/chatgpt/` presents a source-backed ranked workspace with editable constraints, transparent evidence, Buy/Rent/Both views and expandable source details. The old criteria-only `preview_home_search` entry point was removed from the live MCP registry because it could be selected instead of searching. Do not use the standalone empty widget as a substitute for source-backed results.
 - **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public Enhanced MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
 
 ## Verified and unverified claims
@@ -22,6 +22,12 @@ HomeLens is an interactive, evidence-aware US home finder inside ChatGPT. Users 
 The developer tested HomeLens Enhanced through a connected ChatGPT Desktop MCP session, including a successful reported invocation of `review_sourced_properties` with real Oakland property source references. That demonstrates the host-to-tool handoff, **not** independent source verification or market-wide listing accuracy. Historical source-reported claims are not the same as physical inspection or verified active listings.
 
 The HL-008 benchmark ([clean-history PR #28](https://github.com/dNESHGARG/homelens/pull/28)) contains fixed scenarios, a historical source-packet example, a scoring script and tests under `benchmarks/`, `scripts/`, and `tests/`. These are **benchmark-only artifacts, never runtime inventory**. Full chat transcripts were deliberately omitted from the replacement branch. Early unassisted ChatGPT responses performed well; no head-to-head superiority result is claimed.
+
+## Avoiding legacy preview routing
+
+HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `start_home_workspace` and the sourced widget. The widget itself does not crawl property websites; it presents caller-supplied source claims.
+
+The **Core skills-only package** is a separate host instruction bundle, and an installed `~/.codex/plugins/cache/…/0.1.0/…/SKILL.md` can remain stale after GitHub changes. Updating the running MCP server does not reinstall that skill. Use the supported plugin update/reinstall workflow to pick up the newer bundled skill. Check the actual selected tool and observed source handoff; don't treat "plugin installed" as evidence that a property search happened.
 
 ## Run locally
 

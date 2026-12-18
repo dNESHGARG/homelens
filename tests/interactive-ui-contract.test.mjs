@@ -3,16 +3,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../clients/chatgpt/index.html", import.meta.url), "utf8");
 const src = readFileSync(new URL("../clients/chatgpt/src.ts", import.meta.url), "utf8");
-test("enhanced preview exposes editable criteria, grouped results and map placeholder", () => {
+const css = readFileSync(new URL("../clients/chatgpt/styles.css", import.meta.url), "utf8");
+test("enhanced HomeLens has editable criteria and evidence-aware result views", () => {
   for (const id of ["criteria", "criteria-count", "add", "new-criterion", "summary", "results", "status"]) assert.match(html, new RegExp('id="' + id + '"'));
   for (const tab of ["exact","near","verify"]) assert.match(html, new RegExp('data-tab="' + tab + '"'));
   assert.match(html, /Map appears with verified coordinates/);
 });
-test("preview does not fabricate listings or hide missing evidence", () => {
+test("widget does not fabricate listings or hide missing evidence", () => {
   assert.match(html, /No fabricated pins/);
   assert.match(html, /unknown, not a match/);
   assert.match(src, /No properties have been retrieved/);
   assert.match(src, /app\.callServerTool/);
+  assert.doesNotMatch(src, /preview_home_search/);
+  assert.match(html, /Waiting for sourced results/);
 });
 test("user can adjust requirements and buy or rent without hardwired source", () => {
   assert.match(src, /renderCriterion/);
@@ -33,8 +36,8 @@ test("comparison is a compact, evidence-aware matrix rather than tall evidence c
   assert.match(src, /evidenceDetails\(cell\.sourceReferences/);
   assert.match(src, /details", "evidence-details"/);
   assert.match(src, /Source-supported means reported by the supplied evidence, not independently verified/);
-  assert.match(html, /\.comparison-row/);
-  assert.match(html, /\.compact-evidence-row/);
+  assert.match(css, /\.comparison-row/);
+  assert.match(css, /\.compact-evidence-row/);
 });
 
 test("host-adaptive widget uses MCP host colors, typography and supported display modes", () => {
@@ -44,14 +47,48 @@ test("host-adaptive widget uses MCP host colors, typography and supported displa
   assert.match(src, /app\.requestDisplayMode/);
   assert.match(src, /context\.availableDisplayModes/);
   assert.match(html, /id="expand-view"/);
-  assert.match(html, /\[data-host="embedded"\]/);
-  assert.match(html, /var\(--color-text-primary/);
+  assert.match(css, /\[data-host="embedded"\]/);
+  assert.match(css, /var\(--color-text-primary/);
 });
 test("comparison prioritizes usable width and stacks both properties in narrow host frames", () => {
   assert.match(src, /comparison-mode/);
   assert.match(src, /criteria-expanded/);
   assert.match(src, /comparison-cell-name/);
-  assert.match(html, /body\.comparison-mode \.shell/);
-  assert.match(html, /body\.comparison-mode \.comparison-row\{min-width:0;grid-template-columns:1fr\}/);
-  assert.match(html, /body\.comparison-mode \.shell > section\[aria-label="Search criteria"\]\{display:none\}/);
+  assert.match(css, /body\.comparison-mode \.shell/);
+  assert.match(css, /body\.comparison-mode \.comparison-row\{min-width:0;grid-template-columns:1fr\}/);
+  assert.match(css, /body\.comparison-mode \.shell > section\[aria-label="Search criteria"\]\{display:none\}/);
 });
+
+test("HL-013 shows editable requirements first and consolidates research behind a single disclosure",()=>{
+  assert.match(src,/let requirementsExpanded = true/);
+  assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
+  assert.match(src,/current\.criteria\.length <= 5/);
+  assert.match(src,/results\.replaceChildren\(criteriaDisclosure, heading, decisionBrief/);
+  assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
+  assert.match(css,/overflow-x:auto/);
+  assert.match(src,/const research = element\("details", "research-hub"\)/);
+  assert.match(src,/researchContents\.append\(researchIntro, investigation, auditPanel, provenanceDisclosure\)/);
+  assert.match(src,/research\.open = researchExpanded/);
+  assert.match(src,/Homes found & saved/);
+});
+
+test("the widget loads an external stylesheet with a single canonical compact layout",()=>{
+  assert.match(html,/href="\.\/styles\.css"/);
+  assert.doesNotMatch(html,/<style>/);
+  assert.match(css,/\/\* Workspace: one authoritative layout/);
+  assert.doesNotMatch(css,/\/\* Precise, dense controls|\/\* HL-013 audit fix/);
+  assert.equal((css.match(/\.criteria-disclosure\.criteria-compact \.compact-evidence-row\s*\{/g) ?? []).length,2);
+  assert.match(css,/align-items:flex-start/);
+  assert.match(css,/scroll-snap-type:x proximity/);
+  assert.match(src,/Research & next steps/);
+  assert.match(src,/Homes found & saved/);
+});
+test("evidence and fees use tested pure classifiers rather than repeated regexes in card UI",()=>{
+  assert.match(src,/import \{ groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity \}/);
+  assert.match(src,/groupReportedCosts\(claims\)/);
+  assert.match(src,/hasPositiveFeatureReport\(/);
+  assert.match(src,/sameResearchIdentity\(/);
+  assert.doesNotMatch(src,/const monetaryClaims = claims\.filter/);
+  assert.doesNotMatch(src,/const costAmount =/);
+});
+
