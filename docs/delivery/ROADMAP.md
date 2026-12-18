@@ -351,3 +351,12 @@ Codex live Test 1 exposed a full duplicate widget for a cost-only follow-up. The
 - Add Refresh saved results to the existing widget for on-demand read of the newest revision; old embedded messages are snapshots and may not receive unsolicited cross-message changes. Stale writes retain the saved workspace.
 - Bump Core plugin to 0.1.3 for updated host instructions; refresh MCP tools and reinstall/update the local Core plugin if Codex is using cached instructions.
 - Integration test uses an actual in-memory MCP server/client to check tool metadata, attach source-backed HOA evidence, preserve criteria/inventory, then explicitly show the same new revision. Live Codex behavior remains unverified.
+
+### HL-013 — numeric refinement and widget recreation regression
+
+Live consecutive-prompt retest: the cost-only and focused comparison answers no longer visibly remounted the widget. Changing a garage preference and minimum bathroom count together, and restoring original requirements, still invoked the initial-search tool. The screenshot does not expose session IDs; treat this as a new-workspace risk, not proof that a session survived. The explicit all-discoveries request invoked show, but only five records were retained while the host reconstructed 45 addresses separately.
+
+- Add atomic `set-numeric-threshold` and `restore-original-criteria` operations; preserve the initial criteria snapshot, attached evidence and investigation history. Existing widgets can read the latest revision using Refresh saved results.
+- Tighten host instructions: initial search only for a new search; do not render a new widget for criteria changes, restore, inventory questions or focused follow-ups. Explicitly opening a widget remains possible. Host compliance must be checked live.
+- Bump Core plugin 0.1.4 to refresh cached tool-routing instructions. Regression tests cover same-ID revisions, threshold reclassification, restoration and atomic failure. Full host/tool validation remains necessary.
+- Larger cumulative inventory, discovery ledger append and repeatable exclusion reasons remain HL-014 (#35), not solved by the numeric fix.

@@ -616,11 +616,59 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     assert.equal(saved.structuredContent.properties.length,initial.properties.length);
     const read = await client.callTool({name:"get_home_workspace",arguments:{sessionId}});
     assert.equal(read.structuredContent.properties[0].dossier.claims[0].value,0);
+    const changed = await client.callTool({name:"refine_home_workspace",arguments:{
+      sessionId,expectedRevision:revision+1,operations:[
+        {type:"set-numeric-threshold",criterionId:"bathrooms",threshold:2,userText:"At least 2 bathrooms",target:"2+"},
+        {type:"set-importance",criterionId:"garage",importance:"must"}
+      ]
+    }});
+    assert.ok(!changed.isError);
+    assert.equal(changed.structuredContent.workspace.sessionId,sessionId);
+    assert.equal(changed.structuredContent.criteria.find(c=>c.id==="bathrooms").threshold,2);
+    const restored = await client.callTool({name:"refine_home_workspace",arguments:{
+      sessionId,expectedRevision:revision+2,operations:[{type:"restore-original-criteria"}]
+    }});
+    assert.ok(!restored.isError);
+    assert.deepEqual(restored.structuredContent.criteria,initial.criteria);
+    assert.deepEqual(restored.structuredContent.properties,read.structuredContent.properties);
     const shown = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
-    assert.deepEqual(shown.structuredContent,read.structuredContent);
-    assert.equal(shown.structuredContent.workspace.revision,revision+1);
+    assert.deepEqual(shown.structuredContent,restored.structuredContent);
+    assert.equal(shown.structuredContent.workspace.revision,revision+3);
   } finally {
     await client.close();
     await server.close();
   }
+});
+
+test("numeric threshold changes and original criteria restoration keep one workspace and all evidence",()=>{
+  const input=original();
+  input.properties.push(property("TwoBath",2200,2));
+  input.criteria.push({id:"patio",userText:"Patio",target:"Has a patio",importance:"must",field:"qualitative",comparison:"requires-verification"});
+  let current=startHomeWorkspace(input).structuredContent;
+  const initial=structuredClone(current);
+  assert.equal(status(current,"TwoBath"),"known-mismatch");
+  current=revise(current,[{type:"set-numeric-threshold",criterionId:"bathrooms",threshold:2,userText:"At least 2 bathrooms",target:"2+"},{type:"set-importance",criterionId:"garage",importance:"must"}]);
+  assert.equal(current.workspace.sessionId,initial.workspace.sessionId);
+  assert.equal(current.workspace.revision,2);
+  assert.equal(status(current,"TwoBath"),"needs-verification");
+  assert.equal(current.criteria.find(c=>c.id==="bathrooms").threshold,2);
+  assert.equal(current.criteria.find(c=>c.id==="bathrooms").userText,"At least 2 bathrooms");
+  assert.deepEqual(current.properties,initial.properties);
+  current=revise(current,[{type:"attach-evidence",propertySourceId:"Harbor",propertyPublisher:"Source registry",claim:{key:"hoaFee",label:"Monthly HOA",value:0,category:"price",units:"USD",source:input.properties[0].source}},{type:"record-investigation-attempt",propertySourceId:"Harbor",propertyPublisher:"Source registry",criterionId:"patio",outcome:"not-found"}]);
+  const researched=structuredClone(current);
+  current=revise(current,[{type:"restore-original-criteria"}]);
+  assert.equal(current.workspace.sessionId,initial.workspace.sessionId);
+  assert.equal(current.workspace.revision,4);
+  assert.deepEqual(current.criteria,initial.criteria);
+  assert.deepEqual(current.properties,researched.properties);
+  assert.deepEqual(current.investigationAttempts,researched.investigationAttempts);
+  assert.equal(status(current,"TwoBath"),"known-mismatch");
+  assert.deepEqual(getHomeWorkspace({sessionId:current.workspace.sessionId}).structuredContent,current);
+});
+test("invalid numeric edit cannot partially mutate criteria or original snapshot",()=>{
+  const input=original();
+  input.criteria.push({id:"patio",userText:"Patio",target:"Has a patio",importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const initial=startHomeWorkspace(input).structuredContent;
+  assert.throws(()=>revise(initial,[{type:"set-importance",criterionId:"area",importance:"open"},{type:"set-numeric-threshold",criterionId:"patio",threshold:1,userText:"One patio",target:"1"}]),/qualitative criterion/);
+  assert.deepEqual(getHomeWorkspace({sessionId:initial.workspace.sessionId}).structuredContent,initial);
 });

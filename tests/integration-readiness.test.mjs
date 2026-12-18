@@ -24,3 +24,14 @@ test("live HomeLens tool registry cannot route normal searches to a criteria-onl
   assert.match(widget,/renderRanking\(\)/);
 });
 
+
+test("workspace routing distinguishes initial search, silent edits and explicitly opened widgets",()=>{
+  const server=read("../apps/mcp-server/src/server.ts");
+  const skill=read("../plugins/homelens/skills/home-search/SKILL.md");
+  assert.match(server,/INITIAL SEARCH ONLY/);
+  assert.match(server,/set-numeric-threshold/);
+  assert.match(server,/restore-original-criteria/);
+  assert.match(server,/Never restart the search for a threshold, priority or restore request/);
+  assert.match(skill,/Never call `start_home_workspace` for these follow-ups/);
+  assert.match(skill,/Use `show_home_workspace` only when the user explicitly asks/);
+});

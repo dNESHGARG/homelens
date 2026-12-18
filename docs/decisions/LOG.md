@@ -52,3 +52,7 @@ Map provider/runtime choice, real-estate API media coverage, actual listing righ
 ## 2026-12-17 — interview experience P0 and comparative acceptance
 
 User decision: HomeLens needs real-property data first, property-specific photos, an interactive map and deeper verification as P0, not optional milestones. Delivery must demonstrate meaningful decision value over ordinary ChatGPT on comparable tasks. Use the revised product specification as the acceptance gate; preserve licensing and source integrity. No provider purchases or request-budget increases are authorized by this scope change.
+
+## 2026-12-17 — keep a single search workspace through numeric refinement
+
+Live follow-up test showed a cost-only response without a duplicate widget, but numeric refinement and restoration invoked the initial search tool. Add typed numeric edits and an original-criteria snapshot in the current workspace, with revision guards and no change to evidence or property records. The host should use non-widget read/refine for ordinary follow-ups and only mount another widget when explicitly requested. Cross-message automatic UI replacement is not guaranteed. Larger cumulative inventory is tracked in #35.
