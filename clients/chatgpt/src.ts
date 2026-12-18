@@ -1,4 +1,5 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
+import { groupReportedCosts, hasPositiveFeatureReport, reportSupportLabel } from "./property-evidence.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -433,10 +434,7 @@ function renderRanking(): void {
       const corroboration = ranking.sourceCorroboration?.find(entry =>
         entry.propertySourceId === item.decision.property.sourceId &&
         entry.criterionId === patio.criterion.id);
-      const patioReported = (property?.dossier?.claims ?? []).some(claim =>
-        claim.category === "feature" && claim.value !== false &&
-        !/^(false|no|none)$/i.test(String(claim.value)) &&
-        /patio/i.test(claim.key + " " + claim.label + " " + String(claim.value)));
+      const patioReported = hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio");
       const reportText = corroboration?.distinctPublishers
         ? corroboration.distinctPublishers + " publisher(s) report it"
         : patioReported ? "Patio mentioned in a listing" : "No supporting report established";
@@ -602,10 +600,7 @@ function renderRanking(): void {
         ? "Patio reported by " + corroboration.distinctPublishers +
           " publisher" + (corroboration.distinctPublishers === 1 ? "" : "s") +
           " · independent verification outstanding"
-        : (property?.dossier?.claims ?? []).some(claim =>
-            claim.category === "feature" && claim.value !== false &&
-            !/^(false|no|none)$/i.test(String(claim.value)) &&
-            /patio/i.test(claim.key + " " + claim.label + " " + String(claim.value)))
+        : hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio")
           ? "Patio reported by a listing · independent verification outstanding"
           : "Patio evidence remains unverified";
       content.append(element("p", "property-patio-summary", patioText));
@@ -702,28 +697,9 @@ function renderRanking(): void {
     } else {
       content.append(element("p", "property-market", "Market status: unknown"));
     }
-    // Show financially significant recurring obligations on the card, even
-    // though the optional dossier is not part of eligibility scoring.
-    const keyNorm = (claim: typeof claims[number]) =>
-      (claim.key + " " + claim.label).toLowerCase().replace(/[^a-z0-9 ]/gi," ");
-    const isUpfront = (claim: typeof claims[number]) =>
-      /deposit|application fee|move.in|upfront|one.time|security fee|broker fee|initial fee|closing cost/i.test(keyNorm(claim));
-    const isRecurring = (claim: typeof claims[number]) =>
-      !isUpfront(claim) &&
-      (/hoa|homeowners association|association dues|monthly fee|monthly cost|maintenance fee|parking fee|parking cost|utility|utilities|service fee|amenity fee|pet rent|insurance premium|property tax|taxes|recurring|management fee/i.test(keyNorm(claim)) ||
-      ((claim.category === "rental" || claim.category === "other") &&
-        /fee per month|monthly charge|monthly parking/i.test(keyNorm(claim))));
-    // Presence flags (e.g. "Has HOA: false") are not monetary costs.
-    // Preserve such facts in Evidence & source instead of presenting them as fees.
-    const costAmount = (claim: typeof claims[number]) =>
-      (typeof claim.value === "number" && Number.isFinite(claim.value)) ||
-      (typeof claim.value === "string" &&
-       /(?:[$€£]|\b(?:USD|EUR|GBP)\b|\d[\d,]*(?:\.\d+)?\s*(?:per\s*month|\/mo|monthly|annual|yearly|one.time))/i.test(claim.value));
-    const isCostObservation = (claim: typeof claims[number]) =>
-      isRecurring(claim) || isUpfront(claim);
-    const monetaryClaims = claims.filter(claim => isCostObservation(claim) && costAmount(claim));
-    const recurring = monetaryClaims.filter(isRecurring);
-    const upfront = monetaryClaims.filter(isUpfront);
+    // Classify monetary observations once; boolean HOA/fee presence flags
+    // remain available in the full source dossier, not in the cost total.
+    const { recurring, upfront } = groupReportedCosts(claims);
     if (recurring.length || upfront.length) {
       const costSection = element("div", "property-recurring");
       costSection.append(element("strong", "", "Additional costs reported"));
@@ -1006,24 +982,13 @@ function renderRanking(): void {
       const property = ranking.properties.find(item =>
         item.source.recordId === task.propertySourceId &&
         item.source.publisher === task.propertyPublisher);
-      const reportedFeature = (property?.dossier?.claims ?? []).some(claim => {
-        // A source explicitly saying "no patio" must not count as supporting it.
-        if (claim.category !== "feature" || claim.value === false ||
-            (typeof claim.value === "string" &&
-             /^(?:false|no|none|not present|not available)$/i.test(claim.value.trim()))) return false;
-        const namedFeature = claim.key + " " + claim.label;
-        return /patio/i.test(task.requirement)
-          ? /patio/i.test(namedFeature + " " + String(claim.value))
-          : namedFeature.toLowerCase().includes(task.requirement.toLowerCase());
-      });
-      row.append(element("p", "helper",
-        corroboration && corroboration.distinctPublishers >= 2 ?
-          "Multiple publishers report this; independent verification outstanding" :
-        corroboration && corroboration.distinctPublishers === 1 ?
-          "One publisher reports this; independent verification outstanding" :
-        sourceFound || reportedFeature ?
-          "Listing-reported; independent verification outstanding" :
-          "No supporting source report supplied"));
+      const reportedFeature = hasPositiveFeatureReport(
+        property?.dossier?.claims ?? [],
+        /patio/i.test(task.requirement) ? "patio" : task.requirement
+      );
+      row.append(element("p", "helper", reportSupportLabel(
+        corroboration?.distinctPublishers, reportedFeature, sourceFound
+      )));
       investigationBody.append(row);
     }
   } else if (unknownMust) {
