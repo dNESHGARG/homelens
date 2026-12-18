@@ -70,3 +70,17 @@ test("HL-013 shows editable requirements first and consolidates research behind 
   assert.match(src,/research\.open = researchExpanded/);
   assert.match(src,/Homes found & saved/);
 });
+
+test("HL-013 displays concise research facts and has readable compact filters",()=>{
+  assert.match(src,/More about these homes/);
+  assert.match(src,/Evidence checks, original sources and search history/);
+  assert.match(src,/research-stat-warning/);
+  assert.match(src,/ranking\.properties\.length \+ " saved"/);
+  assert.match(src,/What still needs checking/);
+  assert.match(html,/\/\* Precise, dense controls: equal height/);
+  assert.match(html,/min-height:106px/);
+  assert.match(html,/\.research-hub-heading/);
+  assert.match(html,/\.research-stat-warning/);
+  assert.match(html,/\.criteria-disclosure\.criteria-compact \.criterion-title/);
+  assert.match(html,/scroll-snap-type:x proximity/);
+});
