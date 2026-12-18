@@ -438,3 +438,28 @@ test("identical numeric evidence or same-source revisions do not create a false 
   assert.equal(ranked.decision.criteria.find(c=>c.criterion.id==="area").status,"verified");
   assert.equal(ranked.eligibility,"eligible");
 });
+
+test("HL-012B keeps off-market and sold records in physical ranking and audit",()=>{
+  const input=original();
+  input.discoveryAudit={candidates:input.properties.map(p=>({
+    address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,
+    discoveredFields:["bedrooms","squareFeet","listingStatus"]
+  }))};
+  input.properties[0].dossier={claims:[{
+    key:"listingStatus",label:"Market status",value:"Off market",
+    category:"market",source:input.properties[0].source
+  }]};
+  input.properties[1].dossier={claims:[{
+    key:"listingStatus",label:"Market status",value:"Sold",
+    category:"market",source:input.properties[1].source
+  }]};
+  const session=startHomeWorkspace(input).structuredContent;
+  assert.equal(session.properties.length,3);
+  assert.equal(session.results.length,3);
+  assert.equal(status(session,"Harbor"),"eligible");
+  assert.equal(status(session,"Girvin"),"eligible");
+  assert.equal(session.discoveryAudit.retained,3);
+  assert.equal(session.discoveryAudit.omitted,0);
+  assert.deepEqual(session.properties[0].dossier,input.properties[0].dossier);
+  assert.deepEqual(session.properties[1].dossier,input.properties[1].dossier);
+});
