@@ -508,7 +508,10 @@ function renderRanking(): void {
         o.status === "off-market" ? "Off market (source-reported)" :
         o.status === "conflicting" ? "Conflicting listing-status reports" :
         "Availability not established";
-      const info = element("p", "property-opportunity", description +
+      const info = element("p", "property-opportunity" +
+        (o.status === "conflicting" ? " opportunity-conflicting" :
+          o.status === "sold" || o.status === "off-market" || o.status === "pending" ?
+            " opportunity-stale" : ""), description +
         (o.publisher ? " · " + o.publisher : ""));
       if (o.sourceUrl) {
         const ref = element("a", "", "Listing source");
@@ -525,6 +528,20 @@ function renderRanking(): void {
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
+    // Surface criterion-level evidence as semantic states. A listing claim
+    // does not become a confirmed physical fact merely because it exists.
+    const criterionStates = element("div", "property-criterion-states");
+    for (const detail of result.decision.criteria.filter(d => d.criterion.importance === "must")) {
+      const cls = detail.status === "verified" ? "supported" :
+        detail.status === "contradicted" ? "contradicted" :
+        detail.status === "conflicting" ? "conflicting" : "unknown";
+      const prefix = detail.status === "verified" ? "Supported" :
+        detail.status === "contradicted" ? "Not met" :
+        detail.status === "conflicting" ? "Conflicting" : "Unverified";
+      criterionStates.append(element("span", "evidence-chip " + cls,
+        prefix + ": " + rankCriterionLabel(detail.criterion as RankCriterion)));
+    }
+    content.append(criterionStates);
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
@@ -549,6 +566,9 @@ function renderRanking(): void {
         claim.source.observedAt === newest.source.observedAt);
       const conflictingSnapshot = sameObservation.some(claim =>
         claim.value !== newest.value || claim.units !== newest.units);
+      const divergentReports = sorted.some(claim =>
+        claim.value !== newest.value || claim.units !== newest.units);
+      const explicitHistorical = sorted.some(claim => claim.qualifier === "historical");
       if (conflictingSnapshot) {
         content.append(element("p", "property-price", rental ?
           "Conflicting reported monthly rents" : "Conflicting reported asking prices"));
@@ -562,6 +582,12 @@ function renderRanking(): void {
           "Observed " + formatObservationDate(newest.source.observedAt) +
           " · " + newest.source.publisher + " · not confirmed current"));
       }
+      if (sorted.length > 1) {
+        content.append(element("p", "helper",
+          explicitHistorical ? "Includes an explicitly historical price observation." :
+          divergentReports ? "Different amounts were reported at different observation times; price history not established." :
+          "Multiple sources or observations report the same amount."));
+      }
       if (sorted.length > 1 || conflictingSnapshot) {
         const others = element("details", "property-price-history");
         others.append(element("summary", "",
@@ -574,7 +600,7 @@ function renderRanking(): void {
             priceText(earlier) + (rental ? " / month" : "") +
             " · " + formatObservationDate(earlier.source.observedAt) +
             " · " + earlier.source.publisher +
-            " · " + earlier.label));
+            " · " + earlier.label + " · " + earlier.qualifier));
         }
         content.append(others);
       }
@@ -716,7 +742,7 @@ function renderRanking(): void {
       item.status === "contradicted");
     const unknown = result.decision.criteria.filter(item => item.criterion.importance === "must" &&
       (item.status === "unknown" || item.status === "conflicting"));
-    if (unmet.length) content.append(element("p", "property-warning",
+    if (unmet.length) content.append(element("p", "property-warning known-mismatch",
       "Does not meet: " + unmet.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
     if (unknown.length) content.append(element("p", "property-warning",
       "Verify: " + unknown.map(item => rankCriterionLabel(item.criterion as RankCriterion)).join(", ")));
