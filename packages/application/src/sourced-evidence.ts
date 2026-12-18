@@ -227,7 +227,13 @@ function summarizeDiscovery(
   const candidates = audit.candidates.map(c => {
     const identity = c.publisher + ":" + c.recordId;
     const p = mapped.get(identity);
+    // Container-level discovery keys are not flattened property attributes.
+    // Count source/dossier as transferred when their corresponding containers
+    // exist; never claim an individual claim was retained merely because a
+    // dossier exists. Unknown keys remain genuine untransferred fields.
     const retainedFields = p ? [
+      "source",
+      ...(p.dossier ? ["dossier"] : []),
       ...["address", "city", "state", "bedrooms", "bathrooms", "squareFeet",
         "garageSpaces", "viewClaim", "photo", "dossier.summary", "dossier.coordinates"]
         .filter(key => key.startsWith("dossier.") ?
