@@ -264,3 +264,10 @@ Select the highest-impact unknown must-have facts on otherwise promising propert
 - Additional asking-price observations are labeled as historical **only if explicitly qualified historical**; differing amounts at distinct observation times are described as differing reports, *not* assumed to be a verified price history. The details preserve every value and qualifier.
 - Updated host tool description to avoid misleading green-check marks or 'confirmed' wording for solely listing-reported mandatory features. Host compliance is not enforceable from MCP.
 - Validation gate: `npm run check && npm run build:widget`; exercise light/dark mode, 12-property results, patio verified/unknown/conflicting states, sold/off-market listing statuses, price variation, recurring costs, phone-width layout and discoverability of every source claim. Draft PR #34 remains open until smoke passes.
+
+
+### HL-013 compact property-card refinement
+- Property cards now show compact counts for **supported**, **needs verification**, **conflicting** and **known mismatch** mandatory requirements, rather than a vertically stacked chip per criterion. The patio, if unresolved, still gets one concise source-report count and an explicit physical-verification caveat. All supported and unresolved requirement explanations remain accessible under **Evidence & source**.
+- The first card heading is the clickable property address; the attributed market-status label follows it, preserving separate **source-reported** and **live-availability-unverified** meanings.
+- Opportunity classification accepts attributed generic `listingStatus`/market-status claims under `market` or `other` categories. Generic "Active" remains `active-reported` with sale-vs-rent type unknown; generic "Sold July 2024" remains `sold`. Never convert either to a verified current listing; the overall availability limitation remains unknown.
+- Additional regression covers active-versus-sold report preservation with type and availability caveats. Perform `npm run check && npm run build:widget` and UI smoke before merging PR #34. No live local checks have yet been run for this follow-up.
