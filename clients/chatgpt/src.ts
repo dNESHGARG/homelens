@@ -162,10 +162,16 @@ function selectMode(mode: "buy" | "rent" | "both"): void {
   renderSummary();
 }
 async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<void> {
-  if (!ranking || !ranking.workspace || !connected || rankingBusy) {
-    if (!ranking) selectMode(mode);
+  if (!ranking) { selectMode(mode); return; }
+  if (rankingBusy) return;
+  if (!ranking.workspace) {
+    // Standalone ranked observations also support local view switching.
+    ranking = {...ranking, transactionIntent:mode};
+    selectMode(mode);
+    showTab("exact");
     return;
   }
+  if (!connected) return;
   if ((ranking.transactionIntent ?? "both") === mode) return;
   rankingBusy = true;
   try {
@@ -334,7 +340,10 @@ function renderRanking(): void {
   const transactionVisible = ranking.results.filter(result => {
     if (intent === "both") return true;
     const kind = classifyResult(result);
-    return kind === "both" || (intent === "buy" ? kind === "sale" : kind === "rental");
+    // Unknown transaction type is shown, visibly caveated, rather than
+    // silently disappearing from an otherwise sparse Buy/Rent result.
+    return kind === "both" || kind === "unknown" ||
+      (intent === "buy" ? kind === "sale" : kind === "rental");
   });
   const sections = [
     {id: "eligible" as const, label: "Physical matches", count:
@@ -1022,7 +1031,7 @@ function renderRanking(): void {
     " both · " + transactionCounts.unknown + " transaction type unconfirmed. " +
     transactionVisible.length + " shown in " + (intent === "buy" ? "Buy" :
       intent === "rent" ? "Rent" : "Both") + " view. " +
-    "Choose Both to reveal records with unconfirmed transaction types; no records are deleted.");
+    "Unconfirmed transaction types are shown with a caveat. No records are deleted.");
   const orderExplainer = opportunityPolicy;
   const provenanceDisclosure = element("details", "on-demand-section provenance-disclosure");
   provenanceDisclosure.append(element("summary", "", "Search coverage & evidence policy · See details"));
