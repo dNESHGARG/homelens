@@ -265,19 +265,23 @@ function summarizeDiscovery(
 export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourcePropertySchema>,
   intent: "buy" | "rent" | "both", reviewedAt: string) {
   const claims = (property.dossier?.claims ?? []).filter(claim =>
-    claim.category === "market" && /listing.?status|market.?status/i.test(claim.key));
+    /listing.?status|market.?status/i.test(claim.key) &&
+    (claim.category === "market" || claim.category === "other"));
   const relevant = claims.filter(claim => claim.qualifier !== "historical" &&
     claim.qualifier !== "unverified");
   const classified = relevant.map(claim => {
     const v = String(claim.value).toLowerCase().trim();
     const hasSale = /for sale|active sale|listed for sale/.test(v);
     const hasRent = /for rent|available for rent|for lease/.test(v);
+    // Some sources use "Active" without saying whether the offer is for sale
+    // or rental. Preserve that statement without inferring a transaction.
+    const active = /\bactive\b|\bcurrently listed\b/.test(v);
     const pending = /pending|contingent|under contract/.test(v);
     const sold = /sold|closed/.test(v);
     const off = /off.market|not listed|removed|withdrawn|expired/.test(v);
     const availability = pending ? "pending" : sold ? "sold" :
       off ? "off-market" : hasSale ? "sale-reported" :
-      hasRent ? "rental-reported" : "unknown";
+      hasRent ? "rental-reported" : active ? "active-reported" : "unknown";
     return {availability, claim};
   });
   const unique = [...new Set(classified.map(item => item.availability)
