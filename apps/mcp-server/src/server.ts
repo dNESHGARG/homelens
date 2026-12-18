@@ -13,46 +13,6 @@ import type { PropertyCriterion } from "../../../packages/application/src/proper
 const WIDGET_URI = "ui://homelens/search.html";
 const widgetPath = fileURLToPath(new URL("../../../dist/chatgpt/index.html", import.meta.url));
 
-/** Shared transport contract: the widget's complete editable criteria round-trip through the MCP tool. */
-export const previewCriterionSchema = z.object({
-  id: z.string().trim().min(1).max(110),
-  title: z.string().trim().min(1).max(70),
-  target: z.string().trim().max(100),
-  importance: z.enum(["must", "prefer", "open"]),
-  sourceSupport: z.literal("unknown")
-}).strict();
-
-export const previewInputSchema = z.object({
-  transaction: z.enum(["buy", "rent", "both"]),
-  city: z.string().trim().min(2).max(100),
-  criteria: z.array(previewCriterionSchema).max(30).default([])
-    .refine(values => new Set(values.map(value => value.id)).size === values.length, "Criterion IDs must be unique")
-}).strict();
-
-export type PreviewInput = z.infer<typeof previewInputSchema>;
-
-/** No network calls or provider secrets. This checks and echoes a user's explicit criteria. */
-export function buildSearchPreview(input: PreviewInput) {
-  const data = previewInputSchema.parse(input);
-  const must = data.criteria.filter(item => item.importance === "must").length;
-  const prefer = data.criteria.filter(item => item.importance === "prefer").length;
-  const message = `Reviewed ${data.criteria.length} criteria (${must} required, ${prefer} preferred). No listing source is connected; no properties have been searched.`;
-  return {
-    content: [{ type: "text" as const, text: `HomeLens preview: ${data.transaction} in ${data.city}. ${message}` }],
-    structuredContent: {
-      criteria: {
-        transaction: data.transaction,
-        city: data.city,
-        criteria: data.criteria
-      },
-      listings: [],
-      dataStatus: "provider-not-connected",
-      message
-    }
-  };
-}
-
-
 // Explicit evidence handoff: the caller supplies rights-cleared property observations.
 // This tool has no access to other ChatGPT tools and makes no network/provider calls.
 const numericObservation = z.object({
@@ -161,11 +121,6 @@ export function createHomeLensServer(): McpServer {
         text: readFileSync(widgetPath, "utf8")
       }]
     }));
-
-  // Criteria-only preview intentionally is not an MCP search tool.
-  // It previously caused ordinary home-search requests to render an empty,
-  // legacy "No live source" screen instead of sourced HomeLens results.
-  // Keep buildSearchPreview as a local/test helper, not a discoverable tool.
 
   server.registerTool("review_sourced_properties", {
     title: "Review source-linked property evidence",
