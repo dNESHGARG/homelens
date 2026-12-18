@@ -427,7 +427,7 @@ function renderRanking(): void {
         claim.key === "advertisedRent" ||
         /monthly|per month/i.test(claim.label) || claim.label.toLowerCase().includes("/mo");
       content.append(element("p", "property-price",
-        (isMonthly ? "Advertised rent" : claim.label) + ": " +
+        (isMonthly ? "Advertised rent" : claim.key === "askingPrice" ? "Asking price" : claim.label) + ": " +
         renderClaimValue(claim) + (isMonthly ? " / month" : "")));
       if (typeof claim.value === "number" &&
           (claim.category === "price" || claim.category === "rental") &&
