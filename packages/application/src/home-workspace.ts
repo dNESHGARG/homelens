@@ -1,5 +1,6 @@
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
+import { enrichesAskingCurrency, isAskingPrice } from "./asking-price.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
@@ -22,6 +23,18 @@ type Workspace = {
   discoveryLimitation?: string;
 };
 const sessions = createMemoryWorkspaceRepository<Workspace & { snapshot: ReturnType<typeof output> }>();
+type DossierClaim = z.infer<typeof dossierClaimSchema>;
+function enrichesFeatureWording(older:DossierClaim,newer:DossierClaim):boolean {
+  return older.category==="feature" && newer.category==="feature" &&
+    older.qualifier==="reported" && newer.qualifier==="reported" &&
+    older.key===newer.key && !older.sourceText && !!newer.sourceText &&
+    (older.value===newer.value || (typeof older.value==="string" &&
+      older.value.trim().toLowerCase()===older.key.trim().toLowerCase() &&
+      typeof newer.value==="boolean")) &&
+    older.source.publisher===newer.source.publisher && older.source.recordId===newer.source.recordId &&
+    older.source.url===newer.source.url && older.source.observedAt===newer.source.observedAt &&
+    older.effectiveDate===newer.effectiveDate && older.listingEventId===newer.listingEventId;
+}
 function clone<T>(value: T): T { return structuredClone(value); }
 function output(id: string, workspace: Workspace) {
   const input = selectWorkspaceInput(workspace.state);
@@ -145,12 +158,28 @@ function output(id: string, workspace: Workspace) {
       ? "Unreported initial search passes: " + receipt.unreportedPassKinds.join(", ") + ". " : "") +
     "Overall market coverage and relevant-property recall remain unknown.";
   const view = ranked.structuredContent.decisionView;
+  // Warnings about the handoff itself, not inferred property facts. They tell
+  // the caller what to repair from original context, or disclose as partial.
+  const handoffWarnings = input.properties.flatMap(p => {
+    const claims=p.dossier?.claims ?? [];
+    return claims.filter(c=>c.qualifier==="reported" &&
+      ((isAskingPrice(c) && typeof c.value==="number" && !c.units &&
+         !claims.some(other=>enrichesAskingCurrency(c,other))) ||
+       (c.category==="feature" && !c.sourceText &&
+        typeof c.value==="string" && c.value.trim().toLowerCase()===c.key.trim().toLowerCase() &&
+        !claims.some(other=>enrichesFeatureWording(c,other)))))
+      .map(c=>({propertyAddress:p.address,propertyPublisher:p.source.publisher,propertySourceId:p.source.recordId,
+        claimKey:c.key,source:c.source,reason:isAskingPrice(c)?"Missing reported currency; numeric amount retained, not comparable":
+          "Generic feature text; original source wording unavailable. Preserve it if already known; do not infer Boolean support."}));
+  });
   const recommended = (view.orders["best-match"] ?? []).map(id => {
     const match = ranked.structuredContent.results.find(r =>
       JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===id)!;
     return match.decision.property.address+" ("+match.eligibility+
+      (match.dwelling.combinedBedrooms.value!==null ? "; "+match.dwelling.combinedBedrooms.value+" advertised combined bedrooms; main residence not established" : "")+
+      (match.dwelling.combinedBathrooms.value!==null ? "; "+match.dwelling.combinedBathrooms.value+" advertised combined bathrooms; main residence not established" : "")+
       match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
-      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : ", asking price unresolved")+")";
+      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+match.askingPrice.amount+"; currency unknown, not comparable" : ", asking price unresolved")+")";
   });
   const value = view.valuePick ? ranked.structuredContent.results.find(r =>
     JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===view.valuePick) : undefined;
@@ -159,7 +188,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + " Use ONLY this revision and canonical recommendation order in the conversational response. Qualitative reports are not verified physical matches. Eligible and needs-verification are distinct; no widget render or visible-card count established. "+
+      ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Qualitative reports are not verified physical matches. Eligible and needs-verification are distinct; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
@@ -176,6 +205,7 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       evidenceGaps,
+      handoffWarnings,
       investigationPlan,
       investigationLedger,
       sourceCorroboration,
@@ -279,7 +309,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   const input = selectWorkspaceInput(updated.state);
   if (updated.phase === "ready" && (!receipt.traceReported || receipt.unaccounted.length ||
       receipt.unreportedPassKinds.length || receipt.untracedRecordedIdentities ||
-      receipt.metadataOnly || input.discoveryAudit?.coverageIncomplete ||
+      receipt.metadataOnly || snapshot.structuredContent.handoffWarnings.length || input.discoveryAudit?.coverageIncomplete ||
       input.discoveryPasses?.some(pass => pass.outcome === "limited" || pass.outcome === "unavailable"))) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
   }
@@ -387,6 +417,8 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
           c.source.publisher === operation.claim.source.publisher &&
           c.source.recordId === operation.claim.source.recordId &&
           c.source.url === operation.claim.source.url &&
+          !enrichesAskingCurrency(c,operation.claim) &&
+          !enrichesFeatureWording(c,operation.claim) &&
           // A distinct explicitly dated asking observation on the same listing
           // page may represent a price update. Preserve rather than replace.
           !(operation.claim.category === "price" && operation.claim.effectiveDate &&

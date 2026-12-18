@@ -102,3 +102,56 @@ test("generic patio report cannot establish a compound patio requirement",()=>{
  assert.equal(detail.reportStatus,"descriptive-report");assert.equal(detail.status,"unknown");
  assert.equal(detail.evidence.length,0);assert.equal(detail.featureReports.length,1);
 });
+
+test("audit regression: numeric asking amount survives missing currency; exact attributed enrichment is atomic and non-destructive",()=>{
+ const p=property(1);
+ const raw=claim("1","askingPrice",2488000,"price");
+ p.dossier.claims.push(raw);
+ let s=payload(startHomeWorkspace(input([p]),true));
+ assert.equal(s.results[0].askingPrice.status,"unknown");assert.equal(s.results[0].askingPrice.amount,2488000);
+ assert.equal(s.results[0].askingPrice.currency,null);assert.equal(s.decisionView.valuePick,null);
+ assert.equal(s.handoffWarnings[0].claimKey,"askingPrice");
+ s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,units:"USD",sourceText:"USD 2,488,000"}}]);
+ assert.equal(s.results[0].askingPrice.status,"resolved");assert.equal(s.results[0].askingPrice.currency,"USD");
+ assert.equal(s.handoffWarnings.length,0);
+ assert.equal(s.properties[0].dossier.claims.filter(c=>c.key==="askingPrice").length,2);
+ assert.throws(()=>revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,units:"USD",sourceText:"USD 2,488,000"}}]),/Duplicate evidence/);
+});
+
+test("audit regression: keep combined room counts, exclude proposed project from recommendations, don't infer from guest suite",()=>{
+ const p=property(1);
+ delete p.bedrooms;delete p.bathrooms;
+ p.dossier.claims.push(claim("1","combinedBedrooms",4,"physical"),claim("1","combinedBathrooms",3,"physical"),claim("1","condition","Separate guest suite with kitchenette","condition"));
+ const project=property(2);project.dossier.claims.push(claim("2","condition","Proposed 5 bed, 4 bath project only. Verify permits and plans.","condition"));
+ const s=payload(startHomeWorkspace(input([p,project])));
+ assert.deepEqual(s.decisionView.groups.recommended,[sourceIdentity(p.source)]);
+ assert.deepEqual(s.decisionView.groups["proposed-or-land-only"],[sourceIdentity(project.source)]);
+ const actual=s.results.find(r=>r.decision.property.sourceId==="1");
+ assert.equal(actual.dwelling.combinedBedrooms.value,4);assert.equal(actual.dwelling.combinedBathrooms.value,3);
+ assert.equal(actual.decision.criteria[0].status,"unknown");
+ const plan=s.results.find(r=>r.decision.property.sourceId==="2");
+ assert.equal(plan.eligibility,"excluded");assert.equal(plan.livingArea,null);
+ assert.equal(plan.decision.criteria[0].status,"unknown");
+ assert.match(plan.decision.dataWarnings.join(" "),/not established existing home/);
+});
+
+test("audit regression: generic text is not Boolean verification; preserve original wording through enrichment",()=>{
+ const p=property(1);const raw=claim("1","patio","Patio");
+ p.dossier.claims.push(raw);
+ let s=payload(startHomeWorkspace(input([p]),true));
+ assert.equal(s.results[0].decision.criteria[1].reportStatus,"descriptive-report");
+ assert.equal(s.handoffWarnings[0].claimKey,"patio");
+ s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,value:true,sourceText:"Patio & porch: Patio"}}]);
+ assert.equal(s.results[0].decision.criteria[1].reportStatus,"source-reported-support");
+ assert.equal(s.results[0].decision.criteria[1].status,"unknown");
+ assert.equal(s.properties[0].dossier.claims.filter(c=>c.key==="patio").length,2);
+ assert.equal(s.handoffWarnings.length,0);
+});
+
+test("an amount-only report with another listing's currency is not resolved",async()=>{
+ const {resolveAskingPrice}=await import("../packages/application/src/asking-price.ts");
+ const a=claim("1","askingPrice",100000,"price");
+ const b={...a,source:source("2"),units:"USD"};
+ assert.equal(resolveAskingPrice([a,b]).status,"unknown");
+ assert.equal(resolveAskingPrice([a,{...a,value:200000}]).amount,null);
+});

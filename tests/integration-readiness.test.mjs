@@ -13,7 +13,7 @@ test("live HomeLens tool registry cannot route normal searches to a criteria-onl
   const server=read("../apps/mcp-server/src/server.ts");
   const widget=read("../clients/chatgpt/src.ts");
   const html=read("../clients/chatgpt/index.html");
-  assert.match(server,/registerAppTool\(server, "start_home_workspace"/);
+  assert.match(server,/server\.registerTool\("begin_home_workspace"/);
   assert.match(server,/server\.registerTool\("refine_home_workspace"/);
   assert.match(server,/registerAppTool\(server, "show_home_workspace"/);
   assert.match(server,/registerAppResource\(server, WIDGET_URI/);
@@ -32,6 +32,6 @@ test("workspace routing distinguishes initial search, silent edits and explicitl
   assert.match(server,/set-numeric-threshold/);
   assert.match(server,/restore-original-criteria/);
   assert.match(server,/Never restart the search for a threshold, priority or restore request/);
-  assert.match(skill,/Never call `start_home_workspace` for these follow-ups/);
-  assert.match(skill,/Use `show_home_workspace` only when the user explicitly asks/);
+  assert.match(skill,/Never call `begin_home_workspace` for these follow-ups/);
+  assert.match(skill,/Use `show_home_workspace` for the first display after completion/);
 });

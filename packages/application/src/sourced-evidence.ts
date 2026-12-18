@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { resolveAskingPrice } from "./asking-price.ts";
 import { buildDecisionView, decisionIdentity, compareCandidates } from "./decision-view.ts";
@@ -353,7 +354,19 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
-  const decisions = data.properties.map(item => evaluatePropertyDecision(toRecord(item), criteria, data.reviewedAt));
+  const decisions = data.properties.map(item => {
+    const record = toRecord(item);
+    const scope=dwellingContext(item.dossier?.claims ?? []);
+    if(scope.scope==="proposed-or-land-only"){
+      // Proposed specifications must not establish current physical attributes.
+      const {bedrooms,bathrooms,squareFeet,garageSpaces,viewDescription,reportedFeatures,...identity}=record;
+      const decision=evaluatePropertyDecision(identity,criteria,data.reviewedAt);
+      return {...decision, classification:"excluded" as const,
+        assessment:{...decision.assessment,confirmed:false},
+        dataWarnings:[...decision.dataWarnings,"Source describes proposed project or land only, not established existing home"]};
+    }
+    return evaluatePropertyDecision(record, criteria, data.reviewedAt);
+  });
   const ranked = rankPropertyDecisions(decisions, criteria);
   const byIdentity = new Map(data.properties.map(item => [sourceIdentity(item.source), item]));
   const results = ranked.map(item => {
@@ -391,9 +404,10 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
     const key = decisionIdentity(result);
     const property = byIdentity.get(key)!;
     const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "));
-    return {...result, opportunity: opportunities.get(key)!,
+    const dwelling=dwellingContext(property.dossier?.claims ?? []);
+    return {...result, dwelling, opportunity: opportunities.get(key)!,
       askingPrice:resolveAskingPrice(property.dossier?.claims ?? []),
-      livingArea:disputedArea ? null : property.squareFeet ?? null};
+      livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : property.squareFeet ?? null};
   });
   projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
   const audit = summarizeDiscovery(data.properties,data.discoveryAudit);

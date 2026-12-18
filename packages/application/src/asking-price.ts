@@ -2,7 +2,7 @@
  * tax estimates or undated crawling order. No independent verification. */
 export type PriceClaim = {
   key: string; category: string; value: string | number | boolean; units?: string;
-  qualifier: string; effectiveDate?: string; listingEventId?: string;
+  qualifier: string; sourceText?: string; effectiveDate?: string; listingEventId?: string;
   source: { publisher: string; recordId: string; url: string; observedAt: string };
 };
 export type ResolvedAsk = {
@@ -15,18 +15,38 @@ export function isAskingPrice(claim: PriceClaim): boolean {
   return claim.category === "price" &&
     ["askingprice","listprice","listingprice"].includes(claim.key.toLowerCase().replace(/[^a-z0-9]/g,""));
 }
+/** An explicit currency enrichment of the exact prior observation, not a
+ * later price or a guess. The earlier incomplete observation remains saved. */
+export function enrichesAskingCurrency(older:PriceClaim,newer:PriceClaim):boolean {
+  return isAskingPrice(older) && isAskingPrice(newer) && older.qualifier==="reported" &&
+    newer.qualifier==="reported" && !older.units && /^[A-Z]{3}$/.test(newer.units?.trim().toUpperCase()??"") &&
+    typeof older.value==="number" && older.value===newer.value &&
+    older.source.publisher===newer.source.publisher && older.source.recordId===newer.source.recordId &&
+    older.source.url===newer.source.url && older.source.observedAt===newer.source.observedAt &&
+    older.effectiveDate===newer.effectiveDate && older.listingEventId===newer.listingEventId;
+}
 export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
   const unresolved = (status: "unknown"|"conflicting", reason: string): ResolvedAsk =>
     ({status, amount:null, currency:null, effectiveDate:null, source:null, reason});
   const asking = claims.filter(isAskingPrice);
-  const reports = asking.filter(c => c.qualifier === "reported" || c.qualifier === "conflicting");
+  const candidatesReported = asking.filter(c => c.qualifier === "reported" || c.qualifier === "conflicting");
+  const reports = candidatesReported.filter(c=>!candidatesReported.some(other=>enrichesAskingCurrency(c,other)));
   if (!reports.length) return unresolved("unknown","No non-historical asking price reported");
   if (reports.some(c => c.qualifier === "conflicting"))
     return unresolved("conflicting","Explicitly conflicting asking-price report");
   const valid = reports.filter(c => typeof c.value === "number" && Number.isFinite(c.value) &&
     c.value > 0 && /^[A-Z]{3}$/.test(c.units?.trim().toUpperCase() ?? "") &&
     (!c.effectiveDate || c.effectiveDate <= c.source.observedAt.slice(0,10)));
-  if (valid.length !== reports.length) return unresolved("unknown","Asking-price amount or currency not comparable");
+  if (valid.length !== reports.length) {
+    // Retain a consistent numeric amount when only currency is missing. This
+    // is NOT a comparable ask; never infer USD from a city or dollar symbol.
+    const amount = reports[0].value;
+    const amountOnly = typeof amount==="number" && Number.isFinite(amount) && amount>0 &&
+      reports.every(c=>c.value===amount && !c.units && (!c.effectiveDate || c.effectiveDate<=c.source.observedAt.slice(0,10)));
+    if(amountOnly) return {...unresolved("unknown","Reported amount; currency not supplied — not comparable"),amount,
+      source:reports.length===1?reports[0].source:null};
+    return unresolved("unknown","Asking-price amount or currency not comparable");
+  }
   const amountKey = (c: PriceClaim) => c.units!.trim().toUpperCase()+":"+c.value;
   const sameAmount = new Set(valid.map(amountKey)).size === 1;
   const sameDatedEvent = valid.every(c => c.effectiveDate && c.listingEventId) &&

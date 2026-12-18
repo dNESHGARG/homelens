@@ -2,16 +2,18 @@ import type { RankedDecision } from "./personalized-ranking.ts";
 import type { ResolvedAsk } from "./asking-price.ts";
 export type SortMode = "best-match"|"best-value"|"lowest-price"|"most-space";
 export const SORT_MODES: readonly SortMode[] = ["best-match","best-value","lowest-price","most-space"];
-export type PrimaryGroup = "recommended"|"known-mismatch"|"sold"|"off-market"|"pending"|"unknown-status"|"other-transaction";
+export type PrimaryGroup = "recommended"|"known-mismatch"|"sold"|"off-market"|"pending"|"unknown-status"|"other-transaction"|"proposed-or-land-only";
 export type Candidate = RankedDecision & {
   opportunity: {status:string; actionable:boolean;statusRank:number};
   askingPrice: ResolvedAsk;
   livingArea: number|null;
+  dwelling?: {scope:string};
 };
 export function decisionIdentity(candidate: Pick<RankedDecision,"decision">): string {
   return JSON.stringify([candidate.decision.property.provider,candidate.decision.property.sourceId]);
 }
 export function primaryGroup(candidate: Candidate): PrimaryGroup {
+  if(candidate.dwelling?.scope==="proposed-or-land-only") return "proposed-or-land-only";
   const market = candidate.opportunity.status;
   if (market==="sold" || market==="off-market" || market==="pending") return market;
   if (!candidate.opportunity.actionable)
@@ -28,6 +30,7 @@ const reportedRequiredSupport = (candidate:Candidate) => candidate.decision.crit
 const statedFit = (a:Candidate,b:Candidate) =>
   eligibleOrder[a.eligibility]-eligibleOrder[b.eligibility] ||
   reportedRequiredSupport(b)-reportedRequiredSupport(a) ||
+  b.decision.assessment.verifiedMusts-a.decision.assessment.verifiedMusts ||
   (b.preferenceFit.percent??-1)-(a.preferenceFit.percent??-1);
 const stable = (a:Candidate,b:Candidate) =>
   a.opportunity.statusRank-b.opportunity.statusRank || decisionIdentity(a).localeCompare(decisionIdentity(b));
@@ -63,7 +66,7 @@ export function compareCandidates(a:Candidate,b:Candidate,mode:SortMode):number 
 }
 export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
   const groups:Record<PrimaryGroup,string[]>={recommended:[],"known-mismatch":[],sold:[],"off-market":[],
-    pending:[],"unknown-status":[],"other-transaction":[]};
+    pending:[],"unknown-status":[],"other-transaction":[],"proposed-or-land-only":[]};
   // Every candidate belongs to exactly one primary group; physical and market
   // secondary reasons remain on the original record.
   for(const c of [...candidates].sort((a,b)=>compareCandidates(a,b,"best-match")))

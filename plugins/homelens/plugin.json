@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "homelens",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Find and compare US homes to buy or rent using transparent criteria, live sources available to ChatGPT, and evidence-aware recommendations. When Enhanced MCP is connected, HomeLens preserves source-backed property comparisons in a custom UI.",
   "repository": "https://github.com/dNESHGARG/homelens",
   "license": "MIT",
