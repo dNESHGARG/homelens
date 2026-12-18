@@ -528,20 +528,22 @@ function renderRanking(): void {
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
     content.append(head);
-    // Surface criterion-level evidence as semantic states. A listing claim
-    // does not become a confirmed physical fact merely because it exists.
-    const criterionStates = element("div", "property-criterion-states");
-    for (const detail of result.decision.criteria.filter(d => d.criterion.importance === "must")) {
-      const cls = detail.status === "verified" ? "supported" :
-        detail.status === "contradicted" ? "contradicted" :
-        detail.status === "conflicting" ? "conflicting" : "unknown";
-      const prefix = detail.status === "verified" ? "Supported" :
-        detail.status === "contradicted" ? "Not met" :
-        detail.status === "conflicting" ? "Conflicting" : "Unverified";
-      criterionStates.append(element("span", "evidence-chip " + cls,
-        prefix + ": " + rankCriterionLabel(detail.criterion as RankCriterion)));
-    }
-    content.append(criterionStates);
+    // Compact, evidence-specific counts: expanded detail holds every criterion.
+    const mandatory = result.decision.criteria.filter(d => d.criterion.importance === "must");
+    const supportedMust = mandatory.filter(d => d.status === "verified").length;
+    const unknownMust = mandatory.filter(d => d.status === "unknown").length;
+    const conflictingMust = mandatory.filter(d => d.status === "conflicting").length;
+    const unmetMust = mandatory.filter(d => d.status === "contradicted").length;
+    const criterionSummary = element("div", "property-criterion-summary");
+    if (supportedMust) criterionSummary.append(element("span", "evidence-chip supported",
+      supportedMust + " supported"));
+    if (unknownMust) criterionSummary.append(element("span", "evidence-chip unknown",
+      unknownMust + " to verify"));
+    if (conflictingMust) criterionSummary.append(element("span", "evidence-chip conflicting",
+      conflictingMust + " conflicting"));
+    if (unmetMust) criterionSummary.append(element("span", "evidence-chip contradicted",
+      unmetMust + " not met"));
+    content.append(criterionSummary);
     // A property may genuinely be offered for both sale and rent. Display
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
@@ -758,13 +760,19 @@ function renderRanking(): void {
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));
     const body = element("div", "evidence-body");
-    const supported = result.decision.criteria.filter(item => item.criterion.importance === "must" && item.status === "verified");
-    if (supported.length) body.append(element("p", "", supported.length + " mandatory criteria supported by source-reported observations."));
+    // Keep the complete requirement ledger expandable, including supported
+    // observations previously summarized but not individually listed.
+    body.append(element("strong", "", "Requirement-by-requirement evidence"));
     for (const detail of result.decision.criteria.filter(item =>
-      item.criterion.importance !== "open" && item.status !== "verified")) {
+      item.criterion.importance !== "open")) {
       const title = rankCriterionLabel(detail.criterion as RankCriterion);
-      const label = detail.status === "contradicted" ? "Contradicted" :
+      const label = detail.status === "verified" ? "Source-supported" :
+        detail.status === "contradicted" ? "Contradicted" :
         detail.status === "conflicting" ? "Conflicting" : "Unknown";
+      const kind = detail.status === "verified" ? "supported" :
+        detail.status === "contradicted" ? "contradicted" :
+        detail.status === "conflicting" ? "conflicting" : "unknown";
+      body.append(element("span", "evidence-chip " + kind, label));
       body.append(element("p", "", title + ": " + label + ". " + detail.explanation));
       if (detail.nextAction) body.append(element("p", "helper", "Next: " + detail.nextAction));
     }
