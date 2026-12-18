@@ -558,8 +558,29 @@ function renderRanking(): void {
         const textLabel = entry.distinctPublishers >= 2
           ? entry.distinctPublishers + " publishers report this"
           : "One publisher reports this";
-        corroboration.append(element("p", "helper",
-          title + ": " + textLabel + " · not independently verified"));
+        const row = element("p", "helper", title + ": " + textLabel +
+          " · not independently verified");
+        const matchingClaims = claims.filter(claim =>
+          claim.key === entry.criterionId || claim.key.toLowerCase() ===
+          title.toLowerCase());
+        const publisherUrls = new Map<string, string>();
+        for (const claim of matchingClaims) {
+          if (!publisherUrls.has(claim.source.publisher))
+            publisherUrls.set(claim.source.publisher, claim.source.url);
+        }
+        if (publisherUrls.size) {
+          const publishers = element("span", "", " · ");
+          let index = 0;
+          for (const [publisher, url] of publisherUrls) {
+            if (index++ > 0) publishers.append(" / ");
+            const sourceLink = element("a", "", publisher);
+            sourceLink.href = url; sourceLink.target = "_blank";
+            sourceLink.rel = "noopener noreferrer";
+            publishers.append(sourceLink);
+          }
+          row.append(publishers);
+        }
+        corroboration.append(row);
       }
       content.append(corroboration);
     }
