@@ -463,3 +463,37 @@ test("HL-012B keeps off-market and sold records in physical ranking and audit",(
   assert.deepEqual(session.properties[0].dossier,input.properties[0].dossier);
   assert.deepEqual(session.properties[1].dossier,input.properties[1].dossier);
 });
+
+test("HL-012B discovery audit recognizes source and dossier containers without fake missing fields",()=>{
+  const input=original();
+  input.properties[0].dossier={claims:[{
+    key:"patio",label:"Patio",value:"Listing mentions patio",
+    category:"feature",source:input.properties[0].source
+  }]};
+  input.discoveryAudit={candidates:[
+    {address:input.properties[0].address,publisher:"Source registry",recordId:"Harbor",
+      discoveredFields:["source","dossier","patio","bedrooms","squareFeet","unknownAmenity"]},
+    ...input.properties.slice(1).map(p=>({
+      address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,
+      discoveredFields:["source","bedrooms","squareFeet"]
+    }))
+  ]};
+  const output=startHomeWorkspace(input).structuredContent;
+  const harbor=output.discoveryAudit.candidates.find(c=>c.identity==="Source registry:Harbor");
+  assert.deepEqual(harbor.missingFields,["unknownAmenity"]);
+  assert.ok(harbor.retainedFields.includes("source"));
+  assert.ok(harbor.retainedFields.includes("dossier"));
+  assert.ok(harbor.retainedFields.includes("patio"));
+  assert.equal(output.discoveryAudit.retained,3);
+});
+test("HL-012B distinguishes actual missing dossier from preserved source on a property",()=>{
+  const input=original();
+  input.discoveryAudit={candidates:input.properties.map(p=>({
+    address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,
+    discoveredFields:["source","dossier"]
+  }))};
+  const result=startHomeWorkspace(input).structuredContent;
+  assert.ok(result.discoveryAudit.candidates.every(c=>
+    c.retainedFields.includes("source") && c.missingFields.length===1 &&
+    c.missingFields[0]==="dossier"));
+});
