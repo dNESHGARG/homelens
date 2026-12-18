@@ -139,3 +139,62 @@ test("optional property photos require explicit authorized display and HTTPS pro
   const noPhoto = input();
   assert.equal(sourcedRankingInputSchema.safeParse(noPhoto).success, true);
 });
+
+test("HL-013 prioritizes source-reported active opportunity within identical physical/preference fit",()=>{
+  const x=input();
+  x.properties=x.properties.slice(0,2).map(p=>({...p,garageSpaces:2,squareFeet:2400}));
+  x.criteria=[numeric("beds","bedrooms",3,"must"),numeric("garage","garageSpaces",2,"prefer")];
+  const active={...x.properties[1],dossier:{claims:[{
+    key:"listingStatus",label:"Listing status",value:"For sale",category:"market",
+    source:x.properties[1].source
+  }]}};
+  const sold={...x.properties[0],dossier:{claims:[{
+    key:"listingStatus",label:"Listing status",value:"Sold",category:"market",
+    source:x.properties[0].source
+  }]}};
+  x.properties=[sold,active];
+  const y=buildRankedSourcedProperties(x).structuredContent;
+  assert.deepEqual(y.results.map(r=>r.decision.property.sourceId),["B","A"]);
+  assert.deepEqual(y.results.map(r=>r.eligibility),["eligible","eligible"]);
+  assert.equal(y.results[0].opportunity.status,"sale-reported");
+  assert.equal(y.results[0].opportunity.qualifier,"source-reported");
+  assert.equal(y.results[1].opportunity.status,"sold");
+  assert.equal(y.properties.length,2);
+});
+test("HL-013 source-reported listing signals do not change physical eligibility or suppress off-market records",()=>{
+  const x=input();
+  x.criteria=[numeric("beds","bedrooms",3,"must"),numeric("space","squareFeet",2300,"must")];
+  x.properties=x.properties.slice(0,2).map((p,i)=>({...p,
+    dossier:{claims:[{key:"listingStatus",label:"Listing status",category:"market",
+      value:i?"For sale":"Off market",source:p.source}]}}));
+  const y=buildRankedSourcedProperties(x).structuredContent;
+  assert.deepEqual(y.results.map(r=>r.decision.property.sourceId),["B","A"]);
+  assert.equal(y.results[0].eligibility,"eligible");
+  assert.equal(y.results[1].eligibility,"known-mismatch");
+  assert.equal(y.results[1].opportunity.status,"off-market");
+  assert.equal(y.results.length,2);
+});
+test("HL-013 contradictory source-reported statuses remain conflicting, never confirmed active",()=>{
+  const x=input();
+  x.properties=[{...x.properties[0],dossier:{claims:[
+    {key:"listingStatus",label:"Listing status",value:"For sale",category:"market",source:source("A")},
+    {key:"listingStatus",label:"Listing status",value:"Sold",category:"market",
+      source:{...source("A"),publisher:"Second source",recordId:"A2"}}
+  ]}}];
+  const y=buildRankedSourcedProperties(x).structuredContent;
+  assert.equal(y.results[0].opportunity.status,"conflicting");
+  assert.equal(y.results[0].opportunity.actionable,false);
+  assert.equal(y.results[0].opportunity.sourceUrl!==null,true);
+  assert.deepEqual(y.properties[0].dossier.claims,x.properties[0].dossier.claims);
+});
+test("HL-013 older reported sale does not outrank a more recent equally fitting one",()=>{
+  const x=input();
+  x.properties=x.properties.slice(0,2).map((p,i)=>({...p,garageSpaces:2,squareFeet:2400,
+    dossier:{claims:[{key:"listingStatus",label:"Listing status",value:"For sale",
+      category:"market",source:{...p.source,
+        observedAt:i?reviewedAt:"2025-10-01T09:00:00.000Z"}}]}}));
+  x.criteria=[numeric("garage","garageSpaces",2,"prefer")];
+  const y=buildRankedSourcedProperties(x).structuredContent;
+  assert.deepEqual(y.results.map(r=>r.decision.property.sourceId),["B","A"]);
+  assert.equal(y.results[0].opportunity.ageDays,0);
+});
