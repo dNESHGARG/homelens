@@ -198,3 +198,24 @@ test("HL-013 older reported sale does not outrank a more recent equally fitting 
   assert.deepEqual(y.results.map(r=>r.decision.property.sourceId),["B","A"]);
   assert.equal(y.results[0].opportunity.ageDays,0);
 });
+
+test("HL-013 honors generic source reported active and sold status without assuming live availability",()=>{
+  const x=input();
+  x.properties=x.properties.slice(0,2).map((p,i)=>({
+    ...p,garageSpaces:2,squareFeet:2400,
+    dossier:{claims:[{
+      key:"listingStatus",label:"Listing status",
+      value:i?"Active":"Sold July 2024",
+      category:"other",source:p.source
+    }]}
+  }));
+  x.criteria=[numeric("beds","bedrooms",3,"must"),
+    numeric("garage","garageSpaces",2,"prefer")];
+  const y=buildRankedSourcedProperties(x).structuredContent;
+  assert.equal(y.results[0].decision.property.sourceId,"B");
+  assert.equal(y.results[0].opportunity.status,"active-reported");
+  assert.equal(y.results[0].opportunity.actionable,false);
+  assert.equal(y.results[1].opportunity.status,"sold");
+  assert.equal(y.listingAvailability,"unknown");
+  assert.equal(y.properties.length,2);
+});
