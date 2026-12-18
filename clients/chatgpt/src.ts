@@ -300,7 +300,9 @@ function renderRanking(): void {
       void updateRankedCriteria(modified);
     });
     top.append(selector);
-    row.append(top); criteriaPanel.append(row);
+    row.append(top);
+    row.setAttribute("title", title);
+    criteriaPanel.append(row);
   }
   // Progressive disclosure affects presentation, never evidence collection.
   // Expanding this view reveals cached workspace facts and does not block new
@@ -923,7 +925,7 @@ function renderRanking(): void {
   const auditBody = element("div", "discovery-audit-body");
   if (!audit || audit.status === "not-provided") {
     auditBody.append(element("p", "helper",
-      ranking.properties.length + " homes are saved here. The total number found during discovery wasn't reported, so search completeness is unknown."));
+      ranking.properties.length + " homes saved. Other homes may exist beyond this search; full coverage wasn't provided."));
   } else {
     const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
       " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
@@ -1047,18 +1049,25 @@ function renderRanking(): void {
   research.open = researchExpanded;
   research.addEventListener("toggle", () => { researchExpanded = research.open; });
   const researchSummary = element("summary", "research-hub-title");
-  researchSummary.append(element("strong", "", "Research & sources"));
-  const researchStats = element("span", "research-hub-stats",
-    (unknownMust ? unknownMust + " to check" : "No outstanding must-have checks") +
-    " · " + ranking.properties.length + " homes saved" +
-    (audit?.discovered === null || !audit ? " · coverage incomplete" : ""));
+  const researchHeading = element("div", "research-hub-heading");
+  researchHeading.append(element("strong", "", "More about these homes"));
+  researchHeading.append(element("span", "research-hub-subtitle",
+    "Evidence checks, original sources and search history"));
+  researchSummary.append(researchHeading);
+  const researchStats = element("div", "research-hub-stats");
+  researchStats.append(element("span", "research-stat",
+    ranking.properties.length + " saved"));
+  if (unknownMust) researchStats.append(element("span", "research-stat research-stat-warning",
+    unknownMust + " to check"));
+  if (!audit || audit.discovered === null) researchStats.append(
+    element("span", "research-stat research-stat-muted", "Coverage unknown"));
   researchSummary.append(researchStats);
   research.append(researchSummary);
   const researchContents = element("div", "research-hub-content");
-  const researchIntro = element("p", "helper",
+  const researchIntro = element("p", "research-intro",
     unknownMust
-      ? "Some home features still need stronger evidence. Explore the checks, sources and search coverage below."
-      : "Explore the original sources and search coverage for these homes.");
+      ? "A few details could change which home fits best. Explore what needs checking, then review the sources."
+      : "Review the information and sources behind these homes.");
   researchContents.append(researchIntro, investigation, auditPanel, provenanceDisclosure);
   research.append(researchContents);
   results.replaceChildren(criteriaDisclosure, heading, decisionBrief, categoryTabs,
