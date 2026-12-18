@@ -89,6 +89,35 @@ export const sourcedEvidenceInputSchema = z.object({
 
 export type SourcedEvidenceInput = z.infer<typeof sourcedEvidenceInputSchema>;
 
+/** Detect conflicting explicit numeric observations supplied by distinct sources.
+ * Never infer conflicts from free-form prose; retain both claims as sourced data.
+ */
+function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number]): string[] {
+  const fields = ["bedrooms", "bathrooms", "squareFeet", "garageSpaces"] as const;
+  const aliases: Record<string, string> = { livingArea: "squareFeet", sqft: "squareFeet", garageCapacity: "garageSpaces" };
+  const conflicts: string[] = [];
+  for (const field of fields) {
+    const observations = (input.dossier?.claims ?? [])
+      .filter(claim => (aliases[claim.key] ?? claim.key) === field &&
+        claim.category === "physical" && typeof claim.value === "number" &&
+        claim.qualifier !== "unverified")
+      .map(claim => ({value: claim.value as number, source: claim.source}));
+    const primary = input[field];
+    const values = [
+      ...(primary === undefined ? [] : [{value: primary, source: input.source}]),
+      ...observations
+    ];
+    if (values.length < 2) continue;
+    const differing = values.some(v => v.value !== values[0].value);
+    if (differing && new Set(values.map(v =>
+      v.source.publisher + ":" + v.source.recordId)).size >= 2) {
+      conflicts.push(field + " has conflicting source-reported values: " +
+        values.map(v => v.value + " (" + v.source.publisher + ", " +
+          v.source.observedAt + ")").join(" vs "));
+    }
+  }
+  return conflicts;
+}
 function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
@@ -98,6 +127,11 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
+    ...(numericSourceConflicts(input).length ? {quality: {
+      status: "partial" as const, availabilityConfidence: "unknown" as const,
+      fetchedAt: input.source.observedAt, missingFields: [],
+      invalidFields: [], conflicts: numericSourceConflicts(input)
+    }} : {}),
     ...(input.bedrooms === undefined ? {} : { bedrooms: numeric(input.bedrooms) }),
     ...(input.bathrooms === undefined ? {} : { bathrooms: numeric(input.bathrooms) }),
     ...(input.squareFeet === undefined ? {} : { squareFeet: numeric(input.squareFeet) }),
