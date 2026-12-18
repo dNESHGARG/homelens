@@ -627,70 +627,76 @@ function renderRanking(): void {
       "Discovery counts are caller-reported, not independently observed by HomeLens."));
   }
   auditPanel.append(auditBody);
+  // The MCP research task stays internal. This panel reports evidence status,
+  // not instructions or an unsubstantiated claim that research was performed.
   const investigation = element("details", "discovery-audit investigation-panel");
   const plan = ranking.investigationPlan ?? [];
   const ledger = ranking.investigationLedger ?? [];
   const attempts = ranking.investigationAttempts ?? [];
+  const claimCount = ledger.reduce((sum, entry) =>
+    sum + entry.evidenceCollected.length, 0);
+  const unknownMust = ranking.results.reduce((sum, result) =>
+    sum + result.decision.criteria.filter(c =>
+      c.criterion.importance === "must" &&
+      (c.status === "unknown" || c.status === "conflicting")).length, 0);
   investigation.append(element("summary", "",
-    "Evidence investigation · " + plan.length + " suggested · " +
-    ledger.filter(entry => entry.evidenceCollected.length > 0).length +
-    " source claims retained · " + attempts.length + " inconclusive checks"));
+    "Evidence to verify" + (unknownMust ? " · " + unknownMust + " unresolved checks" : "")));
   const investigationBody = element("div", "discovery-audit-body");
+  investigationBody.append(element("p", "helper",
+    "Listing claims are not independent confirmation."));
   if (!ranking.workspace) {
+    investigationBody.append(element("p", "helper", "Research history unavailable."));
+  } else if (plan.length) {
+    investigationBody.append(element("strong", "", "Next checks"));
+    for (const task of plan) {
+      const row = element("div", "investigation-task");
+      row.append(element("span", "", task.propertyAddress + " · " + task.requirement));
+      const sourceFound = ledger.some(entry =>
+        entry.propertySourceId === task.propertySourceId &&
+        entry.criterionId === task.criterionId &&
+        entry.evidenceCollected.length > 0);
+      row.append(element("p", "helper", sourceFound ?
+        "Listing mentions this; corroboration needed" : "No supporting evidence established"));
+      investigationBody.append(row);
+    }
+  } else if (unknownMust) {
     investigationBody.append(element("p", "helper",
-      "Investigation planning is available with a versioned HomeLens workspace."));
-  } else if (!plan.length) {
-    investigationBody.append(element("p", "helper",
-      "No additional source searches currently suggested. This does not establish that all property facts are verified."));
+      "Some requirements remain uncertain. No additional checks are queued."));
   } else {
     investigationBody.append(element("p", "helper",
-      "These are suggestions for ChatGPT's authorized source research, not searches already performed. " +
-      "Original evidence and uncertain requirements remain unchanged until attributable findings are supplied."));
-    for (const task of plan) {
-      const line = element("div", "investigation-task");
-      line.append(element("strong", "", task.priority + ". " +
-        task.propertyAddress + " · " + task.requirement));
-      line.append(element("p", "helper", task.reason + " · " + task.task));
-      investigationBody.append(line);
-    }
+      "No unresolved mandatory requirements in this comparison."));
   }
-  if (attempts.length) {
-    const attempted = element("details", "discovery-audit-candidate");
-    attempted.append(element("summary", "", "Research attempted without conclusive evidence"));
-    const attemptList = element("div", "evidence-body");
+  if (claimCount || attempts.length) {
+    const history = element("details", "discovery-audit-candidate");
+    history.append(element("summary", "",
+      "Sources and checks · " + claimCount + " source claims · " +
+      attempts.length + " inconclusive checks"));
+    const historyBody = element("div", "evidence-body");
+    for (const entry of ledger.filter(e => e.evidenceCollected.length)) {
+      for (const claim of entry.evidenceCollected) {
+        const row = element("p", "helper",
+          entry.propertyAddress + " · " + entry.criterionId + ": " +
+          String(claim.value) + " (" + claim.publisher + ", reported) ");
+        const link = element("a", "", "Source");
+        link.href = claim.sourceUrl;
+        link.rel = "noopener noreferrer";
+        link.target = "_blank";
+        row.append(link);
+        historyBody.append(row);
+      }
+    }
     for (const attempt of attempts) {
       const property = ranking.properties.find(p =>
         p.source.recordId === attempt.propertySourceId &&
         p.source.publisher === attempt.propertyPublisher);
-      attemptList.append(element("p", "helper",
+      historyBody.append(element("p", "helper",
         (property?.address ?? attempt.propertySourceId) + " · " +
         attempt.criterionId + ": " +
-        (attempt.outcome === "not-found" ? "No attributable evidence found" :
-          "Source unavailable") + " · " + attempt.checkedAt));
+        (attempt.outcome === "not-found" ? "No corroborating evidence found" :
+          "Source unavailable") + " (" + attempt.checkedAt + ")"));
     }
-    attempted.append(attemptList);
-    investigationBody.append(attempted);
-  }
-  if (ledger.some(entry => entry.evidenceCollected.length > 0)) {
-    const recorded = element("details", "discovery-audit-candidate");
-    recorded.append(element("summary", "", "Source claims retained (not independently inspected)"));
-    const evidence = element("div", "evidence-body");
-    for (const entry of ledger.filter(entry => entry.evidenceCollected.length > 0)) {
-      for (const claim of entry.evidenceCollected) {
-        const row = element("p", "helper",
-          entry.propertyAddress + " · " + entry.criterionId + ": " +
-          String(claim.value) + " (" + claim.qualifier + ", " +
-          claim.publisher + ", observed " + claim.observedAt + ") ");
-        const link = element("a", "", "View source");
-        link.href = claim.sourceUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        row.append(link);
-        evidence.append(row);
-      }
-    }
-    recorded.append(evidence);
-    investigationBody.append(recorded);
+    history.append(historyBody);
+    investigationBody.append(history);
   }
   investigation.append(investigationBody);
   const counts = element("p", "helper", transactionCounts.sale + " purchase · " +
