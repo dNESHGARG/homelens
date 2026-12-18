@@ -28,3 +28,15 @@ test("evaluations include both modes and important no-tool fallback", () => {
   assert.ok(tests.some((testCase) => testCase.id === "oakland-rental"));
   assert.ok(tests.some((testCase) => testCase.id === "no-tools"));
 });
+
+test("basic home searches are a seamless host-discovery to HomeLens workspace experience",()=>{
+  const skill=readFileSync(file("skills/home-search/SKILL.md"),"utf8");
+  const server=readFileSync(new URL("../apps/mcp-server/src/server.ts",import.meta.url),"utf8");
+  assert.match(skill,/begin the home search without a technical preamble/i);
+  assert.match(skill,/start_home_workspace/);
+  assert.match(skill,/authorized public resources/);
+  assert.match(skill,/Do not narrate local skill-file reads/);
+  assert.match(server,/Never preface the answer with technical remarks/);
+  assert.match(server,/registerAppTool\(server, "start_home_workspace"/);
+  assert.doesNotMatch(server,/registerAppTool\(server, "preview_home_search"/);
+});
