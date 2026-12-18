@@ -181,6 +181,60 @@ body:not(.workspace-ready)::before{
 .property-carousel .dossier-claims{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
 .property-carousel .dossier-claims p{font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 
+/* HL-013: semantic evidence hierarchy. Host theme controls surfaces and text;
+   hue encodes evidence meaning, never an unsourced claim of physical certainty. */
+:root{
+  --hl-good:#216f54;--hl-unknown:#94620e;--hl-bad:#ab3f3e;
+  --hl-market:#285eac;--hl-uncertain:#8258a4;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --hl-good:#75d4aa;--hl-unknown:#f0bf6b;--hl-bad:#f18e8d;
+    --hl-market:#8bb7fc;--hl-uncertain:#c6a2ed;
+  }
+}
+:root[data-theme="light"]{
+  --hl-good:#216f54;--hl-unknown:#94620e;--hl-bad:#ab3f3e;
+  --hl-market:#285eac;--hl-uncertain:#8258a4;
+}
+:root[data-theme="dark"]{
+  --hl-good:#75d4aa;--hl-unknown:#f0bf6b;--hl-bad:#f18e8d;
+  --hl-market:#8bb7fc;--hl-uncertain:#c6a2ed;
+}
+.property-carousel .property-card{border-left:3px solid var(--line)}
+.property-carousel .property-card:has(.eligibility-eligible){border-left-color:var(--hl-good)}
+.property-carousel .property-card:has(.eligibility-needs-verification){border-left-color:var(--hl-unknown)}
+.property-carousel .property-card:has(.eligibility-known-mismatch),.property-carousel .property-card:has(.eligibility-excluded){border-left-color:var(--hl-bad)}
+.property-eligibility{display:inline-flex;align-items:center;padding:3px 7px;border-radius:999px;line-height:1.3}
+.property-eligibility.eligibility-eligible{color:var(--hl-good);background:color-mix(in srgb,var(--hl-good) 11%,transparent)}
+.property-eligibility.eligibility-needs-verification{color:var(--hl-unknown);background:color-mix(in srgb,var(--hl-unknown) 12%,transparent)}
+.property-eligibility.eligibility-known-mismatch,.property-eligibility.eligibility-excluded{color:var(--hl-bad);background:color-mix(in srgb,var(--hl-bad) 11%,transparent)}
+.property-opportunity{color:var(--hl-market);background:color-mix(in srgb,var(--hl-market) 8%,transparent);border-radius:7px;padding:5px 7px}
+.property-opportunity.opportunity-stale{color:var(--muted);background:var(--panel)}
+.property-opportunity.opportunity-conflicting{color:var(--hl-uncertain);background:color-mix(in srgb,var(--hl-uncertain) 9%,transparent)}
+.property-carousel .property-price{color:var(--ink);font-weight:750}
+.property-recurring{border-left:2px solid var(--hl-unknown);padding-left:9px;background:color-mix(in srgb,var(--hl-unknown) 5%,transparent)}
+.property-corroboration{border-left:2px solid var(--hl-market);padding-left:9px}
+.property-warning{color:var(--hl-unknown)}
+.property-warning.known-mismatch{color:var(--hl-bad)}
+.evidence-chip{font-size:10px;font-weight:650;display:inline-block;border-radius:6px;padding:3px 6px;margin:3px 5px 3px 0}
+.evidence-chip.supported{color:var(--hl-good);background:color-mix(in srgb,var(--hl-good) 10%,transparent)}
+.evidence-chip.unknown{color:var(--hl-unknown);background:color-mix(in srgb,var(--hl-unknown) 10%,transparent)}
+.evidence-chip.conflicting{color:var(--hl-uncertain);background:color-mix(in srgb,var(--hl-uncertain) 10%,transparent)}
+.evidence-chip.contradicted{color:var(--hl-bad);background:color-mix(in srgb,var(--hl-bad) 10%,transparent)}
+.decision-brief{border-color:color-mix(in srgb,var(--hl-market) 25%,var(--line));background:color-mix(in srgb,var(--hl-market) 5%,var(--panel))}
+.decision-brief .decision-candidate{padding:9px 0;border-top:1px solid var(--line)}
+.decision-brief .decision-candidate:first-of-type{border-top:0}
+.decision-brief .decision-candidate>strong{font-size:12px}
+.decision-brief .decision-candidate p{font-size:11px;margin:4px 0}
+.decision-brief .decision-candidate .opportunity-label{color:var(--hl-market)}
+.decision-brief .decision-tradeoff{color:var(--ink)}
+.property-groups .property-group-button[aria-pressed="true"]{border-color:var(--hl-market)}
+@media(forced-colors:active){
+  .property-eligibility,.property-opportunity,.evidence-chip{border:1px solid CanvasText}
+  .property-carousel .property-card{border-left:3px solid CanvasText}
+}
+
 /* HL-012: inspection-friendly discovery and source-retention audit. */
 .discovery-audit{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:left}
 .discovery-audit>summary{cursor:pointer;font-size:12px;font-weight:750}
