@@ -549,3 +549,21 @@ test("HL-012B does not inflate corroboration by counting multiple URLs of one pu
   assert.equal(report.distinctUrls,2);
   assert.equal(report.independentlyVerified,false);
 });
+
+test("HL-012B defaults initial transaction to Both unless user explicitly selected buy/rent",()=>{
+  const input=original();
+  const implicit=startHomeWorkspace({...input,transactionIntent:"buy"}).structuredContent;
+  assert.equal(implicit.transactionIntent,"both");
+  const explicitlyBuying=startHomeWorkspace({
+    ...input,transactionIntent:"buy",transactionIntentConfirmedByUser:true
+  }).structuredContent;
+  assert.equal(explicitlyBuying.transactionIntent,"buy");
+  const explicitlyRenting=startHomeWorkspace({
+    ...input,transactionIntent:"rent",transactionIntentConfirmedByUser:true
+  }).structuredContent;
+  assert.equal(explicitlyRenting.transactionIntent,"rent");
+  const updated=revise(implicit,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.equal(updated.transactionIntent,"rent");
+  const reread=getHomeWorkspace({sessionId:updated.workspace.sessionId}).structuredContent;
+  assert.equal(reread.transactionIntent,"rent");
+});
