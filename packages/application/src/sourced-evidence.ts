@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { resolveAskingPrice } from "./asking-price.ts";
+import { buildDecisionView, decisionIdentity } from "./decision-view.ts";
 import { evaluatePropertyDecision } from "./property-decision.ts";
 import { compareProperties } from "./property-comparison.ts";
 import { rankPropertyDecisions } from "./personalized-ranking.ts";
@@ -28,7 +30,9 @@ export const dossierClaimSchema = z.object({
   category: z.enum(["price", "market", "physical", "feature", "condition", "neighborhood", "location", "rental", "contact", "other"]),
   source: sourceSchema,
   qualifier: z.enum(["reported", "historical", "conflicting", "unverified"]).default("reported"),
-  units: z.string().trim().min(1).max(40).optional()
+  units: z.string().trim().min(1).max(40).optional(),
+  effectiveDate: z.iso.date().optional(), // date explicitly reported by the source, not crawl time
+  listingEventId: z.string().trim().min(1).max(120).optional() // explicit common listing event; never infer from address
 }).strict();
 const dossierSchema = z.object({
   summary: z.string().trim().max(2500).optional(),
@@ -375,7 +379,29 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       a.decision.property.provider.localeCompare(b.decision.property.provider) ||
       a.decision.property.sourceId.localeCompare(b.decision.property.sourceId);
   });
+  const projectedResults = results.map(result => {
+    const key = result.decision.property.provider + ":" + result.decision.property.sourceId;
+    const property = byIdentity.get(key)!;
+    const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "));
+    return {...result, opportunity: opportunities.get(key)!,
+      askingPrice:resolveAskingPrice(property.dossier?.claims ?? []),
+      livingArea:disputedArea ? null : property.squareFeet ?? null};
+  });
+  const audit = summarizeDiscovery(data.properties,data.discoveryAudit);
+  const projection = buildDecisionView(projectedResults,data.transactionIntent);
+  const decisionView = {...projection, counts:{...projection.counts,
+    discovered:audit.discovered, handedOff: data.properties.length,
+    distinctSourceIdentities: data.properties.length,
+    // Source identity validation prevents exact duplicate records, not cross-publisher home dedup.
+    deduplicatedHomes:null
+  }};
+  const recommendations = (decisionView.orders["best-match"] ?? []).map(id =>
+    projectedResults.find(r=>decisionIdentity(r)===id)!);
   const text = [
+    "Use ONLY these canonical recommended source-reported opportunities for the default shortlist: " +
+      (recommendations.map(r=>r.decision.property.address+" ("+r.eligibility+")").join("; ") || "none") +
+      ". Other records remain accessible in the primary market/fit groups. Do not claim visible or rendered cards without actual widget observation.",
+    decisionView.policy,
     "HomeLens ranked " + results.length + " caller-supplied properties using immutable source observations.",
     "Eligibility is separate from preference fit. Percentages represent the fraction of configured preference weight supported by supplied source evidence, NOT confidence or probability.",
     "Source URLs were not fetched or verified by HomeLens. Active sale/rental availability remains unknown.",
@@ -392,13 +418,10 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       criteria: data.criteria,
       properties: data.properties,
       reviewedAt: data.reviewedAt,
-      discoveryAudit: summarizeDiscovery(data.properties, data.discoveryAudit),
+      discoveryAudit: audit,
       transactionIntent: data.transactionIntent,
-      results: results.map(result => ({
-        ...result,
-        opportunity: opportunities.get(result.decision.property.provider + ":" +
-          result.decision.property.sourceId)!
-      })),
+      results: projectedResults,
+      decisionView,
       listingAvailability: "unknown" as const,
       limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."
     }

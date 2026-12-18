@@ -63,3 +63,6 @@ Keep the initial handoff small while permitting bounded append batches and retai
 
 ## 2026-12-18 — Decision-first property cards
 Show named criterion-level outcomes rather than only aggregate counts so users can scan exact trade-offs without opening evidence. Use the canonical evaluation, not a new UI inference; preserve all original evidence and separate mandatory and preferred checks. Do not require a new search or remove excluded properties. Context-adaptive inline views remain #36; conversational consistency remains #38.
+
+## 2026-12-18 — HL-017 decision quality and clear display boundaries
+Adopt canonical source-reported opportunities as default without hard mismatch. Keep each other saved record in a primary market/fit group with secondary reasons. Preserve independent physical verification state, weight-based preferences, market status and price as distinct concepts. Best Match stable ties do not silently encode price; label optional USD asking-price-per-living-area value separately and expose explicit sorting. Do not resolve divergent asking claims using crawl recency; require comparable dated same-event evidence or flag disagreement. Original historical observations kept in private source and anonymized case record. No actual visible-card/competitive superiority claim without host evidence.

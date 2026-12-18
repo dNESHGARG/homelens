@@ -365,4 +365,7 @@ Live consecutive-prompt retest: the cost-only and focused comparison answers no 
 
 
 ### HL-015 (#36) — criterion-level card checklist increment
-Replace aggregate criterion counts on ranked property cards with individually named, read-only must-have and preference checks, ordered consistently across homes. Each status has an icon, color and text; preserve patio reporting caveats and expandable evidence. Ranking, inventory, revision and tool routing remain unchanged. Local check/build and live embedded card inspection required; adaptive inline projections remain a separate increment.
+Replace aggregate criterion counts on ranked property cards with individually named, read-only must-have and preference checks, ordered consistently across homes. Each status has an icon, color and text; preserve patio reporting caveats and expandable evidence. Ranking, inventory, revision and tool routing remain unchanged. Local check/build passed; owner reported HL-015 acceptance and approved PR #39, merged into develop. Adaptive inline projections remain a separate increment.
+
+### HL-017 (#42) — historical product feedback response
+See [case record and benchmark](../quality/cases/HL017-OAKLAND-2026-12-18.md). First review increment: canonical primary partitions and default recommendation/sort projection; same-event asking-price resolution with separate effective dates; preserved history; deterministic synthetic case; host guidance to distinguish display from ranked data. Remaining: actual ChatGPT widget refresh/reopen, cross-host comparison, qualitative provenance and source-trace acceptance. HL-015 (#39) is merged; this branch includes it. Reconcile #41 after its approval and merge.

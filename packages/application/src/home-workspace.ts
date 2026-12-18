@@ -140,10 +140,23 @@ function output(id: string, workspace: Workspace) {
         "If still not established, retain needs-verification.",
       automaticLookupPerformed: false
     }));
+  const view = ranked.structuredContent.decisionView;
+  const recommended = (view.orders["best-match"] ?? []).map(id => {
+    const match = ranked.structuredContent.results.find(r =>
+      JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===id)!;
+    return match.decision.property.address+" ("+match.eligibility+
+      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : ", asking price unresolved")+")";
+  });
+  const value = view.valuePick ? ranked.structuredContent.results.find(r =>
+    JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===view.valuePick) : undefined;
   return {
     content: [{ type: "text" as const, text:
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
+      "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
+      ". Eligible and needs-verification are distinct; no widget render or visible-card count established. "+
+      (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
+      "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
       "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. Append new discoveries with append-discovery batches; retain omitted candidate metadata and existing observations. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
@@ -335,7 +348,14 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (existing.some(c => c.key === operation.claim.key &&
           c.source.publisher === operation.claim.source.publisher &&
           c.source.recordId === operation.claim.source.recordId &&
-          c.source.url === operation.claim.source.url)) {
+          c.source.url === operation.claim.source.url &&
+          // A distinct explicitly dated asking observation on the same listing
+          // page may represent a price update. Preserve rather than replace.
+          !(operation.claim.category === "price" && operation.claim.effectiveDate &&
+            operation.claim.listingEventId &&
+            (operation.claim.effectiveDate !== c.effectiveDate ||
+             operation.claim.listingEventId !== c.listingEventId ||
+             operation.claim.value !== c.value || operation.claim.units !== c.units)))) {
         throw new Error("Duplicate evidence claim for this source; do not overwrite existing observations");
       }
       if (existing.length >= 80) throw new Error("Property evidence claim limit reached");

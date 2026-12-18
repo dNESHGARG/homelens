@@ -104,3 +104,14 @@ test("ranked cards render named read-only criterion checklist rows with text and
   for (const state of ["supported","unknown","conflicting","contradicted"])
     assert.ok(css.includes(".property-checklist-row."+state));
 });
+
+test("recommended cards and briefing use canonical decision projection with explicit filter and revision metadata",()=>{
+  assert.match(src,/const recommended = view \? fromIds\(view\.orders\[activeSort\]/);
+  assert.match(src,/const best = recommended\.slice\(0, 2\)/);
+  assert.match(src,/activePropertyGroup = "recommended"/);
+  assert.match(src,/card\.dataset\.propertyId=identity\(result\)/);
+  assert.match(src,/results\.dataset\.cardCount=String\(list\.children\.length\)/);
+  assert.match(src,/results\.dataset\.workspaceRevision/);
+  assert.match(src,/if\(result\.askingPrice\)/);
+  assert.match(src,/Saved revision .*refresh to check for changes/);
+});
