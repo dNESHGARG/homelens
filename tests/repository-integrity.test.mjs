@@ -4,17 +4,18 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Enhanced preview does not prefill location or manufacture property inventory", () => {
-  const html = read("clients/chatgpt/index.html");
-  const ui = read("clients/chatgpt/src.ts");
-  const server = read("apps/mcp-server/src/server.ts");
-  assert.match(html, /id="city"[^>]+placeholder="Enter a city or region"/);
-  assert.doesNotMatch(html, /id="city"[^>]*\bvalue="/);
-  assert.match(ui, /city: ""\s*,\s*criteria: cloneDefaults\(\)/);
-  assert.match(ui, /const defaults: Criterion\[\] = \[\]/);
-  assert.match(server, /listings:\s*\[\]/);
-  assert.match(server, /dataStatus:\s*"provider-not-connected"/);
-  assert.match(server, /This is a preview only, not a live listing search/);
+test("live app has no obsolete preview registration, handler, or dead CTA",()=>{
+  const html=read("clients/chatgpt/index.html");
+  const ui=read("clients/chatgpt/src.ts");
+  const server=read("apps/mcp-server/src/server.ts");
+  assert.match(html,/id="city"[^>]+placeholder="Enter a city or region"/);
+  assert.doesNotMatch(html,/id="city"[^>]*\bvalue="/);
+  assert.match(ui,/const defaults: Criterion\[\] = \[\]/);
+  assert.doesNotMatch(server,/preview_home_search|buildSearchPreview|previewInputSchema|provider-not-connected/);
+  assert.doesNotMatch(ui,/preview_home_search/);
+  assert.doesNotMatch(html,/id="submit"|No live source|No properties loaded/);
+  assert.match(ui,/response.kind === "ranked-sourced-properties"/);
+  assert.match(html,/body:not\(\.workspace-ready\) \.shell\{display:none\}/);
 });
 
 test("No frozen benchmark properties are embedded in production MCP and UI files", () => {
