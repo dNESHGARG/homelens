@@ -703,8 +703,17 @@ function renderRanking(): void {
       (/hoa|homeowners association|association dues|monthly fee|monthly cost|maintenance fee|parking fee|parking cost|utility|utilities|service fee|amenity fee|pet rent|insurance premium|property tax|taxes|recurring|management fee/i.test(keyNorm(claim)) ||
       ((claim.category === "rental" || claim.category === "other") &&
         /fee per month|monthly charge|monthly parking/i.test(keyNorm(claim))));
-    const recurring = claims.filter(isRecurring);
-    const upfront = claims.filter(isUpfront);
+    // Presence flags (e.g. "Has HOA: false") are not monetary costs.
+    // Preserve such facts in Evidence & source instead of presenting them as fees.
+    const costAmount = (claim: typeof claims[number]) =>
+      (typeof claim.value === "number" && Number.isFinite(claim.value)) ||
+      (typeof claim.value === "string" &&
+       /(?:[$€£]|\b(?:USD|EUR|GBP)\b|\d[\d,]*(?:\.\d+)?\s*(?:per\s*month|\/mo|monthly|annual|yearly|one.time))/i.test(claim.value));
+    const isCostObservation = (claim: typeof claims[number]) =>
+      isRecurring(claim) || isUpfront(claim);
+    const monetaryClaims = claims.filter(claim => isCostObservation(claim) && costAmount(claim));
+    const recurring = monetaryClaims.filter(isRecurring);
+    const upfront = monetaryClaims.filter(isUpfront);
     if (recurring.length || upfront.length) {
       const costSection = element("div", "property-recurring");
       costSection.append(element("strong", "", "Additional costs reported"));
@@ -984,11 +993,23 @@ function renderRanking(): void {
       const corroboration = (ranking.sourceCorroboration ?? []).find(item =>
         item.propertySourceId === task.propertySourceId &&
         item.criterionId === task.criterionId);
-      row.append(element("p", "helper", !sourceFound ?
-        "No reliable supporting report yet" :
+      const property = ranking.properties.find(item =>
+        item.source.recordId === task.propertySourceId &&
+        item.source.publisher === task.propertyPublisher);
+      const reportedFeature = (property?.dossier?.claims ?? []).some(claim =>
+        claim.category === "feature" &&
+        (claim.key.toLowerCase().includes(task.requirement.toLowerCase().replace(/[^a-z]/g, "")) ||
+         claim.label.toLowerCase().includes(task.requirement.toLowerCase()) ||
+         /patio/i.test(task.requirement) &&
+         /patio/i.test(claim.key + " " + claim.label + " " + String(claim.value))));
+      row.append(element("p", "helper",
         corroboration && corroboration.distinctPublishers >= 2 ?
-          "Multiple publishers report this; independence not established" :
-          "One publisher reports this; corroboration needed"));
+          "Multiple publishers report this; independent verification outstanding" :
+        corroboration && corroboration.distinctPublishers === 1 ?
+          "One publisher reports this; independent verification outstanding" :
+        sourceFound || reportedFeature ?
+          "Listing-reported; independent verification outstanding" :
+          "No supporting source report supplied"));
       investigationBody.append(row);
     }
   } else if (unknownMust) {
