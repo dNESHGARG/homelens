@@ -37,6 +37,10 @@ export interface PropertyRecord {
   yearBuilt?: PropertyEvidence<number>;
   garageSpaces?: PropertyEvidence<number>;
   viewDescription?: PropertyEvidence<string>;
+  /** Explicit source claims: not independently verified feature facts. */
+  reportedFeatures?: { key: string; label: string; value: string | number | boolean;
+    qualifier: string; source: { provider: string; recordId: string; observedAt: string; url: string };
+    sourceText?: string }[];
   lastSale?: PropertyEvidence<{ date: string; priceUsd?: number }>;
   /** No value means unknown, not off-market or active. */
   availability: "unknown";

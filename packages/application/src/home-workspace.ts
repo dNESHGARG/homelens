@@ -1,5 +1,8 @@
+import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
+import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { discoveryPassesSchema } from "./discovery-receipt.ts";
 import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
@@ -8,33 +11,21 @@ import type { SourcedRankingInput } from "./sourced-evidence.ts";
  * one running server process, NOT server restarts or multi-replica deployment.
  * Session IDs are opaque and revision checks prevent silent stale overwrites.
  */
-const MAX_SESSIONS = 100;
-const TTL_MS = 6 * 60 * 60 * 1000;
 type InvestigationAttempt = {
   propertySourceId: string; propertyPublisher: string; criterionId: string;
   outcome: "not-found" | "source-inaccessible"; checkedAt: string
 };
 type Workspace = {
-  input: SourcedRankingInput; originalCriteria: SourcedRankingInput["criteria"];
-  revision: number; updatedAt: number;
-  attempts: InvestigationAttempt[]
+  state: CanonicalWorkspaceState; originalCriteria: SourcedRankingInput["criteria"];
+  revision: number; attempts: InvestigationAttempt[];
+  phase: "collecting" | "ready" | "partial";
+  discoveryLimitation?: string;
 };
-const sessions = new Map<string, Workspace>();
-
-function prune(): void {
-  const now = Date.now();
-  for (const [id, session] of sessions) {
-    if (now - session.updatedAt > TTL_MS) sessions.delete(id);
-  }
-  while (sessions.size > MAX_SESSIONS) {
-    const oldest = sessions.keys().next().value;
-    if (!oldest) break;
-    sessions.delete(oldest);
-  }
-}
+const sessions = createMemoryWorkspaceRepository<Workspace & { snapshot: ReturnType<typeof output> }>();
 function clone<T>(value: T): T { return structuredClone(value); }
 function output(id: string, workspace: Workspace) {
-  const ranked = buildRankedSourcedProperties(workspace.input);
+  const input = selectWorkspaceInput(workspace.state);
+  const ranked = buildRankedSourcedProperties(input);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -54,7 +45,7 @@ function output(id: string, workspace: Workspace) {
     (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
     (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
   const investigationLedger = ranked.structuredContent.results.flatMap(result => {
-    const property = workspace.input.properties.find(item =>
+    const property = input.properties.find(item =>
       item.source.recordId === result.decision.property.sourceId &&
       item.source.publisher === result.decision.property.provider);
     if (!property) return [];
@@ -71,6 +62,7 @@ function output(id: string, workspace: Workspace) {
           .map(claim => ({
             value: claim.value,
             qualifier: claim.qualifier,
+            sourceText: claim.sourceText,
             sourceUrl: claim.source.url,
             publisher: claim.source.publisher,
             observedAt: claim.source.observedAt
@@ -140,10 +132,36 @@ function output(id: string, workspace: Workspace) {
         "If still not established, retain needs-verification.",
       automaticLookupPerformed: false
     }));
+  const receipt = ranked.structuredContent.discoveryReceipt;
+  const discoverySummary = " Discovery receipt: " + receipt.fullRecords +
+    " full records, " +receipt.metadataOnly + " metadata-only identities. " +
+    (receipt.traceReported
+      ? receipt.reportedPassIdentities + " distinct identities reported by search passes; " +
+        receipt.unaccounted.length + " not yet saved as records or metadata. " +
+        (receipt.unaccounted.length ? "Reconcile these gaps before reporting completed handoff: " +
+          receipt.unaccounted.map(item => item.publisher + "/" + item.recordId).join(", ") + ". " : "")
+      : "No search-pass trace supplied; search coverage cannot be assessed. ") +
+    (receipt.unreportedPassKinds.length
+      ? "Unreported initial search passes: " + receipt.unreportedPassKinds.join(", ") + ". " : "") +
+    "Overall market coverage and relevant-property recall remain unknown.";
+  const view = ranked.structuredContent.decisionView;
+  const recommended = (view.orders["best-match"] ?? []).map(id => {
+    const match = ranked.structuredContent.results.find(r =>
+      JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===id)!;
+    return match.decision.property.address+" ("+match.eligibility+
+      match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
+      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : ", asking price unresolved")+")";
+  });
+  const value = view.valuePick ? ranked.structuredContent.results.find(r =>
+    JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===view.valuePick) : undefined;
   return {
     content: [{ type: "text" as const, text:
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
-      ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
+      ". Phase=" + workspace.phase + ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
+      "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
+      ". " + discoverySummary + " Use ONLY this revision and canonical recommendation order in the conversational response. Qualitative reports are not verified physical matches. Eligible and needs-verification are distinct; no widget render or visible-card count established. "+
+      (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
+      "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
       "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. Append new discoveries with append-discovery batches; retain omitted candidate metadata and existing observations. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
@@ -156,7 +174,7 @@ function output(id: string, workspace: Workspace) {
       "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,
-      workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const },
+      workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       evidenceGaps,
       investigationPlan,
       investigationLedger,
@@ -166,16 +184,16 @@ function output(id: string, workspace: Workspace) {
   };
 }
 
-export function startHomeWorkspace(raw: SourcedRankingInput) {
+export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
-  prune();
   const id = randomUUID();
-  const session: Workspace = { input: clone(input), originalCriteria: clone(input.criteria),
-    revision: 1, updatedAt: Date.now(), attempts: [] };
-  sessions.set(id, session);
-  prune();
-  return output(id, session);
+  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
+    revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
+    ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
+  const snapshot = output(id, session);
+  sessions.create(id, { ...session, snapshot });
+  return clone(snapshot);
 }
 
 const importance = z.enum(["must", "prefer", "open"]);
@@ -220,27 +238,34 @@ const recordAttempt = z.object({
   criterionId: z.string().trim().min(1),
   outcome: z.enum(["not-found", "source-inaccessible"])
 }).strict();
+const completeDiscovery = z.object({type: z.literal("complete-discovery"), limitation: z.string().trim().min(1).max(300).optional()}).strict();
 const appendDiscovery = z.object({
   type: z.literal("append-discovery"),
   properties: z.array(suppliedSourcePropertySchema).max(12).default([]),
-  candidates: z.array(discoveryCandidateSchema).max(100).default([])
-}).strict().refine(op => op.properties.length + op.candidates.length > 0, "Empty discovery batch");
+  candidates: z.array(discoveryCandidateSchema).max(100).default([]),
+  passes: discoveryPassesSchema.default([])
+}).strict().refine(op => op.properties.length + op.candidates.length + op.passes.length > 0, "Empty discovery batch");
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
-function requireWorkspace(id: string): Workspace {
-  prune();
-  const workspace = sessions.get(id);
-  if (!workspace) throw new Error("HomeLens workspace not found or expired. Re-submit sourced observations to start again.");
+function requireWorkspace(id: string) {
+  const workspace = sessions.read(id);
+  if (!workspace) throw new Error("WORKSPACE_UNAVAILABLE: HomeLens workspace not found or expired. No changes were saved.");
   return workspace;
 }
 export function getHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const data = getWorkspaceInputSchema.parse(raw);
-  return output(data.sessionId, requireWorkspace(data.sessionId));
+  return requireWorkspace(data.sessionId).snapshot;
+}
+export function showHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
+  const response = getHomeWorkspace(raw);
+  if (response.structuredContent.workspace.phase === "collecting")
+    throw new Error("DISCOVERY_IN_PROGRESS: reconcile batches and complete-discovery before showing.");
+  return response;
 }
 export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>) {
   const data = refineWorkspaceInputSchema.parse(raw);
@@ -248,10 +273,32 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   if (current.revision !== data.expectedRevision) {
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
-  const next = clone(current.input);
+  const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
+  const snapshot = output(data.sessionId, updated);
+  const receipt = snapshot.structuredContent.discoveryReceipt;
+  const input = selectWorkspaceInput(updated.state);
+  if (updated.phase === "ready" && (!receipt.traceReported || receipt.unaccounted.length ||
+      receipt.unreportedPassKinds.length || receipt.untracedRecordedIdentities ||
+      receipt.metadataOnly || input.discoveryAudit?.coverageIncomplete ||
+      input.discoveryPasses?.some(pass => pass.outcome === "limited" || pass.outcome === "unavailable"))) {
+    throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
+  }
+  sessions.replace(data.sessionId, current.revision, { ...updated, snapshot });
+  return clone(snapshot);
+}
+
+/** Pure revision transition: validation and all operations succeed together or
+ * no state is published. A caller supplies the observation-attempt clock. */
+function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWorkspaceInputSchema>["operations"], now: string): Workspace {
+  const next = selectWorkspaceInput(current.state);
+  let phase = current.phase;
+  let discoveryLimitation = current.discoveryLimitation;
   const attempts = clone(current.attempts);
-  for (const operation of data.operations) {
-    if (operation.type === "add") {
+  for (const operation of operations) {
+    if (operation.type === "complete-discovery") {
+      phase = operation.limitation ? "partial" : "ready";
+      discoveryLimitation = operation.limitation;
+    } else if (operation.type === "add") {
       if (next.criteria.some(c => c.id === operation.criterion.id)) throw new Error("Criterion ID already exists");
       next.criteria.push(operation.criterion);
     } else if (operation.type === "set-importance") {
@@ -292,15 +339,16 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
         propertyPublisher: operation.propertyPublisher,
         criterionId: operation.criterionId,
         outcome: operation.outcome,
-        checkedAt: new Date().toISOString()
+        checkedAt: now
       });
     } else if (operation.type === "append-discovery") {
+      if (phase === "ready") { phase = "partial"; discoveryLimitation = "Additional discovery appended; reconcile handoff."; }
       // Merge by the same source identity used by ranking. A metadata entry
       // may be promoted to a full property, but existing facts are not replaced.
       const propertyKey = (p: SourcedRankingInput["properties"][number]) =>
-        p.source.publisher + ":" + p.source.recordId;
+        sourceIdentity(p.source);
       type Candidate = z.infer<typeof discoveryCandidateSchema>;
-      const key = (c: Candidate) => c.publisher + ":" + c.recordId;
+      const key = (c: Candidate) => sourceIdentity(c);
       const ledger = new Map<string, Candidate>(
         (next.discoveryAudit?.candidates ?? []).map(c => [key(c), c]));
       const coverageIncomplete = !next.discoveryAudit || !!next.discoveryAudit.coverageIncomplete ||
@@ -326,6 +374,9 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
           observedAt: p.source.observedAt, discoveredFields: [] });
       }
       next.discoveryAudit = { candidates: [...ledger.values()], coverageIncomplete };
+      if (operation.passes.length) next.discoveryPasses = discoveryPassesSchema.parse([
+        ...(next.discoveryPasses ?? []), ...operation.passes
+      ]);
     } else if (operation.type === "attach-evidence") {
       const property = next.properties.find(p =>
         p.source.recordId === operation.propertySourceId &&
@@ -335,7 +386,14 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       if (existing.some(c => c.key === operation.claim.key &&
           c.source.publisher === operation.claim.source.publisher &&
           c.source.recordId === operation.claim.source.recordId &&
-          c.source.url === operation.claim.source.url)) {
+          c.source.url === operation.claim.source.url &&
+          // A distinct explicitly dated asking observation on the same listing
+          // page may represent a price update. Preserve rather than replace.
+          !(operation.claim.category === "price" && operation.claim.effectiveDate &&
+            operation.claim.listingEventId &&
+            (operation.claim.effectiveDate !== c.effectiveDate ||
+             operation.claim.listingEventId !== c.listingEventId ||
+             operation.claim.value !== c.value || operation.claim.units !== c.units)))) {
         throw new Error("Duplicate evidence claim for this source; do not overwrite existing observations");
       }
       if (existing.length >= 80) throw new Error("Property evidence claim limit reached");
@@ -349,11 +407,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       next.criteria.splice(index, 1);
     }
   }
-  // Parse and evaluate before committing: errors cannot corrupt the prior session.
   const valid = accumulatedRankingInputSchema.parse(next);
-  buildRankedSourcedProperties(valid);
-  const updated: Workspace = { input: clone(valid), originalCriteria: current.originalCriteria, revision: current.revision + 1, updatedAt: Date.now(), attempts };
-  sessions.delete(data.sessionId);
-  sessions.set(data.sessionId, updated);
-  return output(data.sessionId, updated);
+  return { state: normalizeWorkspace(valid), originalCriteria: current.originalCriteria,
+    revision: current.revision + 1, attempts, phase, discoveryLimitation };
 }

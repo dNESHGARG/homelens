@@ -44,3 +44,6 @@ Run applicable local tests when feasible, validate journeys J1–J5, review sour
 - Truncated and quota-constrained search must not claim market completeness.
 - Quarantined/wrong-mode/inactive candidates never enter verified-active results.
 - Regression reporting includes validation pass rate, field completeness and status-confidence coverage over labeled fixtures; do not claim real-world accuracy based on synthetic data.
+
+### HL-018 canonical workspace regression
+Run `npm run check` and `npm run build:widget` without vendor calls. Validate normalized round-trip, exact tuple identity, CAS, isolated snapshots, TTL renewal, 29 identities / 25 full records / four metadata-only, rejection of premature staged display and false completion, explicit partial display at current revision, feature reports vs deck/compound/negative/conflicting and downstream recommendation consistency. On actual Codex/ChatGPT host, verify begin/append/complete/show sequence and compare widget revision to narrative; check all source-reported claims and unaccounted identities. Do not treat synthetic tests as host coverage proof.

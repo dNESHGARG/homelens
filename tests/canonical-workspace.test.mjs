@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity } from "../packages/application/src/workspace-state.ts";
+import { createMemoryWorkspaceRepository } from "../packages/data/src/workspace-repository.ts";
+import { startHomeWorkspace, refineHomeWorkspace, getHomeWorkspace, showHomeWorkspace } from "../packages/application/src/home-workspace.ts";
+import { accumulatedRankingInputSchema } from "../packages/application/src/sourced-evidence.ts";
+
+const reviewedAt="2026-12-18T18:00:00.000Z";
+const source=(id,publisher="Fixture")=>({publisher,recordId:id,url:"https://example.org/homes/"+encodeURIComponent(id),observedAt:reviewedAt});
+const claim=(id,key,value,category="feature",publisher="Fixture")=>({key,label:key,value,category,qualifier:"reported",source:source(id,publisher)});
+const property=(i,patio)=>({address:"Synthetic home "+i,city:"Oakland",state:"CA",source:source(String(i)),bedrooms:4,bathrooms:3,squareFeet:2100,garageSpaces:2,
+  dossier:{claims:[claim(String(i),"listingStatus","for sale","market"),...(patio===undefined?[]:[{...claim(String(i),"patio",patio),sourceText:"Explicit source patio observation"}])]}});
+const criteria=[{id:"beds",field:"bedrooms",comparison:"at-least",threshold:3,userText:"Beds",target:"3",importance:"must"},
+ {id:"patio",field:"qualitative",comparison:"requires-verification",userText:"Patio",target:"Has a patio",importance:"must"}];
+const input=properties=>({properties,criteria,reviewedAt});
+const payload=r=>r.structuredContent;
+const revise=(s,operations)=>payload(refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations}));
+
+test("canonical state round trip preserves evidence, ordering, provenance and caller isolation",()=>{
+ const raw=accumulatedRankingInputSchema.parse(input([property(1,true),property(2)]));
+ const state=normalizeWorkspace(raw);
+ assert.equal(Object.keys(state.records).length,2);
+ assert.equal(state.records[sourceIdentity(raw.properties[0].source)].dossier.claims,undefined);
+ assert.equal(state.observations[sourceIdentity(raw.properties[0].source)].length,2);
+ assert.deepEqual(selectWorkspaceInput(state),raw);
+ const clone=selectWorkspaceInput(state);clone.properties[0].dossier.claims[1].value=false;
+ assert.equal(selectWorkspaceInput(state).properties[0].dossier.claims[1].value,true);
+ assert.notEqual(sourceIdentity({publisher:"A:B",recordId:"C"}),sourceIdentity({publisher:"A",recordId:"B:C"}));
+});
+
+test("workspace repository clones values, compare-and-swaps, renews on read and expires",()=>{
+ let now=0;const repo=createMemoryWorkspaceRepository({ttlMs:10,now:()=>now});
+ const original={revision:1,items:[1]};repo.create("a",original); original.items.push(9);
+ const row=repo.read("a");row.items.push(2);assert.deepEqual(repo.read("a").items,[1]);
+ repo.replace("a",1,{revision:2,items:[1,2]});
+ assert.throws(()=>repo.replace("a",1,{revision:2,items:[]}),/STALE/);
+ now=9;assert.equal(repo.read("a").revision,2);now=18;assert.equal(repo.read("a").revision,2);
+ now=29;assert.equal(repo.read("a"),undefined);
+});
+
+test("staged 29 discovered / 25 full / 4 metadata: no early widget or false complete handoff",()=>{
+ const all=Array.from({length:29},(_,i)=>property(i+1,i===2?true:undefined));
+ const identities=all.map(p=>p.source);
+ const discoveryPasses=["broad","targeted","complementary"].map((kind,i)=>({id:kind,kind,sourceLabel:"Fixture "+kind,outcome:"completed",
+   candidates:identities.slice(i*10,(i+1)*10).map(({publisher,recordId})=>({publisher,recordId}))}));
+ const candidates=all.map(p=>({address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,discoveredFields:["address"],...(Number(p.source.recordId)>25?{omittedReason:"Metadata only in fixture"}:{})}));
+ let s=payload(startHomeWorkspace({...input(all.slice(0,12)),discoveryPasses,discoveryAudit:{candidates}},true));
+ assert.equal(s.workspace.phase,"collecting");
+ assert.throws(()=>showHomeWorkspace({sessionId:s.workspace.sessionId}),/DISCOVERY_IN_PROGRESS/);
+ s=revise(s,[{type:"append-discovery",properties:all.slice(12,24)}]);
+ s=revise(s,[{type:"append-discovery",properties:all.slice(24,25)}]);
+ assert.equal(s.discoveryReceipt.fullRecords,25);
+ assert.equal(s.discoveryReceipt.metadataOnly,4);
+ assert.equal(s.discoveryReceipt.reportedPassIdentities,29);
+ assert.equal(s.discoveryReceipt.unaccounted.length,0);
+ assert.throws(()=>revise(s,[{type:"complete-discovery"}]),/DISCOVERY_INCOMPLETE/);
+ assert.equal(payload(getHomeWorkspace({sessionId:s.workspace.sessionId})).workspace.revision,s.workspace.revision);
+ s=revise(s,[{type:"complete-discovery",limitation:"Four metadata-only candidates; coverage unknown"}]);
+ const shown=showHomeWorkspace({sessionId:s.workspace.sessionId});
+ assert.deepEqual(payload(shown),s);
+ assert.equal(s.workspace.phase,"partial");
+ assert.equal(s.decisionView.counts.evaluated,25);
+ assert.equal(s.decisionView.counts.eligible,0);
+ assert.equal(s.decisionView.orders["best-match"][0],sourceIdentity(all[2].source));
+ assert.match(shown.content[0].text,/source-reported-support/);
+ const detail=s.results.find(r=>r.decision.property.sourceId==="3").decision.criteria.find(c=>c.criterion.id==="patio");
+ assert.equal(detail.status,"unknown");
+ assert.equal(detail.reportStatus,"source-reported-support");
+ assert.equal(detail.evidence[0].source.reference,"3");
+ assert.equal(detail.featureReports[0].sourceText,"Explicit source patio observation");
+});
+
+test("deck-only, negative and conflicting reports never become verified patios; atomic snapshots agree",()=>{
+ const deck=property(1);deck.dossier.claims.push(claim("1","deck",true));
+ const negative=property(2,false);const positive=property(3,true);
+ let s=payload(startHomeWorkspace(input([deck,negative,positive])));
+ const detail=id=>s.results.find(r=>r.decision.property.sourceId===id).decision.criteria.find(c=>c.criterion.id==="patio");
+ assert.equal(detail("1").reportStatus,undefined);
+ assert.equal(detail("2").reportStatus,"source-reported-refutation");
+ assert.equal(detail("3").reportStatus,"source-reported-support");
+ s=revise(s,[{type:"attach-evidence",propertySourceId:"3",propertyPublisher:"Fixture",claim:claim("3","patio",false,"feature","Other source")}]);
+ assert.equal(detail("3").status,"conflicting");assert.equal(detail("3").reportStatus,"conflicting-reports");
+ assert.equal(detail("3").evidence.length,2);
+ assert.equal(s.decisionView.counts.eligible,0);
+ assert.deepEqual(payload(getHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+});
+
+test("complete staged handoff still does not imply market coverage",()=>{
+ const p=property(1,true);
+ const discoveryPasses=["broad","targeted","complementary"].map(kind=>({id:kind,kind,sourceLabel:kind,outcome:"completed",candidates:[{publisher:p.source.publisher,recordId:p.source.recordId}]}));
+ let s=payload(startHomeWorkspace({...input([p]),discoveryPasses,discoveryAudit:{candidates:[{address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,discoveredFields:["address"]}]}},true));
+ s=revise(s,[{type:"complete-discovery"}]);
+ assert.equal(s.workspace.phase,"ready");assert.equal(s.discoveryReceipt.marketCoverage,"unknown");
+ assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+});
+
+test("generic patio report cannot establish a compound patio requirement",()=>{
+ const data=input([property(1,true)]);
+ data.criteria=[...criteria.slice(0,1),{...criteria[1],userText:"Covered patio with garden",target:"Covered patio with garden"}];
+ const s=payload(startHomeWorkspace(data));
+ const detail=s.results[0].decision.criteria.find(c=>c.criterion.id==="patio");
+ assert.equal(detail.reportStatus,"descriptive-report");assert.equal(detail.status,"unknown");
+ assert.equal(detail.evidence.length,0);assert.equal(detail.featureReports.length,1);
+});

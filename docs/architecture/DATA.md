@@ -66,3 +66,10 @@ Track validity rate, critical-field completeness, duplicate/conflict incidence, 
 
 ### Testing gate
 Fixtures: malformed amounts/units, impossible coordinates, duplicate unit/listing, contradictory status, missing updated_at, old update with new fetched_at, wrong transaction, stale/unknown status, and provider truncation. Expected outcomes and UI labels must be deterministic.
+
+## HL-018 canonical workspace (first increment)
+Enhanced owns a single revisioned process-local workspace. Normalize incoming source records into a keyed record table, separate source observation collections and ordered criteria; source identity is the exact publisher/record-ID tuple. A corresponding property entity spanning publishers is **not** assumed merely because addresses look alike. Cross-publisher identity resolution remains a separate increment. Physical numeric fields remain attributed record fields in this version; listing and descriptive observations retain their original sources in the observation table.
+
+`packages/application/src/workspace-state.ts` normalizes state and projects input for existing evaluators. `packages/data/src/workspace-repository.ts` provides clone isolation, CAS revision checks, LRU capacity and inactivity expiry. The pure workspace reducer applies typed operations to the compatibility projection, validates, and normalizes the next state. Derive the decision snapshot once before atomically saving that revision; it is a read-only cached projection, never a second mutable business-state store. All get/show/refine responses consume the same projection. Redux-inspired, no Redux dependency or new database.
+
+Feature evidence is associated through exact claim keys and simple presence criteria; no generic Boolean resolves a compound requirement. Positive/negative Boolean reports are attributed, not independently verified; text reports remain descriptive; conflicting reports stay conflicting. Preserve source wording when supplied. A deck is not a patio. Listing availability remains source-reported separately from physical fit.

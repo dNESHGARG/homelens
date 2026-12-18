@@ -47,3 +47,6 @@ Hard vs soft criteria, confirmed/near/needs verification partition, buy/rent sep
 
 ## Acceptance
 Core can be packaged and exercised independently. Enhanced can layer a working custom UI using the same behavior without requiring RentCast. Do not mark either installed/host-validated until an actual ChatGPT plugin session is tested.
+
+### Canonical state and presentation boundary (HL-018)
+Authorized discovery -> staged begin/append -> pure validated reducer -> atomic workspace repository -> canonical revision snapshot -> host prose and widget. `begin_home_workspace` is non-rendering; `complete-discovery` marks a known handoff ready or explicitly partial; `show_home_workspace` renders once after staging. Legacy start remains supported and explicitly partial. Reads do not revise user data. Host prose must use the snapshot order and evidence; it cannot be programmatically prevented from diverging. Later refresh is explicit, not a cross-message push guarantee.
