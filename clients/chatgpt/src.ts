@@ -361,25 +361,50 @@ function renderRanking(): void {
   const decisionBrief = element("section", "decision-brief");
   decisionBrief.append(element("strong", "", "At a glance"));
   const best = ranking.results.slice(0, 2);
-  const bestLabels = best.map(item => {
-    const openMust = item.decision.criteria.filter(d =>
-      d.criterion.importance === "must" &&
-      (d.status === "unknown" || d.status === "conflicting")).length;
-    const missingMust = item.decision.criteria.filter(d =>
-      d.criterion.importance === "must" && d.status === "contradicted").length;
-    const reportedOpportunity = item.opportunity;
-    const statusText = reportedOpportunity?.status === "sale-reported" ?
-      "sale listing reported" : reportedOpportunity?.status === "rental-reported" ?
-      "rental listing reported" : reportedOpportunity?.status === "pending" ?
-      "pending (reported)" : reportedOpportunity?.status === "sold" ?
-      "sold (reported)" : reportedOpportunity?.status === "off-market" ?
-      "off market (reported)" : "availability unknown or conflicting";
-    return item.decision.property.address +
-      " · " + statusText +
-      (missingMust ? " · " + missingMust + " unmet requirement(s)" : "") +
-      (openMust ? " · " + openMust + " must-have(s) need evidence" : "");
-  });
-  for (const line of bestLabels) decisionBrief.append(element("p", "helper", line));
+  for (const item of best) {
+    const property = ranking.properties.find(p =>
+      p.source.publisher === item.decision.property.provider &&
+      p.source.recordId === item.decision.property.sourceId);
+    const facts = [
+      property?.bedrooms === undefined ? null : property.bedrooms + " beds",
+      property?.bathrooms === undefined ? null : property.bathrooms + " baths",
+      property?.squareFeet === undefined ? null : property.squareFeet.toLocaleString("en-US") + " sq ft",
+      property?.garageSpaces === undefined ? null : property.garageSpaces + " source-reported garage spaces"
+    ].filter((v): v is string => v !== null);
+    const candidate = element("div", "decision-candidate");
+    candidate.append(element("strong", "", item.decision.property.address));
+    if (facts.length) candidate.append(element("p", "helper", facts.join(" · ")));
+    const marketText = item.opportunity?.status === "sale-reported" ? "For sale reported" :
+      item.opportunity?.status === "rental-reported" ? "For rent reported" :
+      item.opportunity?.status === "pending" ? "Pending reported" :
+      item.opportunity?.status === "sold" ? "Sold reported" :
+      item.opportunity?.status === "off-market" ? "Off market reported" :
+      "Availability unknown or conflicting";
+    candidate.append(element("p", "opportunity-label", marketText + " · not live-confirmed"));
+    const musts = item.decision.criteria.filter(d => d.criterion.importance === "must");
+    const supported = musts.filter(d => d.status === "verified");
+    const unresolved = musts.filter(d => d.status === "unknown" || d.status === "conflicting");
+    const contradicted = musts.filter(d => d.status === "contradicted");
+    const tags = element("div", "decision-statuses");
+    if (supported.length) tags.append(element("span", "evidence-chip supported",
+      supported.length + " sourced requirements supported"));
+    if (unresolved.length) tags.append(element("span", "evidence-chip unknown",
+      unresolved.length + " mandatory checks unresolved"));
+    if (contradicted.length) tags.append(element("span", "evidence-chip contradicted",
+      contradicted.length + " must-haves not met"));
+    candidate.append(tags);
+    const patio = unresolved.find(d => /patio/i.test(d.criterion.userText + " " + d.criterion.target));
+    if (patio) {
+      const corroboration = ranking.sourceCorroboration?.find(entry =>
+        entry.propertySourceId === item.decision.property.sourceId &&
+        entry.criterionId === patio.criterion.id);
+      candidate.append(element("p", "helper",
+        "Patio: " + (corroboration
+          ? corroboration.distinctPublishers + " publisher(s) report it"
+          : "no corroborating report counted") + " · not physically verified"));
+    }
+    decisionBrief.append(candidate);
+  }
   const topHomes = best.map(result => ranking!.properties.find(property =>
     property.source.publisher === result.decision.property.provider &&
     property.source.recordId === result.decision.property.sourceId));
