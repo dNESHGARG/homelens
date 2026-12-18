@@ -39,11 +39,11 @@ test("basic home searches are a seamless host-discovery to HomeLens workspace ex
   const skill=readFileSync(file("skills/home-search/SKILL.md"),"utf8");
   const server=readFileSync(new URL("../apps/mcp-server/src/server.ts",import.meta.url),"utf8");
   assert.match(skill,/begin the home search without a technical preamble/i);
-  assert.match(skill,/begin_home_workspace/);
+  assert.match(skill,/submit_home_search/);
   assert.match(skill,/authorized public resources/);
   assert.match(skill,/Do not narrate local skill-file reads/);
   assert.match(server,/description: HOME_SEARCH_CONTRACT/);
-  assert.match(server,/server\.registerTool\("begin_home_workspace"/);
+  assert.match(server,/registerAppTool\(server, "submit_home_search"/);
   assert.doesNotMatch(server,/registerAppTool\(server, "preview_home_search"/);
 });
 
@@ -95,10 +95,10 @@ test("direct MCP connection gets the same contract as packaged skill without sta
     const contract = readFileSync(file("skills/home-search/references/search-contract.md"), "utf8").trim();
     assert.equal(client.getInstructions(), contract);
     const {tools} = await client.listTools();
-    assert.equal(tools.find(t=>t.name==="begin_home_workspace").description, contract);
-    assert.equal(tools.some(t=>t.name==="start_home_workspace"), false);
-    assert.deepEqual(tools.map(t=>t.name).sort(), ["begin_home_workspace","compare_property_evidence","evaluate_property_evidence","get_home_workspace","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
-    assert.match(contract,/complete-discovery/);
+    assert.equal(tools.find(t=>t.name==="submit_home_search").description, contract);
+    assert.equal(tools.some(t=>t.name==="start_home_workspace" || t.name==="begin_home_workspace"), false);
+    assert.deepEqual(tools.map(t=>t.name).sort(), ["submit_home_search","compare_property_evidence","evaluate_property_evidence","get_home_workspace","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
+    assert.match(contract,/No separate begin, complete, or show call/);
     assert.match(contract,/canonical snapshot/);
     assert.doesNotMatch(readFileSync(new URL("../clients/chatgpt/index.html",import.meta.url),"utf8"),/Enhanced preview/);
   } finally { await client.close(); await server.close(); }

@@ -113,3 +113,6 @@ HL-018 live audit follow-up: `begin_home_workspace` is the sole initial stateful
 
 ### HL-019 — One HomeLens plugin
 One selectable identity, HomeLens. Bundle workflow skill and MCP manifest together; direct tunnel uses shared server-delivered search contract without separate skill installation. No changes to HL-018 data/store semantics. Graceful source-attributed fallback never claims saved state. Remove Enhanced preview branding. Validate one connection, staged tool route and canonical revision across ChatGPT and Codex before merge.
+
+### HL-020 — Atomic search
+A new search uses submit_home_search once after authorized discovery. Retain full records and independent reported identity trace/manifest within capacity; any known missing evidence in the handoff yields partial, not fictitious completeness. Return the same saved canonical revision with initial widget metadata. No begin/finalize/show sequence required. Prose must distinguish recommended needs-verification candidates from eligible matches; no independent shortlist or duplicate table.

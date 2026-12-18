@@ -78,3 +78,6 @@ Owner's test showed legacy immediate-display tool selected under conflicting ski
 
 ### HL-019: One product, one plugin (2026-12-18)
 Approved by owner: consolidate Core and Enhanced into HomeLens. Preserve modular server, UI and application boundaries. The installable package includes skills and MCP configuration; direct tunnel also serves the same search contract in MCP initialization and initial tool metadata, avoiding dependency on stale separate skill. Public publishing remains separate from local tunnel testing; no new provider, hosting or auth assumptions.
+
+### HL-020 (2026-12-18): Single initial search facade
+The collecting path protected state but host abandoned the lifecycle. Replace live begin route with atomic submit_home_search; no second initial rendering call. Keep internal staged reducer and follow-up API. Use derived partial reasons instead of requiring model to decide completeness. Provider-specific UI is host-controlled; no direct provider integration or completeness guarantee.

@@ -591,26 +591,28 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     await client.connect(clientTransport);
     const {tools} = await client.listTools();
     const byName = new Map(tools.map(tool => [tool.name,tool]));
-    for (const name of ["begin_home_workspace","get_home_workspace","refine_home_workspace"]) {
+    for (const name of ["get_home_workspace","refine_home_workspace"]) {
       assert.ok(byName.has(name));
       assert.equal(byName.get(name)._meta?.ui?.resourceUri, undefined);
       assert.equal(byName.get(name)._meta?.["ui/resourceUri"], undefined);
     }
     assert.equal(byName.has("start_home_workspace"),false);
-    for (const name of ["show_home_workspace"]) {
+    assert.equal(byName.has("begin_home_workspace"),false);
+    for (const name of ["submit_home_search","show_home_workspace"]) {
       assert.equal(byName.get(name)._meta?.ui?.resourceUri, "ui://homelens/search.html");
     }
     const initialInput = original();
     initialInput.discoveryPasses = [{id:"broad-mcp",kind:"broad",sourceLabel:"Example",
       outcome:"completed",candidates:initialInput.properties.map(p=>({publisher:p.source.publisher,recordId:p.source.recordId}))}];
-    const started = await client.callTool({name:"begin_home_workspace",arguments:initialInput});
+    const started = await client.callTool({name:"submit_home_search",arguments:initialInput});
     assert.equal(started.isError, undefined);
     const initial = started.structuredContent;
     assert.equal(initial.discoveryReceipt.reportedPassIdentities,3);
     assert.deepEqual(initial.discoveryReceipt.unaccounted,[]);
     const {sessionId,revision} = initial.workspace;
-    const premature = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
-    assert.equal(premature.isError,true);
+    assert.equal(initial.workspace.phase,"partial");
+    const immediatelyAvailable = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
+    assert.deepEqual(immediatelyAvailable.structuredContent,initial);
     const saved = await client.callTool({name:"refine_home_workspace",arguments:{
       sessionId, expectedRevision:revision, operations:[{
         type:"attach-evidence", propertySourceId:"Harbor", propertyPublisher:"Source registry",

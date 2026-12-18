@@ -22,3 +22,5 @@ GitHub issues and PRs are authoritative. Owner reviews and merges; no GitHub Act
 
 ## Current release gate (2026-12-18)
 HL-018 #44 + HL-019 #46 on draft PR #45, replacing separately installed Core/Enhanced with one HomeLens identity. Direct tunnel carries shared search contract; production package requires real endpoint and live single-connection acceptance. Earlier status above is historical. No merge without owner approval.
+
+HL-020 #47: owner approved atomic initial search on combined #45; #41 and #43 remain draft and are included in #45. Do not merge independently. Live acceptance pending.

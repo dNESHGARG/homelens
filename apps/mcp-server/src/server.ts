@@ -6,7 +6,7 @@ import { z } from "zod";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
 import { buildSourcedEvidenceReview, buildRankedSourcedProperties, sourcedEvidenceInputSchema, sourcedRankingInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
-import { startHomeWorkspace, getHomeWorkspace, showHomeWorkspace, refineHomeWorkspace, refineWorkspaceInputSchema, getWorkspaceInputSchema } from "../../../packages/application/src/home-workspace.ts";
+import { submitHomeSearch, submitHomeSearchInputSchema, getHomeWorkspace, showHomeWorkspace, refineHomeWorkspace, refineWorkspaceInputSchema, getWorkspaceInputSchema } from "../../../packages/application/src/home-workspace.ts";
 import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
@@ -110,7 +110,7 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
 
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
 export function createHomeLensServer(): McpServer {
-  const server = new McpServer({ name: "homelens", version: "0.2.1" }, { instructions: HOME_SEARCH_CONTRACT });
+  const server = new McpServer({ name: "homelens", version: "0.2.2" }, { instructions: HOME_SEARCH_CONTRACT });
 
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
@@ -133,18 +133,19 @@ export function createHomeLensServer(): McpServer {
 
   registerAppTool(server, "rank_sourced_properties", {
     title: "Rank sourced properties against editable user priorities",
-    description: "Rank 1–12 source-attributed property candidates using must-have eligibility and preferences. Pass ALL relevant candidates including eligible, near-match and unknown-evidence homes; do not silently discard rejected candidates. Preserve price, listing status, highlights, physical details and independent source observations in property.dossier.claims. Every claim requires source attribution and observation time; omission is unknown, not negative. HomeLens does not independently fetch source URLs or verify market availability.",
+    description: "EXPLICIT STATELESS COMPARISON ONLY; never use for ordinary initial home searches or a saved workspace. Rank 1–12 source-attributed property candidates using must-have eligibility and preferences. Pass ALL relevant candidates including eligible, near-match and unknown-evidence homes; do not silently discard rejected candidates. Preserve price, listing status, highlights, physical details and independent source observations in property.dossier.claims. Every claim requires source attribution and observation time; omission is unknown, not negative. HomeLens does not independently fetch source URLs or verify market availability.",
     inputSchema: sourcedRankingInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildRankedSourcedProperties(input));
 
-  server.registerTool("begin_home_workspace", {
-    title: "Collect HomeLens search records before displaying",
+  registerAppTool(server, "submit_home_search", {
+    title: "Find and show HomeLens homes from sourced discovery",
     description: HOME_SEARCH_CONTRACT,
-    inputSchema: sourcedRankingInputSchema,
-    annotations: {readOnlyHint:false, destructiveHint:false, openWorldHint:false}
-  }, async input => startHomeWorkspace(input, true));
+    inputSchema: submitHomeSearchInputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
+  }, async input => submitHomeSearch(input));
 
   // Read and edit are deliberately independent of UI presentation. A focused
   // conversational follow-up should not cause the host to mount another widget.
@@ -157,14 +158,14 @@ export function createHomeLensServer(): McpServer {
 
   server.registerTool("refine_home_workspace", {
     title: "Save changes to the existing home search",
-    description: "Finalize staged handoff with complete-discovery; supply limitation for incomplete trace or metadata. Apply atomic revision-checked add/set-importance/set-numeric-threshold/restore-original-criteria/remove/set-transaction/attach-evidence/append-discovery operations to the existing workspace WITHOUT rendering another search widget. Use for ALL conversational edits, including numeric minimum changes (set-numeric-threshold with updated userText and target) and returning to the original requirements (restore-original-criteria); combine simultaneous changes in a single revision. Also use for attaching new cost or feature observations and adding newly discovered properties. append-discovery accepts new caller-reported search passes in passes (bounded cumulative 12), up to 12 new full properties and up to 100 metadata candidates per operation, within a cumulative limit of 100 distinct publisher/recordId identities. Preserve existing records, source links and omitted-candidate reasons; promote a metadata-only candidate by appending its full record with the same identity and address. If a property is already retained, use attach-evidence rather than replacing it. Explain capacity errors, never silently drop records. Preserve untouched criteria and properties. Attach only attributable claims with HTTPS source URL, publisher, record ID, observedAt and qualifier; keep missing evidence unknown. Record inconclusive investigations with record-investigation-attempt. Stale writes fail without changes; read the latest revision before retrying. WORKSPACE_UNAVAILABLE means no changes saved; offer user-approved partial recovery or a fresh search, not a silent restart. Reconcile discoveryReceipt.unaccounted identities with additional sourced records or metadata; do not invent reasons. Reply directly to focused questions with new findings, not repeated search cards or filters. After criteria changes, summarize only the change and offer Refresh saved results on the original widget. Never restart the search for a threshold, priority or restore request. Use show_home_workspace only if the user explicitly requests a newly opened widget. This tool does not browse.",
+    description: "For later discovery reconciliation, use complete-discovery with a limitation if incomplete. The initial search is already finalized by submit_home_search. Apply atomic revision-checked add/set-importance/set-numeric-threshold/restore-original-criteria/remove/set-transaction/attach-evidence/append-discovery operations to the existing workspace WITHOUT rendering another search widget. Use for ALL conversational edits, including numeric minimum changes (set-numeric-threshold with updated userText and target) and returning to the original requirements (restore-original-criteria); combine simultaneous changes in a single revision. Also use for attaching new cost or feature observations and adding newly discovered properties. append-discovery accepts new caller-reported search passes in passes (bounded cumulative 12), up to 12 new full properties and up to 100 metadata candidates per operation, within a cumulative limit of 100 distinct publisher/recordId identities. Preserve existing records, source links and omitted-candidate reasons; promote a metadata-only candidate by appending its full record with the same identity and address. If a property is already retained, use attach-evidence rather than replacing it. Explain capacity errors, never silently drop records. Preserve untouched criteria and properties. Attach only attributable claims with HTTPS source URL, publisher, record ID, observedAt and qualifier; keep missing evidence unknown. Record inconclusive investigations with record-investigation-attempt. Stale writes fail without changes; read the latest revision before retrying. WORKSPACE_UNAVAILABLE means no changes saved; offer user-approved partial recovery or a fresh search, not a silent restart. Reconcile discoveryReceipt.unaccounted identities with additional sourced records or metadata; do not invent reasons. Reply directly to focused questions with new findings, not repeated search cards or filters. After criteria changes, summarize only the change and offer Refresh saved results on the original widget. Never restart the search for a threshold, priority or restore request. Use show_home_workspace only if the user explicitly requests a newly opened widget. This tool does not browse.",
     inputSchema: refineWorkspaceInputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   }, async input => refineHomeWorkspace(input));
 
   registerAppTool(server, "show_home_workspace", {
     title: "Show updated home search results",
-    description: "Render the existing workspace from its latest saved revision. Use for the first display after completing staged discovery, or when the user explicitly requests a new visual widget. Ordinary criteria changes, restoration, requests for discovered-home lists or exclusions, costs, research and comparisons do not by themselves authorize another widget. Suggest Refresh saved results on the existing widget instead. Does not create, reset or change the workspace.",
+    description: "Render the existing workspace from its latest saved revision. Use ONLY when the user explicitly requests reopening the visual widget (or explicitly resumes a pre-upgrade collecting workspace after reconciliation). Initial submit_home_search already returns the widget. Ordinary criteria changes, restoration, requests for discovered-home lists or exclusions, costs, research and comparisons do not by themselves authorize another widget. Suggest Refresh saved results on the existing widget instead. Does not create, reset or change the workspace.",
     inputSchema: getWorkspaceInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }

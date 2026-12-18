@@ -113,5 +113,7 @@ test("recommended cards and briefing use canonical decision projection with expl
   assert.match(src,/results\.dataset\.cardCount=String\(list\.children\.length\)/);
   assert.match(src,/results\.dataset\.workspaceRevision/);
   assert.match(src,/if\(result\.askingPrice\)/);
-  assert.match(src,/Saved revision .*refresh to check for changes/);
+  assert.match(src,/Saved revision .*Refresh to check for changes/);
+  assert.match(src,/full records.*reported source identities/);
+  assert.match(src,/Partial discovery/);
 });

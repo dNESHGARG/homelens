@@ -1329,7 +1329,11 @@ function render(result: ToolResult): void {
       activeWorkspaceIdentity = incomingIdentity;
     }
     ranking = response; comparison = undefined; assessedProperty = undefined;
-    if(response.workspace) $<HTMLSpanElement>("#refresh-status").textContent="Saved revision "+response.workspace.revision+" · refresh to check for changes."+(response.workspace.discoveryLimitation?" "+response.workspace.discoveryLimitation:"");
+    if(response.workspace) {
+      const receipt = response.discoveryReceipt;
+      const counts = receipt?.traceReported ? " · "+receipt.fullRecords+" full records · "+receipt.reportedPassIdentities+" reported source identities" : " · discovery totals unknown";
+      $<HTMLSpanElement>("#refresh-status").textContent="Saved revision "+response.workspace.revision+counts+" · "+(response.workspace.phase==="partial"?"Partial discovery. ":"")+"Refresh to check for changes."+(response.workspace.discoveryLimitation?" "+response.workspace.discoveryLimitation:"");
+    }
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
     syncDecisionCriteria(response.criteria);

@@ -186,9 +186,9 @@ function output(id: string, workspace: Workspace) {
   return {
     content: [{ type: "text" as const, text:
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
-      ". Phase=" + workspace.phase + ". " + ranked.structuredContent.results.length + " sourced properties retained. " +
+      ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " sourced properties retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Qualitative reports are not verified physical matches. Eligible and needs-verification are distinct; no widget render or visible-card count established. "+
+      ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Qualitative reports are not verified physical matches. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
@@ -212,6 +212,51 @@ function output(id: string, workspace: Workspace) {
       investigationAttempts: clone(workspace.attempts)
     }
   };
+}
+
+/** Return a finalized canonical revision and widget payload in one operation.
+ * The caller still owns authorized discovery; its reported manifest is not a
+ * market coverage guarantee. Do not publish a collecting or intermediate row. */
+export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
+  discoveryLimitation: z.string().trim().min(1).max(300).optional()
+}).strict();
+
+function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankingInput): string[] {
+  const receipt = snapshot.structuredContent.discoveryReceipt;
+  const issues: string[] = [];
+  if (!receipt.traceReported) issues.push("No search-pass trace supplied");
+  if (snapshot.structuredContent.discoveryAudit.status !== "caller-reported")
+    issues.push("Missing or incomplete candidate manifest");
+  if (receipt.unaccounted.length) issues.push(receipt.unaccounted.length + " reported identities not saved");
+  if (receipt.unreportedPassKinds.length)
+    issues.push("Unreported passes: " + receipt.unreportedPassKinds.join(", "));
+  if (receipt.untracedRecordedIdentities) issues.push(receipt.untracedRecordedIdentities + " saved identities not traced");
+  if (receipt.metadataOnly) issues.push(receipt.metadataOnly + " metadata-only identities not evaluated");
+  if (snapshot.structuredContent.handoffWarnings.length)
+    issues.push(snapshot.structuredContent.handoffWarnings.length + " unresolved handoff evidence warnings");
+  if (input.discoveryPasses?.some(pass => pass.outcome === "limited" || pass.outcome === "unavailable"))
+    issues.push("Limited or unavailable discovery passes");
+  if (snapshot.structuredContent.discoveryAudit.candidates.some(c => c.disposition === "retained" && c.missingFields.length))
+    issues.push("Discovered fields not fully transferred");
+  return issues;
+}
+
+export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>) {
+  const { discoveryLimitation, ...input } = submitHomeSearchInputSchema.parse(raw);
+  if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
+  const id = randomUUID();
+  const session: Workspace = {state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
+    revision: 1, attempts: [], phase: "ready"};
+  let snapshot = output(id, session);
+  const issues = handoffIssues(snapshot, input);
+  if (discoveryLimitation || issues.length) {
+    session.phase = "partial";
+    session.discoveryLimitation = [discoveryLimitation, ...issues, "Market coverage unknown."]
+      .filter(Boolean).join(" · ");
+    snapshot = output(id, session);
+  }
+  sessions.create(id, {...session, snapshot});
+  return clone(snapshot);
 }
 
 export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
@@ -305,12 +350,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   }
   const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
   const snapshot = output(data.sessionId, updated);
-  const receipt = snapshot.structuredContent.discoveryReceipt;
-  const input = selectWorkspaceInput(updated.state);
-  if (updated.phase === "ready" && (!receipt.traceReported || receipt.unaccounted.length ||
-      receipt.unreportedPassKinds.length || receipt.untracedRecordedIdentities ||
-      receipt.metadataOnly || snapshot.structuredContent.handoffWarnings.length || input.discoveryAudit?.coverageIncomplete ||
-      input.discoveryPasses?.some(pass => pass.outcome === "limited" || pass.outcome === "unavailable"))) {
+  if (updated.phase === "ready" && handoffIssues(snapshot, selectWorkspaceInput(updated.state)).length) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
   }
   sessions.replace(data.sessionId, current.revision, { ...updated, snapshot });

@@ -6,8 +6,8 @@ One product, one selectable name: **HomeLens**. The skill, workspace MCP API and
 
 1. Update to the ticket branch and run `npm run check`, then `npm run dev`.
 2. Reconnect the existing authorized tunnel (local endpoint `http://127.0.0.1:8787/mcp`). In ChatGPT Plugins, add a custom MCP server using that same tunnel; set the display name **HomeLens**. If the existing connection can be renamed, rename it instead and refresh its tool metadata.
-3. Select the new **HomeLens** connection in a fresh chat. Disable the previous standalone skill and old Enhanced connection for the test (do not delete working connections until verified). There is no separate skill update required: MCP initialization and the initial tool description carry the same shared search contract. Supported host behavior must be tested; metadata alone does not prove compliance.
-4. Use the Oakland prompt from HL-018, check that the host discovers, begins, appends/reconciles, completes and shows one revision, and that prose, widget and audit agree. Test a focused follow-up and an edit/refresh without a new widget. Check rent and missing evidence behavior. No billable provider smoke tests.
+3. Select the new **HomeLens** connection in a fresh chat. Disable the previous standalone skill and old Enhanced connection for the test (do not delete working connections until verified). There is no separate skill update required: MCP initialization and the submit tool description carry the same shared search contract. Supported host behavior must be tested; metadata alone does not prove compliance.
+4. Use the Oakland prompt from HL-018, check that the host discovers and invokes submit_home_search once, returning one ready/partial revision and widget, and that prose, widget and audit agree. Test a focused follow-up and an edit/refresh without a new widget. Check rent and missing evidence behavior. No billable provider smoke tests.
 
 ## B. Local desktop marketplace package
 

@@ -52,3 +52,6 @@ HL-018 live audit follow-up: test live tool registry has begin (non-widget) and 
 
 ### HL-019 — Unified plugin regression
 Verify one marketplace entry and identity, bundled manifest + skill path, local and explicit remote package output, invalid endpoints fail, MCP initialization and begin description share the exact contract, prior tools unchanged, no Enhanced preview badge. Manual: direct tunnel HomeLens with separate skill disabled; then supported desktop combined package standalone; check staged completion and widget/prose consistency, no duplicate install needed. Do not claim host compliance from unit tests.
+
+### HL-020
+Synthetic 30 identities / 2 full: 28 unaccounted or metadata-only, not evaluated; no trace means totals unknown; 30 full trace/manifest yields ready but market coverage unknown; omitted known fields trigger partial. Inspect real MCP registry (submit widget, no begin), canonical revision parity on first call and explicit later show, follow-up no duplicate widget. Live repeat same prompt with authorized other providers on/off; record exact actions, compare reported manifest, widget, prose; no paid calls.

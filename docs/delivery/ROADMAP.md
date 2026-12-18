@@ -380,3 +380,6 @@ HL-018 host audit correction: sole staged initial MCP route; old route absent fr
 
 ### HL-019 (#46) — unified HomeLens plugin (P0)
 Owner approved retiring separate Core/Enhanced installs after HL-018 audit. Same draft #45 so no independent deployment before canonical state is accepted. One package and name, local loopback manifest, actual-HTTPS packaging command, shared server/skill search contract, widget brand cleanup. Live single-connection acceptance pending; no public deployment or endpoint fabricated.
+
+### HL-020 (#47) — Atomic initial search and reported handoff (P0)
+Live audit: provider returned 30, host submitted 2 with no manifest/pass trace, left collecting and never showed widget; after disabling provider, 12 retained and partial widget shown, prose called unresolved patio a strong match. Owner approved single initial operation on #45. Retain 100 source identities (including metadata), derive ready/partial, one atomic revision/widget, no exposed begin. Regressions 30/2 traced, 30/2 metadata, 30 full, no trace, missing discovered fields. Live with and without other providers pending. #41/#43 remain open/draft; #45 includes their work, do not independently merge them without reconciliation.

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity } from "../packages/application/src/workspace-state.ts";
 import { createMemoryWorkspaceRepository } from "../packages/data/src/workspace-repository.ts";
-import { startHomeWorkspace, refineHomeWorkspace, getHomeWorkspace, showHomeWorkspace } from "../packages/application/src/home-workspace.ts";
+import { submitHomeSearch, startHomeWorkspace, refineHomeWorkspace, getHomeWorkspace, showHomeWorkspace } from "../packages/application/src/home-workspace.ts";
 import { accumulatedRankingInputSchema } from "../packages/application/src/sourced-evidence.ts";
 
 const reviewedAt="2026-12-18T18:00:00.000Z";
@@ -154,4 +154,53 @@ test("an amount-only report with another listing's currency is not resolved",asy
  const b={...a,source:source("2"),units:"USD"};
  assert.equal(resolveAskingPrice([a,b]).status,"unknown");
  assert.equal(resolveAskingPrice([a,{...a,value:200000}]).amount,null);
+});
+
+test("HL-020 single call retains all 30 full records and publishes only the final revision",()=>{
+  const all=Array.from({length:30},(_,i)=>property(i+1,i===0?true:undefined));
+  const discoveryPasses=["broad","targeted","complementary"].map((kind,i)=>({id:kind,kind,sourceLabel:kind,outcome:"completed",
+    candidates:all.slice(i*10,(i+1)*10).map(p=>({publisher:p.source.publisher,recordId:p.source.recordId}))}));
+  const candidates=all.map(p=>({address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,discoveredFields:["address"]}));
+  const s=payload(submitHomeSearch({...input(all),discoveryPasses,discoveryAudit:{candidates}}));
+  assert.equal(s.workspace.phase,"ready");
+  assert.equal(s.workspace.revision,1);
+  assert.equal(s.discoveryReceipt.fullRecords,30);
+  assert.equal(s.discoveryReceipt.marketCoverage,"unknown");
+  assert.equal(s.decisionView.counts.eligible,0);
+  assert.deepEqual(payload(getHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+  assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+});
+test("HL-020 30 identities / 2 records: one widget-ready partial revision, never false coverage",()=>{
+  const all=Array.from({length:30},(_,i)=>property(i+1));
+  const discoveryPasses=[{id:"broad",kind:"broad",sourceLabel:"Synthetic connector",outcome:"completed",
+    candidates:all.map(p=>({publisher:p.source.publisher,recordId:p.source.recordId}))}];
+  const partial=submitHomeSearch({...input(all.slice(0,2)),discoveryPasses});
+  const s=payload(partial);
+  assert.equal(s.workspace.phase,"partial");
+  assert.equal(s.workspace.revision,1);
+  assert.equal(s.discoveryReceipt.fullRecords,2);
+  assert.equal(s.discoveryReceipt.reportedPassIdentities,30);
+  assert.equal(s.discoveryReceipt.unaccounted.length,28);
+  assert.match(s.workspace.discoveryLimitation,/28 reported identities not saved/);
+  assert.match(partial.content[0].text,/28 reported identities not saved/);
+  assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+  const metadata=all.map(p=>({address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,discoveredFields:["address"]}));
+  const m=payload(submitHomeSearch({...input(all.slice(0,2)),discoveryPasses,discoveryAudit:{candidates:metadata}}));
+  assert.equal(m.workspace.phase,"partial");
+  assert.equal(m.discoveryReceipt.unaccounted.length,0);
+  assert.equal(m.discoveryReceipt.metadataOnly,28);
+  assert.equal(m.decisionView.counts.evaluated,2);
+  assert.match(m.workspace.discoveryLimitation,/28 metadata-only/);
+});
+test("HL-020 unreported discovery and dropped known fields remain explicitly partial",()=>{
+  const p=property(1,true);
+  const n=payload(submitHomeSearch(input([p])));
+  assert.equal(n.workspace.phase,"partial");
+  assert.equal(n.discoveryReceipt.reportedPassIdentities,null);
+  assert.match(n.workspace.discoveryLimitation,/No search-pass trace/);
+  const discoveryPasses=["broad","targeted","complementary"].map(kind=>({id:kind,kind,sourceLabel:kind,outcome:"completed",candidates:[{publisher:p.source.publisher,recordId:p.source.recordId}]}));
+  const candidate={address:p.address,publisher:p.source.publisher,recordId:p.source.recordId,discoveredFields:["address","askingPrice"]};
+  const dropped=payload(submitHomeSearch({...input([p]),discoveryPasses,discoveryAudit:{candidates:[candidate]}}));
+  assert.equal(dropped.workspace.phase,"partial");
+  assert.match(dropped.workspace.discoveryLimitation,/Discovered fields not fully transferred/);
 });
