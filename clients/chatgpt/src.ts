@@ -26,6 +26,12 @@ type RankingOutput = {
   reviewedAt: string;
   workspace?: { sessionId: string; revision: number; persistence: "process-local" };
   transactionIntent?: "buy" | "rent" | "both";
+  sourceCorroboration?: {
+    propertyAddress: string; propertySourceId: string; propertyPublisher: string;
+    criterionId: string; reportedClaims: number; distinctPublishers: number;
+    distinctUrls: number; level: "single-publisher" | "multiple-publishers";
+    independentlyVerified: false; qualification: string
+  }[];
   investigationPlan?: {
     priority: number; propertyAddress: string; propertySourceId: string;
     criterionId: string; requirement: string; reason: string;
@@ -497,6 +503,45 @@ function renderRanking(): void {
     } else {
       content.append(element("p", "property-market", "Market status: unknown"));
     }
+    // Show financially significant recurring obligations on the card, even
+    // though the optional dossier is not part of eligibility scoring.
+    const recurringCostKeys = /hoa|association|maintenance|parkingfee|parkingcost|utility|servicefee|amenityfee|petfee|insurance|propertytax|taxes|additionalfee|recurring|monthlyfee/i;
+    const recurring = claims.filter(claim =>
+      recurringCostKeys.test(claim.key.replace(/[^a-z]/gi, "")) ||
+      (claim.category === "rental" &&
+        /fee|utilities|parking|deposit|insurance|tax|extra/i.test(claim.label)));
+    if (recurring.length) {
+      const recurringSummary = element("div", "property-recurring");
+      recurringSummary.append(element("strong", "", "Additional costs reported"));
+      for (const claim of recurring.slice(0, 4)) {
+        const row = element("p", "helper", claim.label + ": " +
+          renderClaimValue(claim) + " · " + claim.source.publisher);
+        recurringSummary.append(row);
+      }
+      if (recurring.length > 4) recurringSummary.append(element("p", "helper",
+        (recurring.length - 4) + " more cost observations in Evidence & source"));
+      content.append(recurringSummary);
+    }
+    if (transactionKind === "rental" || transactionKind === "both") {
+      content.append(element("p", "helper",
+        "Required monthly fees and upfront charges may be unreported; total cost not established."));
+    }
+    const corroborated = (ranking.sourceCorroboration ?? []).filter(item =>
+      item.propertySourceId === result.decision.property.sourceId &&
+      item.propertyPublisher === result.decision.property.provider);
+    if (corroborated.length) {
+      const corroboration = element("div", "property-corroboration");
+      for (const entry of corroborated) {
+        const criterion = ranking.criteria.find(c => c.id === entry.criterionId);
+        const title = criterion?.userText ?? entry.criterionId;
+        const textLabel = entry.distinctPublishers >= 2
+          ? entry.distinctPublishers + " publishers report this"
+          : "One publisher reports this";
+        corroboration.append(element("p", "helper",
+          title + ": " + textLabel + " · not independently verified"));
+      }
+      content.append(corroboration);
+    }
     if (property?.dossier?.summary && highlights.length === 0) {
       const summarySection = element("p", "property-description");
       summarySection.append(element("strong", "", "Source description (unverified): "));
@@ -696,8 +741,14 @@ function renderRanking(): void {
         entry.propertySourceId === task.propertySourceId &&
         entry.criterionId === task.criterionId &&
         entry.evidenceCollected.length > 0);
-      row.append(element("p", "helper", sourceFound ?
-        "Listing mentions this; corroboration needed" : "No supporting evidence established"));
+      const corroboration = (ranking.sourceCorroboration ?? []).find(item =>
+        item.propertySourceId === task.propertySourceId &&
+        item.criterionId === task.criterionId);
+      row.append(element("p", "helper", !sourceFound ?
+        "No supporting evidence established" :
+        corroboration && corroboration.distinctPublishers >= 2 ?
+          "Multiple publishers report this; independence not established" :
+          "One publisher reports this; corroboration needed"));
       investigationBody.append(row);
     }
   } else if (unknownMust) {
