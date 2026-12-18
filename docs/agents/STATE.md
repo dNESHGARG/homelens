@@ -19,3 +19,6 @@ GitHub issues and PRs are authoritative. Owner reviews and merges; no GitHub Act
 - Added `compareProperties` with a deterministic shared-criteria matrix for 2–3 explicitly supplied records. Returns source-backed observations, unmet requirements, gaps, conflicts, exclusions and conservative per-property counts. No artificial score or winning property.
 - Added read-only `compare_property_evidence` MCP tool and side-by-side widget rendering. No RentCast calls or access to other host tools; property availability remains unknown.
 - Added synthetic unit/MCP tests. `npm run check`, `npm run build:widget` and live ChatGPT MCP behavior require owner verification before merge. After this, prioritize an explicit discovery-to-comparison handoff and user-controlled shortlist edits.
+
+## Current release gate (2026-12-18)
+HL-018 #44 + HL-019 #46 on draft PR #45, replacing separately installed Core/Enhanced with one HomeLens identity. Direct tunnel carries shared search contract; production package requires real endpoint and live single-connection acceptance. Earlier status above is historical. No merge without owner approval.

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "homelens",
-  "version": "0.1.9",
-  "description": "Find and compare US homes to buy or rent using transparent criteria, live sources available to ChatGPT, and evidence-aware recommendations. When Enhanced MCP is connected, HomeLens preserves source-backed property comparisons in a custom UI.",
+  "version": "0.2.0",
+  "description": "Find and compare US homes with transparent criteria, authorized discovery, source-backed evidence and an interactive HomeLens workspace.",
   "repository": "https://github.com/dNESHGARG/homelens",
   "license": "MIT",
   "keywords": [
@@ -25,7 +25,7 @@
           "Read"
         ],
         "defaultPrompt": [
-          "Find homes in North Bay with sunset water views, 3–4 bedrooms, 3+ baths, a two-car garage and around 2,000 square feet.",
+          "Find homes in North Bay with sunset water views, 3\u20134 bedrooms, 3+ baths, a two-car garage and around 2,000 square feet.",
           "Find rentals in Oakland that meet my requirements and show close alternatives.",
           "Compare two homes by my must-haves, preferences and missing evidence."
         ]
