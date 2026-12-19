@@ -27,6 +27,7 @@ export function reportedPriceAmount(value: unknown, units?:string): number|null 
     if(v.endsWith(" "+currency))v=v.slice(0,-4).trim();
     if(currency==="USD"&&v.startsWith("$"))v=v.slice(1).trim();
   }
+  if(!currency && v.startsWith("$"))v=v.slice(1).trim(); // retain displayed amount without inferring USD
   if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))return null;
   const n=Number(v.replaceAll(",",""));return Number.isFinite(n)&&n>0?n:null;
 }
@@ -63,7 +64,8 @@ export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
       // Exact displayed symbol is useful even when the ISO currency is absent.
       // Do not infer USD or use the result in value arithmetic.
       const dollar=reports.some(c=>{
-        const text=c.sourceText?.trim()??"";
+        const original=claims.find(o=>o.source===c.source&&o.key===c.key&&o.qualifier===c.qualifier&&reportedPriceAmount(o.value,o.units)===amount);
+        const text=c.sourceText?.trim()??(typeof original?.value==="string"?original.value.trim():"");
         return /^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)&&Number(text.slice(1).replaceAll(",",""))===amount;
       });
       return {...unresolved("unknown","Reported amount; currency not supplied — not comparable"),amount,

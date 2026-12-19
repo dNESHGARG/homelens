@@ -9,7 +9,7 @@ import { normalizePropertyCriterion } from "./property-decision.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
-import { enrichesAskingCurrency, isAskingPrice } from "./asking-price.ts";
+import { enrichesAskingCurrency, isAskingPrice, reportedPriceAmount } from "./asking-price.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
@@ -204,7 +204,7 @@ function output(id: string, workspace: Workspace) {
     return claims.flatMap(c=>{
       if(c.qualifier!=="reported") return [];
       let code:string,reason:string;
-      if(isAskingPrice(c) && typeof c.value==="number" && !c.units &&
+      if(isAskingPrice(c) && reportedPriceAmount(c.value,c.units)!==null && !c.units &&
         !claims.some(other=>enrichesAskingCurrency(c,other))){
         code="missing-currency";reason="Missing reported currency; numeric amount retained, not comparable";
       } else if(isUnknownMarketStatusKey(c)){

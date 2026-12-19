@@ -36,7 +36,7 @@ export const isOrdinaryFeature=(key:string)=>ordinaryFeatureKeys.some(feature=>f
 export function reportedFeatureKey(claim:ClaimKey & {value:unknown;sourceText?:string},sameRecord:boolean):string|undefined {
   const key=featureKey(claim.key);
   if(claim.category==="feature")return key;
-  if(!sameRecord||!["physical","other"].includes(claim.category)||key!=="patio"||typeof claim.value!=="boolean")return;
+  if(!sameRecord||!["physical","other"].includes(claim.category)||key!=="patio"||!(typeof claim.value==="boolean"||typeof claim.value==="string"&&explicitPatio(claim.value)!==undefined))return;
   if(explicitPatio(claim.sourceText)!==undefined)return key;
 }
 export type MarketValue="sale-reported"|"rental-reported"|"both-reported"|"active-reported"|"pending"|"sold"|"off-market"|"unknown";
@@ -65,7 +65,7 @@ export function explicitPatio(value:unknown):boolean|undefined {
   if(typeof value!=="string")return;
   const v=value.trim().toLowerCase().replace(/[.!]$/,"").replace(/\s+/g," ");
   if(/^(?:no|without) (?:a )?patio$/.test(v)||v==="no"||v==="false")return false;
-  if(v==="yes"||v==="true"||/^(?:(?:a|has|with|spacious|large|small|private|covered|uncovered|backyard|outdoor|brick|concrete|rear|front|paved|enclosed) )*patio$/.test(v))return true;
+  if(v==="yes"||v==="true"||/^(?:(?:a|has|with|spacious|large|small|private|covered|uncovered|backyard|outdoor|brick|concrete|rear|front|paved|enclosed|tiled|beautifully tiled) )*patio$/.test(v))return true;
   if(/^patio (?:&|and|\/) porch:\s*patio$/.test(v))return true;
   // Whole explicit on-property activity phrase; exclude conditional, proposed
   // and negated prose rather than scanning for the word patio.

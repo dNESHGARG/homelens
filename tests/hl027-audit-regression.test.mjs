@@ -170,3 +170,21 @@ test("live patio wording and wrong-category same-record Boolean establish source
  p.dossier.claims=[...p.dossier.claims.slice(0,2),claim(p.source,"patio",true,"other",{sourceText:"No patio"})];
  assert.equal(detail(submit([p]).results[0],"requirement-4").status,"conflicting");
 });
+
+test("exact dollar-formatted source value remains visible with absent ISO code; tiled front patio supports simple presence",()=>{
+ const a=property("display");
+ const price=a.dossier.claims.find(c=>c.key==="askingPrice");
+ delete price.units;price.value="$1,250,000";price.sourceText="$1,250,000";
+ a.dossier.claims.push(claim(a.source,"patio","A beautifully tiled front patio","other",{sourceText:"A beautifully tiled front patio"}));
+ const s=submit([a]);const ask=s.results[0].askingPrice;
+ assert.equal(ask.status,"unknown");assert.equal(ask.amount,1250000);assert.equal(ask.reportedDisplay,"$1,250,000");
+ assert.equal(ask.currency,null);assert.equal(s.decisionView.valuePick,null);
+ assert.equal(detail(s.results[0],"requirement-4").status,"verified");
+ assert.equal(s.properties[0].dossier.claims.find(c=>c.key==="askingPrice").value,"$1,250,000");
+ assert.equal(s.handoffWarnings.some(w=>w.claimKey==="askingPrice"),true);
+ for(const value of ["Potentially tiled front patio","No tiled front patio planned","Patio or deck"]){
+  a.dossier.claims.at(-1).value=value;a.dossier.claims.at(-1).sourceText=value;
+  assert.equal(detail(submit([a]).results[0],"requirement-4").status,"unknown");
+ }
+ price.units="USD";price.value="$1,250,000";assert.equal(submit([a]).results[0].askingPrice.status,"resolved");
+});
