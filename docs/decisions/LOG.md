@@ -125,3 +125,6 @@ Accept narrowly explicit attributed raw patio claims, not generic outdoor descri
 HL-027 follow-up: distinguish numeric threshold agreement from exact-value disagreement, keep exact conflicted area out of value arithmetic, and group possible duplicates only for presentation. Accept bounded compact listing fact syntax, report zero-extraction diagnostic categories, and avoid automatic follow-up searches. Actual failed live raw bodies were not supplied.
 
 HL-027 routing audit: correct host misclassification of simple amenity criteria to actual qualitative presence, preserve true views/compound requirements, use exact source-attributed structured Boolean as reported (not independent verification) even if quote omitted, and retain exact dollar display without currency inference. No speculative extractor change for inaccessible raw bodies.
+
+## 2026-12-19 — submission timebox / HL-028
+Owner accepted partial HL-027 live result and approved #61 merge; #55 remains open. Prioritize property-first experience and avoid more speculative parser work. Use only authorized attributable property photographs; missing photos link to the listing, never stock substitutes. Schematic north-up location plot uses only exact same-record coordinates, plus user-initiated address lookup; no street tiles or inferred coordinates. Actual rich live map/photo acceptance is still unproven.
