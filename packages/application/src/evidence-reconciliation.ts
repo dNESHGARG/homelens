@@ -1,3 +1,4 @@
+import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown } from "./bathroom-counts.ts";
 import { reportedPriceAmount } from "./asking-price.ts";
 import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, explicitPatio } from "./claim-semantics.ts";
@@ -13,7 +14,8 @@ type Qualifier = "reported"|"historical"|"conflicting"|"unverified";
 type Observation = {id:string;sourceRecordId:string;source:Source;key:string;value:Value;unit?:string;scope?:string;qualifier:Qualifier;
   listingEventId?:string;effectiveDate?:string;statusDiagnostic?:"unrecognized-key"|"explicit-conflict";locator:{kind:"structured-field";field:string}|{kind:"claim";index:number}|{kind:"raw";evidenceId:string;locator:ExtractedObservation["locator"]}};
 type Resolution = {status:"consistent-reported"|"unknown"|"conflicting";value:Value|null;reason:string;observationIds:string[];supersededIds:string[]};
-export type ReconciliationGuard = {marketBlock:"conflicting"|"unknown"|null;physicalFields:string[];priceBlocked:boolean;priceBlockStatus:"unknown"|"conflicting"|null;reasons:string[]};
+export type ThresholdReport = {value:number;source:Source};
+export type ReconciliationGuard = {thresholdReports?:Record<string,ThresholdReport[]>;marketBlock:"conflicting"|"unknown"|null;physicalFields:string[];priceBlocked:boolean;priceBlockStatus:"unknown"|"conflicting"|null;reasons:string[]};
 const uniq=<T>(a:T[])=>[...new Set(a)];
 const tuple=(...a:unknown[])=>JSON.stringify(a);
 const comparableDate=(o:Observation,reviewedAt:string)=>!!o.effectiveDate&&/^\d{4}-\d{2}-\d{2}$/.test(o.effectiveDate)&&
@@ -258,6 +260,30 @@ export function reconcileEvidence(input:SourcedRankingInput, extraction:Extracti
       }else if(knownA.some(active)&&knownB.some(v=>v===null||v==="unknown")||knownB.some(active)&&knownA.some(v=>v===null||v==="unknown")){
         mark([...ga.sourceRecordIds,...gb.sourceRecordIds],"possibly-related-identity-status-unresolved","unknown");
       }
+    }
+  }
+  // Disagreement about an exact measurement need not imply disagreement
+  // about a threshold. Retain every conflicting measurement for audit/value;
+  // only comparable reported values may decide the criterion. No positive
+  // facts are transferred to records lacking their own attributed report.
+  for(const [id,guard] of guards){
+    const group=recordToGroup.get(id)!;
+    const related=new Set(group.sourceRecordIds);
+    for(const link of identity.possibleLinks)if(link.sourceRecordIds.some(v=>group.sourceRecordIds.includes(v)))
+      for(const member of link.sourceRecordIds)for(const v of recordToGroup.get(member)?.sourceRecordIds??[member])related.add(v);
+    for(const field of guard.physicalFields){
+      const key=keyMap[field]??field;
+      if(!["bedrooms","bathrooms","squareFeet","garageSpaces"].includes(field))continue;
+      const current=ledger.filter(o=>related.has(o.sourceRecordId)&&live(o)&&
+        !["combined-buildings","land","proposed-construction"].includes(o.scope??""));
+      // Bathroom breakdown disagreement is not merely an exact-total conflict.
+      if(field==="bathrooms"&&current.some(o=>["fullBathrooms","halfBathrooms","partialBathrooms"].includes(o.key)))continue;
+      const reports=current.filter(o=>o.key===key);
+      if(!reports.some(o=>o.sourceRecordId===id&&o.locator.kind!=="raw")||reports.length<2||
+        reports.some(o=>o.qualifier!=="reported"||typeof o.value!=="number"||!validPropertyNumber(field,o.value)||
+          o.unit!==(field==="squareFeet"?"sqft":"count")||!["primary-dwelling","unspecified"].includes(o.scope??"unspecified")))continue;
+      if(!guard.thresholdReports)guard.thresholdReports={};
+      guard.thresholdReports[field]=reports.map(o=>({value:o.value as number,source:o.source}));
     }
   }
   return {version:"1",marketCoverage:"unknown",rankingEffect:"negative-guards-only",observations:ledger,groups,

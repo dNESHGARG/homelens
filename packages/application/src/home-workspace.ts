@@ -246,11 +246,11 @@ function output(id: string, workspace: Workspace) {
       "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. Append new discoveries with append-discovery batches; retain omitted candidate metadata and existing observations. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
       ". No new listing discovery or independent source verification. " +
-      "INVESTIGATION PLAN (up to 3, using the host's authorized public-search tools, not an MCP lookup): " +
+      "INVESTIGATION PLAN (only on explicit user follow-up; do not search again automatically, up to 3 authorized checks): " +
       (investigationPlan.length
         ? investigationPlan.map(plan => plan.priority + ". " + plan.task).join(" | ")
         : "No uninvestigated top-priority source gaps selected.") +
-      " Attach findings with refine_home_workspace attach-evidence; do not invent evidence or " +
+      " If the user requests further checks, attach findings with refine_home_workspace attach-evidence; do not invent evidence or " +
       "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,

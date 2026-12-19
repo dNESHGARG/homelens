@@ -5,7 +5,7 @@ type Value = string | number | boolean;
 type Locator = { kind: "json-path"; path: string } | { kind: "text-span"; start: number; end: number };
 type Definition = { key: string; parse: (value: unknown) => Value | undefined; unit?: string; scope?: string };
 const numeric = (integer = false) => (value: unknown) => {
-  const n = typeof value === "number" ? value : typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
+  const n = typeof value === "number" ? value : typeof value === "string" && /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value) ? Number(value.replace(/,/g,"")) : NaN;
   return Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER && (!integer || Number.isSafeInteger(n)) ? n : undefined;
 };
 const token = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v) ? v : undefined;
@@ -25,6 +25,7 @@ const fields: Record<string, Definition> = {
   fullBathrooms: {key:"fullBathrooms", parse:numeric(true), unit:"count"},
   halfBathrooms: {key:"halfBathrooms", parse:numeric(true), unit:"count"},
   partialBathrooms: {key:"partialBathrooms", parse:numeric(true), unit:"count"},
+  squareFeet: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"unspecified"},
   livingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"unspecified"},
   livingAreaSqM: {key:"livingArea", parse:numeric(), unit:"sqm", scope:"unspecified"},
   primaryLivingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"primary-dwelling"},
@@ -46,11 +47,11 @@ const fields: Record<string, Definition> = {
   dwellingScope: {key:"dwellingScope", parse:oneOf("primary-dwelling","combined-buildings","individual-unit","land","proposed-construction","unspecified")}
 };
 const labels: Record<string,string> = {
-  "Bedrooms":"bedrooms", "Bathrooms":"bathrooms", "Full bathrooms":"fullBathrooms", "Half bathrooms":"halfBathrooms", "Partial bathrooms":"partialBathrooms",
-  "Living area (sq ft)":"livingAreaSqFt", "Living area (sq m)":"livingAreaSqM",
+  "Bedrooms":"bedrooms", "Beds":"bedrooms", "Bathrooms":"bathrooms", "Baths":"bathrooms", "Full bathrooms":"fullBathrooms", "Half bathrooms":"halfBathrooms", "Partial bathrooms":"partialBathrooms",
+  "Living area (sq ft)":"livingAreaSqFt", "Living area (sqft)":"livingAreaSqFt", "Square feet":"livingAreaSqFt", "Sq ft":"livingAreaSqFt", "Sqft":"livingAreaSqFt", "Living area (sq m)":"livingAreaSqM",
   "Primary living area (sq ft)":"primaryLivingAreaSqFt", "Combined living area (sq ft)":"combinedLivingAreaSqFt",
   "Garage spaces":"garageSpaces", "Patio":"patio", "Patio & porch":"patio", "Patio and porch":"patio", "Patio/porch":"patio", "Asking price":"askingPrice", "Currency":"currency",
-  "Listing status":"listingStatus", "Listing event ID":"listingEventId", "MLS namespace":"mlsNamespace",
+  "Listing status":"listingStatus", "Status":"listingStatus", "Listing event ID":"listingEventId", "MLS namespace":"mlsNamespace",
   "MLS ID":"mlsId", "MLS number":"mlsId", "MLS #":"mlsId", "Effective date":"effectiveDate", "Dwelling scope":"dwellingScope", "Property scope":"propertyScope", "Property type":"propertyType", "Home type":"propertyType", "Unit ID":"unitId", "Unit":"unitId", "Apartment":"unitId", "Apt":"unitId", "Parcel namespace":"parcelNamespace", "Parcel ID":"parcelId", "APN":"parcelId"
 };
 export interface ExtractedObservation {
@@ -112,6 +113,19 @@ function lineFields(body: string, html: boolean): {key:string;value:unknown;loca
   for (const line of lines) {
     const colon = line.text.indexOf(":");
     const value = colon >= 0 ? line.text.slice(colon+1).trim() : "";
+    // Exact compact listing fact rows, not keyword scans of arbitrary prose.
+    // Each separated token must be a recognized standalone fact.
+    if(colon<0){
+      const parts=[...line.text.matchAll(/[^·|•]+/g)];
+      const compact=parts.map(part=>{
+        const m=/^\s*((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)\s*(beds?|bedrooms?|baths?|bathrooms?|sq\.?\s*ft\.?|sqft|square feet|garage spaces?)\s*$/i.exec(part[0]);
+        if(!m)return null;
+        const unit=m[2].toLowerCase();
+        const key=unit.startsWith("bed")?"bedrooms":unit.startsWith("bath")?"bathrooms":unit.startsWith("garage")?"garageSpaces":"livingAreaSqFt";
+        return {key,value:m[1],locator:{kind:"text-span" as const,start:line.offset+part.index!,end:line.offset+part.index!+part[0].length}};
+      });
+      if(compact.length&&compact.every(r=>r!==null)){rows.push(...compact.filter(r=>r!==null));continue;}
+    }
     if (colon < 0 || !value) {
       const fragment=line.text.trim();
       const key=marketValue(fragment)!==null?"listingStatus":explicitPatio(fragment)!==undefined&&/\bpatio\b/i.test(fragment)?"patio":"";
@@ -121,7 +135,8 @@ function lineFields(body: string, html: boolean): {key:string;value:unknown;loca
     const label = line.text.slice(0,colon).trim();
     const match=Object.keys(labels).find(l=>l.toLowerCase()===label.toLowerCase());
     const key = match ? labels[match] : "";
-    rows.push({key,value,locator:{kind:"text-span" as const,start:line.offset+colon+1,end:line.offset+line.text.length}});
+    const normalizedValue=key==="livingAreaSqFt"||key==="primaryLivingAreaSqFt"||key==="combinedLivingAreaSqFt"?value.replace(/\s*(?:sq\.?\s*ft\.?|sqft|square feet)$/i,""):value;
+    rows.push({key,value:normalizedValue,locator:{kind:"text-span" as const,start:line.offset+colon+1,end:line.offset+line.text.length}});
   }
   return rows;
 }
@@ -152,5 +167,6 @@ export function extractEvidence(ledger: RawEvidenceLedger, extractor: EvidenceEx
     suppliedEntryCount:ledger.filter(e=>e.contentStatus==="supplied").length,
     usableEntryCount:entries.filter(e=>e.observations.length>0).length,
     zeroObservationEntryCount:entries.filter(e=>!e.observations.length&&!e.diagnostics.includes("omitted")).length,
+    zeroObservationDiagnostics:Object.fromEntries([...new Set(entries.filter(e=>!e.observations.length&&!e.diagnostics.includes("omitted")).flatMap(e=>e.diagnostics))].map(d=>[d,entries.filter(e=>!e.observations.length&&e.diagnostics.includes(d)).length])),
     entries, marketCoverage:"unknown" as const, rankingEffect:"none" as const};
 }

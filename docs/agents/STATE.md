@@ -66,3 +66,5 @@ Owner approved #60 merge at 67ff9eb after 221/221 tests and latest live screensh
 
 ### HL-027 audit regression (pending owner review)
 PR #61 adds deterministic offline corrections to address shape, scoped identity, raw evidence extraction and patio support, bathroom reconciliation, recommendation eligibility and append traceability. Replay 26/27 synthetic source records through the real MCP boundary; distinguish retention, usable extraction, duplicates and unresolved identity. Existing incomplete traces are disclosed; untraced new appends reject atomically. Live host evidence preparation, real market coverage and historical snapshot persistence remain unverified/not implemented. No live searches or existing workspace updates for this audit.
+
+HL-027 follow-up: live screenshots showed two repeated addresses, exact-area conflict despite reportedly passing both values, and 4/20 usable excerpts. Fix threshold evaluation and grouped possible-duplicate source disclosures; extend compact fact extraction and zero-observation diagnostics. Actual failed excerpt payload was not available; no live extraction-rate claim or fresh search. Stop automatic follow-up searches.

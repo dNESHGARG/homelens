@@ -1,7 +1,7 @@
 import { MARKET_STATUS_RESEARCH_ID, featureKey, isOrdinaryFeature } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
-import { groupResearchChecks } from "./property-evidence.ts";
+import { groupResearchChecks, relatedRecordClusters } from "./property-evidence.ts";
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
@@ -10,7 +10,7 @@ import { chooseGalleryGroup, type SortMode, type PrimaryGroup, type buildDecisio
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
 type SearchState = { transaction: "buy" | "rent" | "both"; city: string; criteria: Criterion[] };
-type DecisionDetail = { criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; reportStatus?: "source-reported-support"|"source-reported-refutation"|"conflicting-reports"|"descriptive-report"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
+type DecisionDetail = { exactValueUnresolved?:boolean; criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; reportStatus?: "source-reported-support"|"source-reported-refutation"|"conflicting-reports"|"descriptive-report"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
 type ComparisonOutput = {
   kind: "property-comparison";
@@ -59,7 +59,8 @@ type RankingOutput = {
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
-  evidenceExtraction?:{observationCount:number;suppliedEntryCount:number;usableEntryCount:number;zeroObservationEntryCount:number};
+  evidenceExtraction?:{observationCount:number;suppliedEntryCount:number;usableEntryCount:number;zeroObservationEntryCount:number;zeroObservationDiagnostics?:Record<string,number>};
+  identityResolution?:{possibleLinks:{sourceRecordIds:string[]}[];groups:{sourceRecordIds:string[];status:string}[]};
   discoveryHandoff?: {counts:{reportedIdentities:number;retainedIdentities:number;missingManifest:number;missingPassTrace:number;traceOnly:number;rawSupplied:number;rawOmittedOnly:number;rawNotReported:number};unlinkedEvidence:{evidenceId:string;reason:string}[];records:{sourceRecordId:string;rawStatus:"supplied"|"omitted"|"not-reported";omittedEvidence:{reason:string}[]}[]};
   discoveryReceipt?: {
     traceReported: boolean; marketCoverage: "unknown"; recordedIdentities: number;
@@ -348,6 +349,9 @@ function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
   const canonicalCards=ranking.propertyResults??ranking.results;
+  const possibleLinks=ranking.identityResolution?.possibleLinks??[];
+  const possibleRecordIds=new Set(possibleLinks.flatMap(link=>link.sourceRecordIds));
+  const recordKey=(r:RankingOutput["results"][number])=>JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]);
   const heading = element("strong", "", ranking.results.length + " source records retained" + (ranking.propertyResults ? " · "+canonicalCards.length+" candidates ("+(ranking.decisionView?.counts.resolvedProperties??0)+" resolved properties, "+(ranking.decisionView?.counts.unresolvedIdentities??0)+" unresolved identities · "+(ranking.decisionView?.counts.duplicateSourceRecords??0)+" grouped duplicate records; unique home count unknown)" : ""));
   const notice = element("p", "helper",
     "Property facts are caller-supplied, not independently checked. " +
@@ -425,7 +429,7 @@ function renderRanking(): void {
   
 
   const sortControls=element("div","gallery-controls");
-  const sortLabel=element("label","","Sort recommended homes");
+  const sortLabel=element("label","","Sort homes");
   const sortSelect=element("select","property-sort");
   sortSelect.id="property-sort";
   sortLabel.htmlFor=sortSelect.id;
@@ -515,7 +519,7 @@ function renderRanking(): void {
       result.eligibility === "needs-verification" ? "Needs verification" :
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
-    if(result.canonicalProperty?.status==="unresolved")head.append(element("span","helper","Identity unresolved"));
+    if(result.canonicalProperty?.status==="unresolved")head.append(element("span","helper",possibleRecordIds.has(recordKey(result))?"Possible duplicate · identity unresolved":"Identity unresolved"));
     content.append(head);
     content.append(element("p", "property-market", transactionLabel));
     if (result.dwelling?.scope==="proposed-or-land-only")
@@ -697,7 +701,7 @@ function renderRanking(): void {
         information.append(element("span", "property-checklist-label",
           rankCriterionLabel(detail.criterion as RankCriterion)));
         information.append(element("span", "property-checklist-status", presentation.label));
-        if (detail.reportStatus) information.append(element("span", "property-checklist-note",
+        if (detail.reportStatus || detail.exactValueUnresolved) information.append(element("span", "property-checklist-note",
           detail.explanation));
         if (!detail.reportStatus && (detail.status === "unknown" || detail.status === "conflicting") &&
             /patio/i.test(detail.criterion.userText + " " + detail.criterion.target)) {
@@ -925,7 +929,7 @@ function renderRanking(): void {
   galleryControls.append(galleryTitle, actions);
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
-  auditPanel.append(element("summary", "", "Homes found & saved · " +
+  auditPanel.append(element("summary", "", "Source records found & saved · " +
     (audit && audit.discovered !== null
       ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
       : ranking.properties.length + " retained · discovery totals unknown") +
@@ -936,7 +940,7 @@ function renderRanking(): void {
   const auditBody = element("div", "discovery-audit-body");
   if (!audit || audit.status === "not-provided") {
     auditBody.append(element("p", "helper",
-      ranking.properties.length + " homes saved. Other homes may exist beyond this search; full coverage wasn't provided."));
+      ranking.properties.length + " source records saved. Full market coverage wasn't provided."));
   } else {
     const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
       " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
@@ -944,6 +948,9 @@ function renderRanking(): void {
     auditBody.append(stats);
     if (audit.status === "incomplete") auditBody.append(element("p", "property-warning",
       "Incomplete inventory: some discovery history may be missing; counts cover recorded candidates only."));
+    const auditIds=audit.candidates.flatMap(c=>c.sourceRecordId?[c.sourceRecordId]:[]);
+    const clusters=relatedRecordClusters(auditIds,[...possibleLinks,...(ranking.identityResolution?.groups??[]).filter(g=>g.status==="resolved-reported")]);
+    const relatedPanels=new Map<string,HTMLElement>();
     for (const candidate of audit.candidates) {
       const row = element("details", "discovery-audit-candidate");
       const missingCount = candidate.missingFields.length;
@@ -985,7 +992,18 @@ function renderRanking(): void {
         (candidate.retainedFields.join(", ") || "None reported")));
       if (missingCount) inner.append(element("p", "property-warning",
         "Not transferred: " + candidate.missingFields.join(", ")));
-      row.append(inner); auditBody.append(row);
+      row.append(inner);
+      const id=candidate.sourceRecordId,cluster=id?clusters.get(id):undefined;
+      if(cluster&&cluster.length>1){
+        const groupKey=cluster[0];let panel=relatedPanels.get(groupKey);
+        if(!panel){
+          panel=element("details","discovery-audit-candidate");
+          panel.append(element("summary","",candidate.address+" · "+cluster.length+" source records"+(cluster.some(v=>possibleRecordIds.has(v))?" · possible duplicates":" · reported identity group")));
+          relatedPanels.set(groupKey,panel);auditBody.append(panel);
+        }
+        row.querySelector("summary")!.textContent=(sourceHandoff?JSON.parse(sourceHandoff.sourceRecordId)[0]:candidate.identity)+" — "+candidate.disposition;
+        panel.append(row);
+      }else auditBody.append(row);
     }
     auditBody.append(element("p", "helper",
       "Discovery counts are caller-reported, not independently observed by HomeLens."));
@@ -1022,6 +1040,8 @@ function renderRanking(): void {
     const extraction=ranking.evidenceExtraction;
     if(extraction)coverage.append(element("p",extraction.zeroObservationEntryCount?"property-warning":"helper",
       "Evidence extraction: "+extraction.usableEntryCount+"/"+extraction.suppliedEntryCount+" supplied excerpts produced "+extraction.observationCount+" usable observations; "+extraction.zeroObservationEntryCount+" produced none."));
+    if(extraction?.zeroObservationEntryCount&&extraction.zeroObservationDiagnostics)coverage.append(element("p","helper",
+      "Zero-observation diagnostics (may overlap): "+Object.entries(extraction.zeroObservationDiagnostics).map(([k,v])=>k+" "+v).join(" · ")));
     auditBody.prepend(coverage);
   }
   auditPanel.append(auditBody);
@@ -1052,7 +1072,11 @@ function renderRanking(): void {
       detail
     })));
   if (unresolved.length) {
-    for (const group of groupResearchChecks(unresolved)) {
+    const groups=groupResearchChecks(unresolved);
+    const keyFor=(g:typeof unresolved[number])=>JSON.stringify([g.propertyPublisher,g.propertySourceId]);
+    const clusters=relatedRecordClusters(groups.map(g=>keyFor(g[0])),possibleLinks);
+    const relatedPanels=new Map<string,HTMLElement>();
+    for (const group of groups) {
       const propertyGroup = element("details", "discovery-audit-candidate");
       propertyGroup.append(element("summary", "", group[0].propertyAddress + " · " + group.length + (group.length===1?" check":" checks")));
       for (const gap of group) {
@@ -1077,7 +1101,15 @@ function renderRanking(): void {
         row.append(element("span", "research-stat", "Priority check"));
       propertyGroup.append(row);
       }
-      investigationBody.append(propertyGroup);
+      const id=keyFor(group[0]),cluster=clusters.get(id);
+      if(cluster&&cluster.length>1){
+        let panel=relatedPanels.get(cluster[0]);
+        if(!panel){panel=element("details","discovery-audit-candidate");
+          panel.append(element("summary","",group[0].propertyAddress+" · "+cluster.length+" possibly related source records"));
+          relatedPanels.set(cluster[0],panel);investigationBody.append(panel);}
+        propertyGroup.querySelector("summary")!.textContent=group[0].propertyPublisher+" · "+group.length+(group.length===1?" check":" checks");
+        panel.append(propertyGroup);
+      }else investigationBody.append(propertyGroup);
     }
   } else {
     investigationBody.append(element("p", "helper", "No unresolved mandatory requirements in this comparison."));

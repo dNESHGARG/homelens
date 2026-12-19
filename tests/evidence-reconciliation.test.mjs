@@ -65,7 +65,7 @@ test("physical conflicts downgrade must/prefer evaluations; never combine primar
  assert.ok(group.physical.facts.some(f=>f.key==="halfBathrooms"&&f.value===1));
  assert.equal(result(s,a).eligibility,"needs-verification");
  assert.equal(result(s,a).livingArea,null);
- assert.ok(result(s,a).decision.criteria.every(c=>c.status==="conflicting"));
+ assert.deepEqual(result(s,a).decision.criteria.map(c=>c.status),["verified","conflicting","conflicting"]);
 });
 test("asking prices are event/currency scoped and unresolved conflict cannot yield value pick",()=>{
  const a=prop(0),b=prop(1);
@@ -161,7 +161,7 @@ test("same-record structured omissions use exact typed claims without rounding, 
  assert.equal(r.decision.criteria.find(c=>c.criterion.id==="baths").status,"verified");
  assert.equal(s.properties[0].bathrooms,undefined);
  a.bathrooms=4;s=submit([a]);r=result(s,a);
- assert.equal(r.decision.criteria.find(c=>c.criterion.id==="baths").status,"conflicting");
+ assert.equal(r.decision.criteria.find(c=>c.criterion.id==="baths").status,"verified");
  assert.equal(r.dwelling.primary.bathrooms,null);
 });
 test("listed-for-rent, coming-soon and removed status preserve conservative disposition",()=>{
@@ -192,4 +192,19 @@ test("canonical summary separates stated full baths from unsupported total",()=>
  assert.equal(r.dwelling.fullBathrooms,3);
  assert.equal(r.dwelling.halfBathrooms,null);
  assert.match(s.decisionSummary.text,/3 full baths; total bathroom count not established/);
+});
+
+test("threshold agreement is independent of exact value; no invented exact area or value calculation",()=>{
+ const a=prop(0,"For sale",null,undefined,"unknown"),b=prop(1,"For sale",null,undefined,"unknown");
+ a.squareFeet=2150;b.squareFeet=2300;
+ let s=submit([a,b]);
+ const area=()=>result(s,a).decision.criteria.find(c=>c.criterion.id==="area");
+ assert.equal(area().status,"verified");assert.equal(area().actual,undefined);assert.match(area().explanation,/2150, 2300/);
+ assert.equal(result(s,a).livingArea,null);assert.equal(s.identityResolution.possibleLinks.length,1);
+ assert.equal(s.properties.length,2);assert.equal(s.identityResolution.resolvedGroupCount,0);
+ b.squareFeet=1950;s=submit([a,b]);assert.equal(area().status,"conflicting");
+ a.squareFeet=1800;s=submit([a,b]);assert.equal(area().status,"contradicted");
+ a.squareFeet=2150;b.squareFeet=2300;
+ b.dossier.claims.push(claim(b,"squareFeet",2400,"physical",{units:"sq m"}));s=submit([a,b]);assert.equal(area().status,"conflicting");
+ b.dossier.claims.pop();b.dossier.claims.push(claim(b,"squareFeet",2400,"physical",{units:"sq ft",qualifier:"conflicting"}));s=submit([a,b]);assert.equal(area().status,"conflicting");
 });

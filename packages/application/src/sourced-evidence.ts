@@ -406,7 +406,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
         assessment:{...decision.assessment,confirmed:false},
         dataWarnings:[...decision.dataWarnings,"Source describes proposed project or land only, not established existing home"]};
     }
-    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields);
+    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields,guards[sourceIdentity(item.source)]?.thresholdReports);
   });
   const ranked = rankPropertyDecisions(decisions, criteria);
   const byIdentity = new Map(data.properties.map(item => [sourceIdentity(item.source), item]));

@@ -69,7 +69,7 @@ test("HL-013 shows editable requirements first and consolidates research behind 
   assert.match(src,/const research = element\("details", "research-hub"\)/);
   assert.match(src,/researchContents\.append\(researchIntro, investigation, auditPanel, provenanceDisclosure\)/);
   assert.match(src,/research\.open = researchExpanded/);
-  assert.match(src,/Homes found & saved/);
+  assert.match(src,/Source records found & saved/);
 });
 
 test("the widget loads an external stylesheet with a single canonical compact layout",()=>{
@@ -82,7 +82,7 @@ test("the widget loads an external stylesheet with a single canonical compact la
   assert.match(css,/grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,150px\),1fr\)\)/);
   assert.match(src,/groupResearchChecks\(unresolved\)/);
   assert.match(src,/Research & next steps/);
-  assert.match(src,/Homes found & saved/);
+  assert.match(src,/Source records found & saved/);
 });
 test("evidence and fees use tested pure classifiers rather than repeated regexes in card UI",()=>{
   assert.match(src,/import \{ groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity \}/);

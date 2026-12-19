@@ -118,3 +118,19 @@ export function groupResearchChecks<T extends ResearchIdentity>(checks:readonly 
   }
   return [...groups.values()];
 }
+
+/** Presentation-only clustering: connected possible links are not an identity
+ * merge. Every original record stays separately expandable and attributable. */
+export function relatedRecordClusters(ids:readonly string[],links:readonly {sourceRecordIds:readonly string[]}[]):Map<string,string[]> {
+  const remaining=new Set(ids),result=new Map<string,string[]>();
+  for(const id of ids){
+    if(!remaining.delete(id))continue;
+    const cluster=[id];
+    for(let i=0;i<cluster.length;i++)for(const link of links){
+      if(!link.sourceRecordIds.includes(cluster[i]))continue;
+      for(const member of link.sourceRecordIds)if(remaining.delete(member))cluster.push(member);
+    }
+    for(const member of cluster)result.set(member,cluster);
+  }
+  return result;
+}

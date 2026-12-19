@@ -1,3 +1,4 @@
+import type { ThresholdReport } from "./evidence-reconciliation.ts";
 import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
@@ -18,6 +19,7 @@ export interface PropertyCriterionResult {
   criterion: PropertyCriterion;
   status: "verified" | "contradicted" | "conflicting" | "unknown";
   actual?: number;
+  exactValueUnresolved?: boolean;
   reportStatus?: "source-reported-support" | "source-reported-refutation" | "conflicting-reports" | "descriptive-report";
   featureReports?: NonNullable<PropertyRecord["reportedFeatures"]>;
   explanation: string;
@@ -72,7 +74,8 @@ export function evaluatePropertyDecision(
   input: PropertyRecord,
   criteria: readonly PropertyCriterion[],
   fetchedAt?: string,
-  reconciledConflicts: readonly string[] = []
+  reconciledConflicts: readonly string[] = [],
+  thresholdReports: Readonly<Record<string,ThresholdReport[]>> = {}
 ): PropertyDecision {
   for (const criterion of criteria) validCriterion(criterion);
   const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
@@ -95,6 +98,16 @@ export function evaluatePropertyDecision(
     }
     const exactFeature=field==="qualitative"?simpleFeatureCriterion(criterion):undefined;
     const conflictKey=field==="qualitative"?"feature:"+(exactFeature??featureKey(criterion.id)):field;
+    if(criterion.comparison!=="requires-verification" && reconciledConflicts.includes(field) && !invalidFields.includes(field)){
+      const reports=thresholdReports[field]??[];
+      const observations=reports.map(r=>evidenceFor(criterion.field,criterion,{value:r.value,source:{provider:r.source.publisher,recordId:r.source.recordId,observedAt:r.source.observedAt}}));
+      if(observations.length&&observations.every(o=>o.polarity===observations[0].polarity)){
+        evidence.push(...observations);
+        details.push({criterion,status:observations[0].polarity==="supports"?"verified":"contradicted",exactValueUnresolved:true,
+          explanation:"Reported values differ ("+[...new Set(reports.map(r=>r.value))].sort((a,b)=>a-b).join(", ")+"); all "+(observations[0].polarity==="supports"?"meet":"fall outside")+" the requirement. Exact value unresolved.",evidence:observations});
+        continue;
+      }
+    }
     if(reconciledConflicts.includes(conflictKey)&&field!=="qualitative"){
       details.push({criterion,status:"conflicting",explanation:"Conflicting or incompatible attributed observations in the resolved property group",
         evidence:[],nextAction:"Reconcile cross-source observations"});

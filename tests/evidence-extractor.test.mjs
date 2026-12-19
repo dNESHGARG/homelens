@@ -76,3 +76,14 @@ test("workspace extraction is revisioned, exact-source patio evidence supports f
  assert.equal(next.results[0].decision.criteria[0].status,"verified");
  assert.deepEqual(next.properties,baseline.properties);
 });
+
+test("exact compact listing facts and common numeric labels preserve spans and reject ambiguous prose",()=>{
+ const e=entry("compact","3 beds · 3.5 baths · 2,150 sqft");
+ const o=observations(e);
+ assert.deepEqual(o.map(x=>[x.key,x.value]),[["bedrooms",3],["statedBathrooms",3.5],["livingArea",2150]]);
+ assert.ok(o.every(x=>e.content.slice(x.locator.start,x.locator.end).includes(String(x.value).replace("2150","2,150"))));
+ assert.equal(observations(entry("label","Living area (sqft): 2,150 sq ft"))[0].value,2150);
+ assert.equal(observations(entry("ambiguous","Possible 3 beds · 3 baths · 2,150 sqft")).length,0);
+ const r=extractEvidence(appendRawEvidence([],[entry("unknown","A charming residence"),e]));
+ assert.equal(r.usableEntryCount,1);assert.equal(r.zeroObservationDiagnostics["unsupported-field"],1);
+});
