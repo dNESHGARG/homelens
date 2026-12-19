@@ -1,3 +1,4 @@
+import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
 import { bathroomBreakdown, bathroomCountKey } from "./bathroom-counts.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
@@ -79,9 +80,9 @@ export const suppliedSourcePropertySchema = z.object({
     mls: z.object({namespace:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/),id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/)}).strict().describe("Actual namespaced MLS listing ID, not publisher listing ID or bare number.").optional(),
     parcel: z.object({namespace:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/),id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/)}).strict().optional()
   }).strict().optional(),
-  bedrooms: z.number().finite().nonnegative().optional(),
-  bathrooms: z.number().finite().nonnegative().describe("Exact source-stated total, never round. Preserve fullBathrooms, halfBathrooms and partialBathrooms as separately attributed physical claims; partial is not assumed half.").optional(),
-  squareFeet: z.number().finite().positive().optional(),
+  bedrooms: z.number().finite().nonnegative().describe("Main-residence bedrooms when established; preserve listing headline bedroom count as attributed physical listingBedrooms claim even when layout is unknown.").optional(),
+  bathrooms: z.number().finite().nonnegative().describe("Main-residence total when established; always preserve separately the listing headline total as attributed physical listingBathrooms claim when main-residence scope is uncertain. Never round. Preserve fullBathrooms, halfBathrooms and partialBathrooms as separately attributed physical claims; partial is not assumed half.").optional(),
+  squareFeet: z.number().finite().positive().describe("Main-residence area when established; preserve listingArea claim (sq ft) for listing headline area regardless of layout.").optional(),
   garageSpaces: z.number().int().nonnegative().optional(),
   viewClaim: z.string().trim().max(500).optional(),
   dossier: dossierSchema.optional(),
@@ -171,20 +172,32 @@ function sameRecordNumeric(input:SourcedEvidenceInput["properties"][number],fiel
   const values=[...new Set(valid.map(c=>c.value as number))];
   return valid.length===claims.length&&values.length===1?values[0]:field==="bathrooms"&&!claims.length?reportedBreakdown(input).equivalent??undefined:undefined;
 }
-function scopedEvidence(input:SourcedEvidenceInput["properties"][number]):import("./property-decision.ts").ScopedNumericEvidence {
+/** Resolve explicit listing headline counts separately from main-residence facts.
+ * Raw positive evidence is limited to exact typed headline observations with
+ * matching publisher, record, URL and observation time; retain original spans. */
+function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:readonly ExtractedObservation[]=[]):import("./property-decision.ts").ScopedNumericEvidence {
+  const same=(source:{publisher:string;recordId:string;url?:string;observedAt:string})=>source.publisher===input.source.publisher&&source.recordId===input.source.recordId&&source.url===input.source.url&&source.observedAt===input.source.observedAt;
   const claims=(input.dossier?.claims??[]).filter(c=>sameAssessmentRecord(c.source,input.source));
   const context=dwellingContext(claims);
-  const entries=[["bedrooms",context.combinedBedrooms],["bathrooms",context.combinedBathrooms],["squareFeet",context.combinedArea]] as const;
+  const entries=[["bedrooms",context.combinedBedrooms,"listingBedrooms"],["bathrooms",context.combinedBathrooms,"listingBathrooms"],["squareFeet",context.combinedArea,"listingArea"]] as const;
   const out:import("./property-decision.ts").ScopedNumericEvidence={};
-  for(const [field,total] of entries){
-    if(!total.evidence.length)continue;
+  for(const [field,total,key] of entries){
+    const headline=claims.filter(c=>claimSemantic(c)===key&&(c.qualifier==="reported"||c.qualifier==="conflicting"));
+    const extracted=raw.filter(o=>o.key===key&&o.scope==="listing-headline"&&same(o.source));
+    if(!total.evidence.length&&!headline.length&&!extracted.length)continue;
     const primary=sameRecordNumeric(input,field);
-    const conflict=total.evidence.some(c=>c.qualifier==="conflicting")||new Set(total.evidence.map(c=>c.value)).size>1||
-      total.value!==null&&primary!==undefined&&primary>total.value;
+    const observations=[...total.evidence,...headline,...extracted];
+    const valid=observations.filter(o=>typeof o.value==="number"&&Number.isFinite(o.value)&&o.value>=0&&(field!=="bedrooms"||Number.isInteger(o.value))&&
+      (field==="squareFeet"?o.value>0&&/^(sq ft|sqft|ft2|ft²|square feet)$/i.test(("units" in o?o.units:"unit" in o?o.unit:undefined)??""):! ("units" in o)||!o.units||/^(count|beds|bedrooms|baths|bathrooms)$/i.test(o.units)));
+    const values=[...new Set(valid.map(o=>o.value as number))];
+    const value=values.length===1&&valid.length===observations.length?values[0]:undefined;
+    const conflict=observations.some(c=>c.qualifier==="conflicting")||values.length>1||
+      value!==undefined&&primary!==undefined&&primary>value;
     const label=field==="squareFeet"?"living area":field;
-    out[field]={status:conflict?"conflicting":total.value===null?"unknown":"reported",value:total.value??undefined,
-      source:{provider:input.source.publisher,recordId:input.source.recordId,observedAt:input.source.observedAt},
-      caveat:"Includes combined buildings; main-residence "+label+(primary===undefined?" not reported":": "+primary.toLocaleString("en-US"))+". Confirm layout and separate units."};
+    const chosen=valid[0]?.source??input.source;
+    out[field]={status:conflict?"conflicting":value===undefined?"unknown":"reported",value,
+      source:{provider:chosen.publisher,recordId:chosen.recordId,observedAt:chosen.observedAt},
+      caveat:(total.evidence.length?"Includes combined buildings; ":"Listing headline total; ")+"main-residence "+label+(primary===undefined?" not reported":": "+primary.toLocaleString("en-US"))+". Confirm layout if separate units are present."};
   }
   return out;
 }
@@ -416,14 +429,16 @@ export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExten
 ]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
 
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
-export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>) {
+export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>, extraction:readonly ExtractionResult[] = []) {
   const data = accumulatedRankingInputSchema.parse(input);
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
   const identity=suppliedIdentity??resolvePropertyIdentity(data.properties,[]);
-  const guards=suppliedGuards??reconcileEvidence(data,[],identity).guards;
+  const guards=suppliedGuards??reconcileEvidence(data,[...extraction],identity).guards;
+  const raw=extraction.flatMap(e=>e.observations);
+  const scoped=new Map(data.properties.map(p=>[sourceIdentity(p.source),scopedEvidence(p,raw)]));
   // One resolved amount for both price-fit evaluation and card presentation.
   const asks=new Map<string,ResolvedAsk>(data.properties.map(property=>{
     const key=sourceIdentity(property.source),guard=guards[key];
@@ -441,7 +456,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
         assessment:{...decision.assessment,confirmed:false},
         dataWarnings:[...decision.dataWarnings,"Source describes proposed project or land only, not established existing home"]};
     }
-    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields,guards[sourceIdentity(item.source)]?.thresholdReports,asks.get(sourceIdentity(item.source)),scopedEvidence(item),bathroomCaveat(item));
+    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields,guards[sourceIdentity(item.source)]?.thresholdReports,asks.get(sourceIdentity(item.source)),scoped.get(sourceIdentity(item.source)),bathroomCaveat(item));
   });
   const ranked = rankPropertyDecisions(decisions, criteria);
   const byIdentity = new Map(data.properties.map(item => [sourceIdentity(item.source), item]));
@@ -492,7 +507,9 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
       result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : sameRecordNumeric(property,field)??null]));
     const breakdown=reportedBreakdown(property);
     const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
-    return {...result, dwelling, opportunity: opportunities.get(key)!,
+    const listingTotals=Object.fromEntries(Object.entries(scoped.get(key)??{}).map(([field,fact])=>[field,
+      result.decision.classification==="excluded"||fact.status!=="reported"||guard?.physicalFields.includes(field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea")||guard?.physicalFields.includes(field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea")?null:fact.value??null]));
+    return {...result, dwelling, listingTotals, opportunity: opportunities.get(key)!,
       askingPrice:asks.get(key)!, 
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
       livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : sameRecordNumeric(property,"squareFeet") ?? null};

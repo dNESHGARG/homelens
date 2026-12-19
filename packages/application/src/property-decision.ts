@@ -111,8 +111,9 @@ export function evaluatePropertyDecision(
       (field==="bedrooms"||field==="bathrooms"||field==="squareFeet") && scoped[field]){
       const total=scoped[field]!;
       const combinedKey=field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea";
-      if(total.status!=="reported"||reconciledConflicts.includes(combinedKey)||total.value===undefined||!validPropertyNumber(field,total.value)||!total.source){
-        details.push({criterion,status:total.status==="conflicting"||reconciledConflicts.includes(combinedKey)?"conflicting":"unknown",
+      const listingKey=field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea";
+      if(total.status!=="reported"||reconciledConflicts.includes(combinedKey)||reconciledConflicts.includes(listingKey)||total.value===undefined||!validPropertyNumber(field,total.value)||!total.source){
+        details.push({criterion,status:total.status==="conflicting"||reconciledConflicts.includes(combinedKey)||reconciledConflicts.includes(listingKey)?"conflicting":"unknown",
           explanation:"Combined property "+field+" unresolved",evidence:[],nextAction:"Reconcile whole-property source counts"});
       }else{
         const observation=evidenceFor(field,criterion,{value:total.value,source:total.source});

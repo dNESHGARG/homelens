@@ -91,7 +91,7 @@ type RankingOutput = {
       qualifier: "source-reported" };
     canonicalProperty?: {id:string;status:"resolved-reported"|"unresolved";sourceRecordIds:string[];representativeSourceId:string};
     reconciliationGuard?: {physicalFields:string[];priceBlocked:boolean};
-    reasons: string[]; askingPrice?: ResolvedAsk; livingArea?: number | null; dwelling?: ReturnType<typeof dwellingContext>;
+    reasons: string[]; askingPrice?: ResolvedAsk; livingArea?: number | null; dwelling?: ReturnType<typeof dwellingContext>; listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   }[];
 };
 type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput };
@@ -685,6 +685,11 @@ function renderRanking(): void {
       }
     } else renderPriceHistory(purchasePrices, false);
     renderPriceHistory(rentalPrices, true);
+    const totals=result.listingTotals;
+    if(totals&&result.dwelling?.scope!=="proposed-or-land-only"){
+      const labels=[totals.bedrooms!=null?totals.bedrooms+" beds":null,totals.bathrooms!=null?totals.bathrooms+" baths":null,totals.squareFeet!=null?totals.squareFeet.toLocaleString("en-US")+" sq ft":null].filter(Boolean);
+      if(labels.length&&!result.dwelling?.combinedBedrooms.value&&!result.dwelling?.combinedBathrooms.value&&!result.dwelling?.combinedArea.value)content.append(element("p","property-facts","Listing-reported total: "+labels.join(" · ")));
+    }
     // The canonical criterion decisions drive every row; presentation cannot
     // turn a source-reported feature into independently verified evidence.
     if (result.dwelling?.scope!=="proposed-or-land-only") {

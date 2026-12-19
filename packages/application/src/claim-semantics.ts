@@ -20,7 +20,7 @@ export function claimSemantic(claim:ClaimKey):string|null {
   if (["price","rental"].includes(claim.category) && ["monthlyrent","advertisedrent","baserent"].includes(key)) return "monthlyRent";
   if (claim.category==="physical") {
     const fields:Record<string,string>={bedrooms:"bedrooms",bathrooms:"bathrooms",squarefeet:"squareFeet",livingarea:"squareFeet",sqft:"squareFeet",
-      garagespaces:"garageSpaces",garagecapacity:"garageSpaces",combinedbedrooms:"combinedBedrooms",combinedbathrooms:"combinedBathrooms",combinedarea:"combinedArea"};
+      garagespaces:"garageSpaces",garagecapacity:"garageSpaces",listingbedrooms:"listingBedrooms",listingbathrooms:"listingBathrooms",listingarea:"listingArea",combinedbedrooms:"combinedBedrooms",combinedbathrooms:"combinedBathrooms",combinedarea:"combinedArea"};
     return Object.hasOwn(fields,key)?fields[key]:null;
   }
   return null;

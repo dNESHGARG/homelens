@@ -96,3 +96,32 @@ test("MCP: whole-property totals are deterministic; main-residence scope and gen
   s=await submit([baths],[bad]);assert.equal(detail(s,"baths").status,"conflicting");
  } finally {await client.close();await server.close();}
 });
+
+test("MCP: detached-unit listing headline survives missing primary fields, exact raw fallback and genuine scope conflicts",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"headline-counts",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try {
+  await client.connect(ct);
+  const p=property("headline");delete p.bedrooms;
+  const physical=(key,value,units)=>({key,label:key,category:"physical",value,units,source:p.source,qualifier:"reported"});
+  p.dossier.claims.push(physical("listingBedrooms",4,"count"),physical("listingBathrooms",3,"count"),physical("listingArea",2298,"sq ft"),{key:"askingPrice",label:"Ask",category:"price",value:1499000,source:p.source,qualifier:"reported"});
+  const beds={id:"beds",userText:"3+ bedrooms",target:"3",field:"bedrooms",comparison:"at-least",threshold:3,importance:"must"};
+  const baths={...beds,id:"baths",field:"bathrooms",userText:"3+ bathrooms"};
+  const area={...beds,id:"area",field:"squareFeet",threshold:2000,userText:"2,000+ sq ft"};
+  const budget={...beds,id:"budget",field:"askingPrice",comparison:"at-most",threshold:1750000};
+  const submit=async(criteria,rawEvidence=[])=>{const r=await client.callTool({name:"submit_home_search",arguments:{properties:[p],criteria,reviewedAt:time,rawEvidence}});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  let s=await submit([beds,baths,area,budget]);
+  assert.equal(detail(s,"beds").actual,4);assert.equal(detail(s,"baths").actual,3);assert.equal(detail(s,"area").actual,2298);
+  assert.equal(detail(s,"budget").status,"verified");assert.equal(s.decisionView.counts.recommended,1);
+  assert.deepEqual(s.results[0].listingTotals,{bedrooms:4,bathrooms:3,squareFeet:2298});
+  assert.match(detail(s,"baths").caveat,/main-residence bathrooms not reported/);
+  s=await submit([beds,{...baths,dwellingScope:"main-residence"}]);assert.equal(detail(s,"baths").status,"unknown");
+  p.dossier.claims=p.dossier.claims.filter(c=>!c.key.startsWith("listing")||c.key==="listingStatus");
+  const raw={evidenceId:"exact-headline",source:p.source,mediaType:"text/plain",completeness:"excerpt",retentionAuthorized:true,contentStatus:"supplied",content:"4 beds · 3 baths · 2,298 sqft"};
+  s=await submit([beds,baths,area,budget],[raw]);assert.equal(detail(s,"baths").actual,3);assert.equal(detail(s,"beds").actual,4);assert.equal(detail(s,"area").actual,2298);
+  assert.equal(s.decisionView.counts.recommended,1);assert.deepEqual(s.results[0].listingTotals,{bedrooms:4,bathrooms:3,squareFeet:2298});assert.equal(s.properties[0].bedrooms,undefined);
+  s=await submit([{...baths,dwellingScope:"main-residence"}],[raw]);assert.equal(detail(s,"baths").status,"unknown");
+  s=await submit([baths],[{...raw,source:{...p.source,url:"https://example.org/other"}}]);assert.equal(detail(s,"baths").status,"unknown");
+  p.dossier.claims.push(physical("listingBathrooms",2,"count"));
+  s=await submit([baths],[raw]);assert.equal(detail(s,"baths").status,"conflicting");assert.equal(s.decisionView.counts.recommended,0);
+ }finally{await client.close();await server.close();}
+});
