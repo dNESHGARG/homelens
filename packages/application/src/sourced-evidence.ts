@@ -239,7 +239,7 @@ export const discoveryCandidateSchema = z.object({
   address: z.string().trim().min(1).max(300),
   publisher: z.string().trim().min(1).max(100),
   recordId: z.string().trim().min(1).max(120),
-  discoveredFields: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
+  discoveredFields: z.array(z.string().trim().min(1).max(80)).max(100).default([]).describe("Actual discovered field names before ranking, including material status, price and identity fields; not just the fields selected for handoff."),
   omittedReason: z.string().trim().min(1).max(500).optional(),
   sourceUrl: sourceSchema.shape.url.optional(),
   observedAt: sourceSchema.shape.observedAt.optional()
@@ -257,7 +257,7 @@ function summarizeDiscovery(
 ) {
   if (!audit) return { status: "not-provided" as const, discovered: null,
     transmitted: properties.length, retained: properties.length,
-    omitted: null, candidates: [] as {address:string; identity:string; disposition:string;
+    omitted: null, candidates: [] as {address:string; identity:string; sourceRecordId:string; disposition:string;
       reason:string|null; discoveredFields:string[]; retainedFields:string[]; missingFields:string[]}[] };
   const mapped = new Map(properties.map(p => [sourceIdentity(p.source), p]));
   const candidates = audit.candidates.map(c => {
@@ -277,16 +277,18 @@ function summarizeDiscovery(
           p[key as keyof typeof p] !== undefined),
       ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key]) ?? [])
     ] : [];
-    const missingFields = c.discoveredFields.filter(key => !retainedFields.includes(key));
-    return { address: c.address, identity, disposition: p ? "retained" : "omitted",
+    const uniqueRetainedFields = [...new Set(retainedFields)];
+    const discoveredFields = [...new Set(c.discoveredFields)];
+    const missingFields = discoveredFields.filter(key => !uniqueRetainedFields.includes(key));
+    return { address: c.address, identity, sourceRecordId:sourceIdentity(c), disposition: p ? "retained" : "omitted",
       reason: p ? null : c.omittedReason ?? "No reason supplied by discovery caller",
-      discoveredFields: c.discoveredFields, retainedFields, missingFields, ...(c.sourceUrl ? {sourceUrl: c.sourceUrl} : {}),
+      discoveredFields, retainedFields:uniqueRetainedFields, missingFields, ...(c.sourceUrl ? {sourceUrl: c.sourceUrl} : {}),
       ...(c.observedAt ? {observedAt: c.observedAt} : {}) };
   });
   const missing = properties.filter(p =>
     !audit.candidates.some(c => c.publisher === p.source.publisher && c.recordId === p.source.recordId));
   for (const p of missing) {
-    candidates.push({address:p.address,identity:p.source.publisher+":"+p.source.recordId,
+    candidates.push({address:p.address,identity:p.source.publisher+":"+p.source.recordId,sourceRecordId:sourceIdentity(p.source),
       disposition:"retained", reason:"Not included in caller discovery manifest",
       discoveredFields:[],retainedFields:[],missingFields:[]});
   }
@@ -345,8 +347,8 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(12).refine(items =>
     new Set(items.map(item => sourceIdentity(item.source))).size === items.length,
     "Each supplied record needs a distinct source identity"),
-  discoveryAudit: discoveryAuditSchema.optional(),
-  discoveryPasses: discoveryPassesSchema.optional(),
+  discoveryAudit: discoveryAuditSchema.describe("Independent manifest of every known candidate identity, full or metadata-only. Mark coverageIncomplete when inventory is partial; do not omit known leads.").optional(),
+  discoveryPasses: discoveryPassesSchema.describe("Actual discovery passes and every encountered identifiable listing, independent of the shortlist; report limited/unavailable passes honestly.").optional(),
   transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
   transactionIntentConfirmedByUser: z.boolean().optional()
 });

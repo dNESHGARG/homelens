@@ -59,6 +59,7 @@ type RankingOutput = {
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
+  discoveryHandoff?: {counts:{reportedIdentities:number;retainedIdentities:number;missingManifest:number;missingPassTrace:number;traceOnly:number;rawSupplied:number;rawOmittedOnly:number;rawNotReported:number};unlinkedEvidence:{evidenceId:string;reason:string}[];records:{sourceRecordId:string;rawStatus:"supplied"|"omitted"|"not-reported";omittedEvidence:{reason:string}[]}[]};
   discoveryReceipt?: {
     traceReported: boolean; marketCoverage: "unknown"; recordedIdentities: number;
     fullRecords: number; metadataOnly: number; reportedPassIdentities: number | null;
@@ -70,7 +71,7 @@ type RankingOutput = {
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
     discovered: number | null; transmitted: number; retained: number; omitted: number | null;
-    candidates: {address:string;identity:string;disposition:string;reason:string|null;
+    candidates: {address:string;identity:string;sourceRecordId?:string;disposition:string;reason:string|null;
       discoveredFields:string[];retainedFields:string[];missingFields:string[];sourceUrl?:string;observedAt?:string}[];
   };
   decisionView?: ReturnType<typeof buildDecisionView> & {counts:{discovered?: number | null; handedOff?: number; distinctSourceIdentities?: number; deduplicatedHomes?: number | null; resolvedProperties?:number; unresolvedIdentities?:number}};
@@ -950,7 +951,15 @@ function renderRanking(): void {
       const inner = element("div", "evidence-body");
       inner.append(element("p", "", "Discovery identity: " + candidate.identity));
       if (candidate.reason) inner.append(element("p", "", "Handoff reason: " + candidate.reason));
+      const sourceHandoff = ranking.discoveryHandoff?.records.find(r=>r.sourceRecordId===candidate.sourceRecordId);
+      if (sourceHandoff) {
+        const omissionReasons = [...new Set(sourceHandoff.omittedEvidence.map(e=>e.reason))];
+        inner.append(element("p", "", "Original source evidence: " +
+          (sourceHandoff.rawStatus==="supplied"?"supplied":sourceHandoff.rawStatus==="omitted"?"omission recorded":"not reported") +
+          (omissionReasons.length?" · "+omissionReasons.join(", "):"")));
+      }
       const result = ranking.results.find(r =>
+        candidate.sourceRecordId ? JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===candidate.sourceRecordId :
         r.decision.property.provider + ":" + r.decision.property.sourceId === candidate.identity);
       if (result) {
         inner.append(element("p", "", "Current fit: " + result.eligibility));
@@ -999,6 +1008,16 @@ function renderRanking(): void {
       if (receipt.unreportedPassKinds.length) coverage.append(element("p", "helper",
         "Unreported search passes: " + receipt.unreportedPassKinds.join(", ")));
     } else coverage.append(element("p", "helper", "Individual search passes were not reported."));
+    const handoff = ranking.discoveryHandoff;
+    if (handoff) {
+      const c = handoff.counts;
+      coverage.append(element("p", "helper", "Original source evidence: " + c.rawSupplied +
+        " supplied · " + c.rawOmittedOnly + " omission recorded · " + c.rawNotReported + " not reported (of " + c.retainedIdentities + " retained source records)."));
+      if (c.missingManifest || c.missingPassTrace || c.traceOnly || handoff.unlinkedEvidence.length)
+        coverage.append(element("p", "property-warning", "Handoff gaps: " + c.missingManifest +
+          " missing manifest entries · " + c.missingPassTrace + " without pass trace · " + c.traceOnly +
+          " traced but not saved · " + handoff.unlinkedEvidence.length + " unlinked evidence entries."));
+    }
     auditBody.prepend(coverage);
   }
   auditPanel.append(auditBody);

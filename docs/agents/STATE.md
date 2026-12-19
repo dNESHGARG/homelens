@@ -60,3 +60,6 @@ HL-025 live follow-up on #59: saved exact Listed price alias/label now maps to a
 
 ## HL-026 benchmark handoff (2026-12-19 PT)
 Owner approved #59; HL-025 merged into develop at a0d5eb1 and #52 closed. Latest screenshot demonstrated grouped checks, visible criteria, asking price, status conflict safeguards; incomplete market discovery and positive live cross-source grouping remain #55. HL-026 #53 adds a frozen synthetic nine-record cross-format MCP benchmark and adversarial/legacy replay. Live HomeLens-only acceptance is still pending; see benchmarks/hl026/README.md. No runtime or provider change.
+
+## HL-027 ordinary discovery handoff (2026-12-19 PT)
+Owner approved #60 merge at 67ff9eb after 221/221 tests and latest live screenshot (12 source records, 10 resolved properties, 2 unresolved, 2 recommended; manifest incomplete, no cross-source positive grouping). #55 remains P0. Candidate change condenses shared host instructions, prioritizes full records + independent manifest + authorized raw evidence/omission, adds a per-identity saved-revision handoff receipt and compact existing audit display. No new supplier, data fetch, positive evidence promotion or cross-search persistence; explicit new searches remain independent. The focused synthetic MCP repair regression passes. Live evidence delivery/host behavior not yet demonstrated.
