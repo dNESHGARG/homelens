@@ -31,7 +31,9 @@ type Workspace = {
   phase: "collecting" | "ready" | "partial";
   discoveryLimitation?: string;
 };
-const sessions = createMemoryWorkspaceRepository<Workspace & { snapshot: ReturnType<typeof output> }>();
+const sessions = createMemoryWorkspaceRepository<Workspace & { snapshot: ReturnType<typeof output> }>(
+  process.env.HOMELENS_PUBLIC_DEMO === "1" ? {capacity: 20} : {}
+);
 type DossierClaim = z.infer<typeof dossierClaimSchema>;
 function enrichesFeatureWording(older:DossierClaim,newer:DossierClaim):boolean {
   return older.category==="feature" && newer.category==="feature" &&

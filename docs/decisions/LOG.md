@@ -146,3 +146,6 @@ Separate listing headline totals from both primary dwelling and explicitly combi
 
 ### Exact priced terminal labels
 Recognize anchored "Sold for $amount" as terminal status without treating the amount as an ask. Same-record exact terminal raw reports can prevent active recommendations; competing current active and terminal reports remain conflicting until resolved by attributable chronology. Retain earlier asking amounts as history, not comparable current offers.
+
+### Hosted reviewer demo on Render
+Keep Express and the existing MCP/UI contract; use one isolated Node web service with explicit anonymous-demo opt-in, provider hostname and origin guards, process-wide request bounds, and smaller in-memory workspace capacity. No new database or provider expenditure. Owner chose Render rather than upgrading the existing Cloudflare account or installing Docker. User data remains ephemeral and the hosted demo is not a public-directory approval or production-scale security claim.

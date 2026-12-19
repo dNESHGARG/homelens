@@ -3,8 +3,11 @@ import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { ErrorRequestHandler, Request, Response } from "express";
 import { createHomeLensServer } from "./server.ts";
 import { loadServerConfig } from "./config.ts";
+import { hostedDemoConfig, hostedDemoGuards } from "./public-demo.ts";
 
 const { host, port } = loadServerConfig();
+const publicDemo = hostedDemoConfig();
+if (process.env.RENDER === "true" && !publicDemo) throw new Error("Render requires explicit public demo configuration");
 // Bounded transport envelope, including JSON escaping and legacy properties.
 const app = createMcpExpressApp({ host, jsonLimit: "2mb" });
 // Parser errors may carry the submitted body. Never log or echo it.
@@ -19,6 +22,15 @@ app.use(rejectInvalidBody);
 app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok", service: "homelens-mcp" });
 });
+
+if (publicDemo) {
+  app.get("/.well-known/openai-apps-challenge", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (publicDemo.challenge === undefined) { res.sendStatus(404); return; }
+    res.type("text/plain").send(publicDemo.challenge);
+  });
+  app.use("/mcp", ...hostedDemoGuards(publicDemo.hostname));
+}
 
 app.all("/mcp", async (req: Request, res: Response) => {
   const server = createHomeLensServer();
