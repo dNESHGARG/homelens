@@ -5,6 +5,7 @@
 | Product definition & scope | [Product spec](docs/product/SPEC.md) |
 | Differentiation against ordinary ChatGPT | [Product positioning](docs/product/DIFFERENTIATION.md) |
 | Controlled benchmark protocol | [Baseline evaluation](docs/quality/BASELINE-BENCHMARK.md) |
+| Property explorer UX | [UX brief](docs/product/EXPLORER_UX.md) |
 | User journeys | [Journeys](docs/product/JOURNEYS.md) |
 | System architecture | [Architecture](docs/architecture/OVERVIEW.md) |
 | Source-independent raw evidence pipeline | [Ingestion architecture](docs/architecture/INGESTION.md) |

@@ -1,3 +1,4 @@
+import { reportedPriceAmount } from "./asking-price.ts";
 import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
@@ -112,7 +113,7 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       let unit=claim.units?.trim().toUpperCase();
       if(key==="livingArea"||key==="combinedArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
       else if(physicalKeys.has(key))unit=unit===undefined||/^(COUNT|BEDS|BEDROOMS|BATHS|BATHROOMS|SPACES)$/.test(unit)?"count":unit;
-      add({key,value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
+      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,claim.units)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
         qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":claimSemantic(claim)==="statusConflict"?"explicit-conflict":undefined,locator:{kind:"claim",index}});
     });
     for(const evidenceId of record.evidenceIds){

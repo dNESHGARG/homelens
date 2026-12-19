@@ -1,3 +1,4 @@
+import { decisionIdentity } from "./decision-view.ts";
 import { reconcileEvidence } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
@@ -47,7 +48,7 @@ function output(id: string, workspace: Workspace) {
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
-  const ranked = buildRankedSourcedProperties(input,reconciliation.guards);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -219,24 +220,22 @@ function output(id: string, workspace: Workspace) {
     });
   });
   const recommended = (view.orders["best-match"] ?? []).map(id => {
-    const match = ranked.structuredContent.results.find(r =>
-      JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===id)!;
+    const match = ranked.structuredContent.propertyResults.find(r => decisionIdentity(r)===id)!;
     return match.decision.property.address+" ("+match.eligibility+
       (dwellingDescription(match.dwelling) ? "; "+dwellingDescription(match.dwelling) : "")+
       match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
       (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+match.askingPrice.amount+"; currency unknown, not comparable" : ", asking price unresolved")+")";
   });
-  const value = view.valuePick ? ranked.structuredContent.results.find(r =>
-    JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===view.valuePick) : undefined;
+  const value = view.valuePick ? ranked.structuredContent.propertyResults.find(r => decisionIdentity(r)===view.valuePick) : undefined;
   const decisionSummary = { revision:workspace.revision, phase:workspace.phase,
     text:view.presentation.summary + "\n" + (workspace.phase==="partial"?"Partial discovery. ":"") +
       receipt.fullRecords+" full source records retained; "+(receipt.traceReported?receipt.reportedPassIdentities+" caller-reported source identities.":"discovery totals unknown.")+
-      " Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
+      " "+identityResolution.resolvedGroupCount+" resolved property groups; "+identityResolution.unresolvedRecordCount+" unresolved source identities. Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
   return {
     content: [{ type: "text" as const, text:
       "USER-FACING CANONICAL SUMMARY (use this text as the basis of the response; do not add a separate shortlist from discovery):\n"+decisionSummary.text+"\nEND CANONICAL SUMMARY.\n"+
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
-      ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " sourced properties retained. " +
+      ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " source records retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
       ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+

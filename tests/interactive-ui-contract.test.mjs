@@ -79,7 +79,8 @@ test("the widget loads an external stylesheet with a single canonical compact la
   assert.doesNotMatch(css,/\/\* Precise, dense controls|\/\* HL-013 audit fix/);
   assert.equal((css.match(/\.criteria-disclosure\.criteria-compact \.compact-evidence-row\s*\{/g) ?? []).length,2);
   assert.match(css,/align-items:flex-start/);
-  assert.match(css,/scroll-snap-type:x proximity/);
+  assert.match(css,/grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,150px\),1fr\)\)/);
+  assert.match(src,/groupResearchChecks\(unresolved\)/);
   assert.match(src,/Research & next steps/);
   assert.match(src,/Homes found & saved/);
 });
@@ -107,7 +108,8 @@ test("ranked cards render named read-only criterion checklist rows with text and
 
 test("recommended cards and briefing use canonical decision projection with explicit filter and revision metadata",()=>{
   assert.match(src,/const recommended = view \? fromIds\(view\.orders\[activeSort\]/);
-  assert.match(src,/const best = recommended\.slice\(0, 2\)/);
+  assert.doesNotMatch(src,/const best = recommended\.slice\(0, 2\)/);
+  assert.match(src,/view\?\.presentation\?\.headline/);
   assert.match(src,/activePropertyGroup = response\.decisionView\?\.presentation\?\.defaultGroup/);
   assert.match(src,/activePropertyGroup=chooseGalleryGroup/);
   assert.match(src,/Why not recommended/);

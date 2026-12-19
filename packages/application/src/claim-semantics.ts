@@ -8,8 +8,15 @@ export function claimSemantic(claim:ClaimKey):string|null {
     if (["listingstatus","marketstatus"].includes(key) || (claim.category==="market" && key==="status")) return "listingStatus";
     if (["statusconflict","listingstatusconflict","marketstatusconflict"].includes(key)) return "statusConflict";
   }
-  if (claim.category==="price" && (["askingprice","listprice","listingprice"].includes(key) ||
-      (key==="price" && ["listedprice","askingprice","listprice","listingprice"].includes(semanticKey(claim.label??""))))) return "askingPrice";
+  // The host may use an explicit price label with a generic key or different
+  // non-rental category. An exact label is evidence of semantics, not an
+  // inferred value; do not override a contradictory historical/cost key.
+  const askingKeys=["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"];
+  const label=semanticKey(claim.label??"");
+  const nonAsk=/(sold|saleprice|previous|prior|original|historic|estimate|valuation|tax|fee|rent|deposit|cost|hoa|assessment|reduction|per|persqft)/;
+  if (["price","other","market"].includes(claim.category) &&
+      !nonAsk.test(key) && !nonAsk.test(label) &&
+      (askingKeys.includes(key)||askingKeys.includes(label))) return "askingPrice";
   if (["price","rental"].includes(claim.category) && ["monthlyrent","advertisedrent","baserent"].includes(key)) return "monthlyRent";
   if (claim.category==="physical") {
     const fields:Record<string,string>={bedrooms:"bedrooms",bathrooms:"bathrooms",squarefeet:"squareFeet",livingarea:"squareFeet",sqft:"squareFeet",
@@ -30,12 +37,12 @@ export function marketValue(value:unknown):MarketValue|null {
   const v=value.trim().toLowerCase().replace(/[–—-]/g," ").replace(/\s+/g," ");
   if(/^(for sale (?:or|and) rent|for rent (?:or|and) sale)$/.test(v))return "both-reported";
   if(/^(for sale|active sale|listed for sale|active for sale)$/.test(v))return "sale-reported";
-  if(/^(for rent|available for rent|for lease|active rental|active for rent)$/.test(v))return "rental-reported";
+  if(/^(for rent|listed for rent|available for rent|for lease|active rental|active for rent)$/.test(v))return "rental-reported";
   if(/^(active|currently listed)$/.test(v))return "active-reported";
   if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
   if(/^(sold|closed)(?:\s+(?:(?:on\s+)?\d{4}\s\d{2}\s\d{2}|[a-z]+\s+\d{4}))?$/.test(v))return "sold";
-  if(/^(off market|not listed|removed|withdrawn|expired)$/.test(v))return "off-market";
-  if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale)$/.test(v))return "unknown";
+  if(/^(off market|not listed|removed|listing removed|withdrawn|expired)$/.test(v))return "off-market";
+  if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale|coming soon)$/.test(v))return "unknown";
   return null;
 }
 export const MARKET_STATUS_RESEARCH_ID="__homelens_market_status__";

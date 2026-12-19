@@ -48,3 +48,12 @@ Owner approved #56 after exact 195-byte SHA-256 match, ten observations and unkn
 ## HL-024 development handoff (2026-12-18 PT)
 
 Owner approved #57 merge at 6254e43 after 51/51 source membership audit; #55 promoted P0 for end-to-end ordinary raw/identity handoff, positive live grouping still untested. HL-024 #51 adds scope-aware attributed reconciliation and negative guards on existing recommendations, criteria and value; canonical grouped projection/UI follows #52. No provider or paid model. Live HL-024 acceptance pending.
+
+## HL-025 development handoff (2026-12-18 PT)
+Owner approved #58 squash merge at ef834db. #55 expanded with native ChatGPT same-prompt variation and status/price handoff observations; remains P0. HL-025 #52 candidate adds canonical grouped cards and ranking plus source record drilldown; original source decisions remain for audit, no positive cross-source field promotion. 212 tests passed, typecheck, widget build and packaging passed. Live host and layout acceptance pending; no claim of complete market coverage.
+
+HL-027 supplier routing follow-up (on PR #59): dedicated optional supplier-selection skill; native-only fallback, authorized complementary suppliers, explicit restriction, no named supplier suggestions. Direct MCP search contract carries matching routing rules. Live host adherence and raw/identity handoff under #55 still open; other HL-025 acceptance issues are unchanged.
+
+HL-025 live correction on #59: group research rows by exact source record, wrap requirements, remove repeated property summary and marketing copy, normalize explicit saved asks under other category and strict formatted numeric amounts, preserve 3.5 baths/zero garage and same-record typed omissions, flag contradictory numeric evidence, recognize listed-for-rent/coming-soon/listing-removed statuses. Do not promote historical or unrelated observations. Host-only facts must be attached before narrative; ordinary handoff and positive live identity grouping still pending #55.
+
+HL-025 live follow-up on #59: saved exact Listed price alias/label now maps to asking price, including explicitly labeled non-rental market/other claims; contradictory sold/fee/historical keys stay excluded. Canonical summary and cards distinguish reported full bathrooms from stated total and correct singular check label. Live retest pending.

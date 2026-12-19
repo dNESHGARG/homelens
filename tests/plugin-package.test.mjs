@@ -71,6 +71,7 @@ test("remote and local packaging retain a single identity, skill and shared work
       assert.deepEqual(Object.keys(mcp.mcpServers), ["homelens"]);
       assert.equal(mcp.mcpServers.homelens.url, endpoint ?? "http://127.0.0.1:8787/mcp");
       assert.ok(existsSync(join(dest, plugin.extensions["com.openai"].onboardingSkill)));
+      assert.equal(readFileSync(join(dest,"skills/supplier-selection/SKILL.md"),"utf8"),readFileSync(file("skills/supplier-selection/SKILL.md"),"utf8"));
       assert.equal(readFileSync(join(dest, "skills/home-search/references/search-contract.md"), "utf8"),
         readFileSync(file("skills/home-search/references/search-contract.md"), "utf8"));
     }
@@ -102,4 +103,26 @@ test("direct MCP connection gets the same contract as packaged skill without sta
     assert.match(contract,/canonical snapshot/);
     assert.doesNotMatch(readFileSync(new URL("../clients/chatgpt/index.html",import.meta.url),"utf8"),/Enhanced preview/);
   } finally { await client.close(); await server.close(); }
+});
+
+
+test("optional supplier selection remains separate, provider-neutral and native-fallback safe", () => {
+  const home = readFileSync(file("skills/home-search/SKILL.md"),"utf8");
+  const supplier = readFileSync(file("skills/supplier-selection/SKILL.md"),"utf8");
+  const contract = readFileSync(file("skills/home-search/references/search-contract.md"),"utf8");
+  assert.match(supplier,/^---\nname: supplier-selection\n/m);
+  assert.match(home,/\.\.\/supplier-selection\/SKILL\.md/);
+  for (const text of [home,supplier,contract]) {
+    assert.doesNotMatch(text,/Zillow|Redfin/i);
+    assert.match(text,/native discovery/i);
+    assert.match(text,/authorized/i);
+  }
+  for (const text of [supplier,contract]) {
+    assert.match(text,/supplier-only/i);
+    assert.match(text,/fallback/i);
+    assert.match(text,/discoveryPasses|discovery pass/i);
+    assert.match(text,/neither/i);
+  }
+  assert.match(contract,/SOURCE SELECTION \(OPTIONAL SUPPLIERS\)/);
+  assert.match(supplier,/does not grant|does not require|does not.*enumerates/i);
 });

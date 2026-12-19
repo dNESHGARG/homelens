@@ -1,5 +1,5 @@
 import { claimSemantic } from "../../packages/application/src/claim-semantics.ts";
-import { isAskingPrice } from "../../packages/application/src/asking-price.ts";
+import { isAskingPrice, reportedPriceAmount } from "../../packages/application/src/asking-price.ts";
 /** Presentation-only normalization of attributed property claims.
  * Never upgrades a listing report into independently verified physical evidence.
  * No DOM, server state, network access, or implicit currency inference.
@@ -89,7 +89,7 @@ export function groupReportedPrices<T extends PropertyClaim>(claims: readonly T[
   for (const claim of claims) {
     if (typeof claim.value === "boolean") continue;
     if (typeof claim.value === "number" && (!Number.isFinite(claim.value) || claim.value <= 0)) continue;
-    if (typeof claim.value === "string" && !moneyInText.test(claim.value)) continue;
+    if (typeof claim.value === "string" && !moneyInText.test(claim.value) && reportedPriceAmount(claim.value,claim.units)===null) continue;
     if (isAskingPrice(claim))
       purchase.push(claim);
     else if (claimSemantic(claim)==="monthlyRent")
@@ -104,4 +104,17 @@ export type ResearchIdentity = { propertySourceId: string; propertyPublisher: st
 export function sameResearchIdentity(a: ResearchIdentity, b: ResearchIdentity): boolean {
   return a.propertySourceId === b.propertySourceId &&
     a.propertyPublisher === b.propertyPublisher && a.criterionId === b.criterionId;
+}
+
+
+/** Group research rows by exact source identity, never by address text. */
+export function groupResearchChecks<T extends ResearchIdentity>(checks:readonly T[]):T[][] {
+  const groups=new Map<string,T[]>();
+  for(const check of checks){
+    const key=JSON.stringify([check.propertyPublisher,check.propertySourceId]);
+    const group=groups.get(key)??[];
+    if(!group.some(existing=>sameResearchIdentity(existing,check)))group.push(check);
+    groups.set(key,group);
+  }
+  return [...groups.values()];
 }

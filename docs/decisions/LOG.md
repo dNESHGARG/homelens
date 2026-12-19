@@ -101,3 +101,14 @@ Owner approved moving on after synthetic HL-022 live acceptance and merging #56.
 
 ### HL-024 reconciliation policy and input coverage gate
 Owner approved #57 merge and promoted ordinary discovery handoff #55 to P0. Keep distinct explicit dated historical events, retain uncertain and conflicting current evidence, never order by crawl time. Allow only compatible same-event fully dated forward transitions; negative guards veto recommendations or value/fit support, no source fact replacement or implicit cross-source upgrades.
+
+### HL-025 — canonical candidate projection
+Owner approved #58 merge and proceeding to #52. Rank one conservative representative for each resolved property, keep unresolved records separately labeled, and use the same canonical property IDs for group/order/summary and widget. Preserve source records and event history; do not create a synthetic composite with facts from different events. Native ChatGPT discovery variability is separately tracked in #55; controlled replay validates deterministic processing, not search coverage.
+
+### HL-027 — separate optional supplier selection
+Owner requested a dedicated skill to choose other suppliers only when available, otherwise rely on ChatGPT discovery. Remove named supplier suggestions from ordinary search instructions; use one bundled supplier-selection skill plus direct-MCP fallback policy. Explicit source restrictions win. Keep one HomeLens workspace and source-attributed input contract; no automatic supplier installation or direct API integration. Live with/without-supplier behavior remains unverified.
+
+### HL-025 live corrections
+Group missing requirements per property/source identity without dropping individual research evidence. Compact visible criteria and remove duplicate property brief. Strict explicit asking-price aliases and exact numeric text are normalized in derived views, never mutate dossier claims, infer currency or promote historical sale/fee. Same-record current typed numeric fields can fill omissions, distinct contradictory physical reports remain unresolved. Reported status aliases preserve historical qualifiers. The canonical revision is the sole source of displayed facts; live host adherence remains a release gate.
+
+HL-025 follow-up: exact Listed price label/key recognized even when the caller category is market/other; contradictory cost/history semantics remain excluded. Preserve stated count, full and half bathrooms as distinct dimensions, not an inferred total.
