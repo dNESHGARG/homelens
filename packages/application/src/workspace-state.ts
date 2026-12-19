@@ -1,3 +1,4 @@
+import type { RawEvidenceLedger } from "./raw-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 type Property = SourcedRankingInput["properties"][number];
 type Criterion = SourcedRankingInput["criteria"][number];
@@ -11,6 +12,7 @@ export const sourceIdentity = (source: {publisher:string;recordId:string}): stri
   JSON.stringify([source.publisher, source.recordId]);
 
 export interface CanonicalWorkspaceState {
+  rawEvidence: RawEvidenceLedger;
   records: Record<string, PropertyEntity>;
   recordOrder: string[];
   observations: Record<string, Claim>;
@@ -21,10 +23,11 @@ export interface CanonicalWorkspaceState {
 
 /** Normalize once at the ingestion / commit boundary. No duplicated mutable
  * ranking, eligibility or criterion outcome lives in the domain state. */
-export function normalizeWorkspace(input: SourcedRankingInput): CanonicalWorkspaceState {
+export function normalizeWorkspace(input: SourcedRankingInput, rawEvidence: RawEvidenceLedger = []): CanonicalWorkspaceState {
   const { properties, criteria, ...context } = structuredClone(input);
   return {
     context,
+    rawEvidence: structuredClone(rawEvidence),
     records: Object.fromEntries(properties.map(({dossier,...property}) => [
       sourceIdentity(property.source),
       dossier ? { ...property, dossier: { ...Object.fromEntries(Object.entries(dossier).filter(([key]) => key !== "claims")) } } : property

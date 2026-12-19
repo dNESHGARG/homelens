@@ -1,3 +1,4 @@
+import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
@@ -248,6 +249,7 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
+      rawEvidenceReceipt: rawEvidenceReceipt(workspace.state.rawEvidence),
       evidenceGaps,
       handoffWarnings,
       marketStatusAudit,
@@ -263,7 +265,8 @@ function output(id: string, workspace: Workspace) {
  * The caller still owns authorized discovery; its reported manifest is not a
  * market coverage guarantee. Do not publish a collecting or intermediate row. */
 export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
-  discoveryLimitation: z.string().trim().min(1).max(300).optional()
+  discoveryLimitation: z.string().trim().min(1).max(300).optional(),
+  rawEvidence: rawEvidenceBatchSchema.optional()
 }).strict();
 
 function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankingInput): string[] {
@@ -287,10 +290,11 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
 }
 
 export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>) {
-  const { discoveryLimitation, ...input } = submitHomeSearchInputSchema.parse(raw);
+  const { discoveryLimitation, rawEvidence, ...input } = submitHomeSearchInputSchema.parse(raw);
+  const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = {state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
+  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
     revision: 1, attempts: [], phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
@@ -351,6 +355,7 @@ const attachClaim = z.object({
   propertyPublisher: z.string().trim().min(1),
   claim: dossierClaimSchema
 }).strict();
+const appendRaw = z.object({type:z.literal("append-raw-evidence"), entries:rawEvidenceBatchSchema.min(1)}).strict();
 const recordAttempt = z.object({
   type: z.literal("record-investigation-attempt"),
   propertySourceId: z.string().trim().min(1),
@@ -368,7 +373,7 @@ const appendDiscovery = z.object({
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -409,8 +414,11 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   let phase = current.phase;
   let discoveryLimitation = current.discoveryLimitation;
   const attempts = clone(current.attempts);
+  let rawEvidence = clone(current.state.rawEvidence);
   for (const operation of operations) {
-    if (operation.type === "complete-discovery") {
+    if (operation.type === "append-raw-evidence") {
+      rawEvidence = appendRawEvidence(rawEvidence, operation.entries);
+    } else if (operation.type === "complete-discovery") {
       phase = operation.limitation ? "partial" : "ready";
       discoveryLimitation = operation.limitation;
     } else if (operation.type === "add") {
@@ -525,6 +533,6 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
     }
   }
   const valid = accumulatedRankingInputSchema.parse(next);
-  return { state: normalizeWorkspace(valid), originalCriteria: current.originalCriteria,
+  return { state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
     revision: current.revision + 1, attempts, phase, discoveryLimitation };
 }
