@@ -40,3 +40,7 @@ Owner also approved a website-like HomeLens explorer direction: one logical work
 ## HL-022 development handoff (2026-12-18 PT)
 
 Owner approved proceeding; #54 merged at be9806b. Explicit synthetic live handoff passed, ordinary-search raw transmission gap tracked in #55. HL-022 #49 adds bounded deterministic source-linked observations and diagnostics, no ranking change or identity resolution yet; ordinary-search handoff and host fullscreen validation still pending. Next #50 after owner review.
+
+## HL-023 development handoff (2026-12-18 PT)
+
+Owner approved #56 after exact 195-byte SHA-256 match, ten observations and unknown patio. Merged at abf3e9f; #55 ordinary raw handoff and #52 pricing narrative divergence remain separate. HL-023 #50 adds bounded conservative property/unit and listing-event groups with ambiguity diagnostics, without changing legacy source-ranked cards. Next #51 reconciliation, then #52 canonical explorer; no live HL-023 acceptance yet.

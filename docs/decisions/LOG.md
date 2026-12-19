@@ -95,3 +95,6 @@ HomeLens-only live audit (other property plugins uninstalled) retained 67 source
 
 ### HL-021 acceptance split / HL-022 increment
 Owner approved separating ordinary-search handoff (#55) from validated ingestion; #54 merged. HL-022 extracts bounded reported observations without promoting them to ranking inputs before identity/reconciliation. No arbitrary narrative inference or paid inference.
+
+### HL-023 conservative scoped identity
+Owner approved moving on after synthetic HL-022 live acceptance and merging #56. Require explicit unit or single-home scope at a compatible street/locality, never bare-address merging; veto conflicting parcel/location evidence. Keep namespaced listing events, unresolved associations and original sources separate. Do not promote grouped observations to ranking until reconciliation and canonical decision projection.
