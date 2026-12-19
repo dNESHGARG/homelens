@@ -4,7 +4,7 @@ import type { ThresholdReport } from "./evidence-reconciliation.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
 import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
-import { evaluatePropertyQuality } from "../../data/src/property-quality.ts";
+import { evaluatePropertyQuality, validPropertyNumber } from "../../data/src/property-quality.ts";
 
 /**
  * A property decision is NOT a listing-availability decision.
@@ -13,7 +13,7 @@ import { evaluatePropertyQuality } from "../../data/src/property-quality.ts";
  */
 export type NumericField = "bedrooms" | "bathrooms" | "squareFeet" | "lotSize" | "garageSpaces" | "yearBuilt" | "askingPrice";
 export type PropertyCriterion =
-  | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number })
+  | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number; dwellingScope?: "whole-property" | "main-residence" })
   | (DecisionCriterion & { field: "viewDescription" | "availability" | "qualitative"; comparison: "requires-verification" });
 
 export interface PropertyCriterionResult {
@@ -21,6 +21,7 @@ export interface PropertyCriterionResult {
   status: "verified" | "contradicted" | "conflicting" | "unknown";
   actual?: number;
   exactValueUnresolved?: boolean;
+  caveat?: string;
   reportStatus?: "source-reported-support" | "source-reported-refutation" | "conflicting-reports" | "descriptive-report";
   featureReports?: NonNullable<PropertyRecord["reportedFeatures"]>;
   explanation: string;
@@ -71,13 +72,19 @@ function validCriterion(c: PropertyCriterion): void {
     throw new Error("Invalid criterion threshold");
 }
 
+export type ScopedNumericEvidence = Partial<Record<"bedrooms"|"bathrooms"|"squareFeet", {
+  status:"reported"|"unknown"|"conflicting"; value?:number; source?:PropertyEvidence<number>["source"]; caveat:string
+}>>;
+
 export function evaluatePropertyDecision(
   input: PropertyRecord,
   criteria: readonly PropertyCriterion[],
   fetchedAt?: string,
   reconciledConflicts: readonly string[] = [],
   thresholdReports: Readonly<Record<string,ThresholdReport[]>> = {},
-  askingPrice?: ResolvedAsk
+  askingPrice?: ResolvedAsk,
+  scoped: ScopedNumericEvidence = {},
+  bathroomCaveat?: string
 ): PropertyDecision {
   for (const criterion of criteria) validCriterion(criterion);
   const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
@@ -96,6 +103,23 @@ export function evaluatePropertyDecision(
     if (quarantined) {
       details.push({ criterion, status: "unknown", explanation: "Property identity failed data validation",
         evidence: [], nextAction: "Verify property identity" });
+      continue;
+    }
+    // Explicit combined counts describe the whole property, not the main home.
+    // Only an explicit main-residence criterion excludes these facts.
+    if(criterion.comparison!=="requires-verification" && criterion.dwellingScope!=="main-residence" &&
+      (field==="bedrooms"||field==="bathrooms"||field==="squareFeet") && scoped[field]){
+      const total=scoped[field]!;
+      const combinedKey=field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea";
+      if(total.status!=="reported"||reconciledConflicts.includes(combinedKey)||total.value===undefined||!validPropertyNumber(field,total.value)||!total.source){
+        details.push({criterion,status:total.status==="conflicting"||reconciledConflicts.includes(combinedKey)?"conflicting":"unknown",
+          explanation:"Combined property "+field+" unresolved",evidence:[],nextAction:"Reconcile whole-property source counts"});
+      }else{
+        const observation=evidenceFor(field,criterion,{value:total.value,source:total.source});
+        evidence.push(observation);
+        details.push({criterion,status:observation.polarity==="supports"?"verified":"contradicted",actual:total.value,
+          evidence:[observation],explanation:"Whole-property total: "+observation.explanation,caveat:total.caveat});
+      }
       continue;
     }
     if(criterion.comparison!=="requires-verification" && reconciledConflicts.includes(field) && !invalidFields.includes(field)){
@@ -188,7 +212,8 @@ export function evaluatePropertyDecision(
     const observation = evidenceFor(numericField, numericCriterion, fieldEvidence);
     evidence.push(observation);
     details.push({ criterion, status: observation.polarity === "supports" ? "verified" : "contradicted",
-      actual: fieldEvidence.value, explanation: observation.explanation, evidence: [observation] });
+      actual: fieldEvidence.value, explanation: observation.explanation, evidence: [observation],
+      ...(numericField==="bathrooms"&&bathroomCaveat?{caveat:bathroomCaveat}:{}) });
   }
 
   const assessed = assessDecision(criteria, evidence);

@@ -487,3 +487,5 @@ body:not(.workspace-ready) .top{margin-bottom:0}
 #results.ranked-explorer .property-eligibility{width:fit-content}
 #results.ranked-explorer .property-opportunity{width:fit-content}
 #results.ranked-explorer .criteria-disclosure.criteria-compact .evidence-headline{flex:1;justify-content:space-between}
+
+.property-checklist-caveat{color:var(--warn)}

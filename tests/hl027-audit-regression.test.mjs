@@ -48,20 +48,20 @@ test("bounded supported fragments, type and identifiers extract with attributabl
   assert.equal(deterministicEvidenceExtractor.extract(envelope(s,"bad",content)).observations.length,0,content);
  }
 });
-test("host assessments establish fit; exact breakdown conflicts and partial unspecified are not three baths",()=>{
+test("host assessments establish fit; source-stated totals and bathroom equivalents stay distinct",()=>{
  const a=property("a");a.dossier.claims.push(claim(a.source,"fullBathrooms",2),claim(a.source,"halfBathrooms",1));
  a.dossier.claims.push(assessment(a.source,criteria[3],"supports","Patio & porch: Patio"));
  let s=submit([a],[envelope(a.source,"patio","Patio & porch: Patio")]);
  assert.equal(detail(s.results[0],"requirement-4").status,"verified");
- assert.equal(detail(s.results[0],"baths").status,"conflicting");
- assert.equal(s.decisionView.counts.recommended,0);assert.equal(s.decisionView.groups.unverified.length,1);
+ assert.equal(detail(s.results[0],"baths").status,"verified");assert.match(detail(s.results[0],"baths").caveat,/2 full, 1 half/);
+ assert.equal(s.decisionView.counts.recommended,1);
  assert.equal(s.properties[0].bathrooms,3);assert.equal(s.reconciliation.groups[0].physical.bathroomBreakdowns[0].equivalent,2.5);
  const b=property("b");delete b.bathrooms;b.dossier.claims.push(claim(b.source,"fullBathrooms",2),claim(b.source,"halfBathrooms",1));
  s=submit([b],[envelope(b.source,"p","spacious covered backyard patio")]);
  assert.equal(detail(s.results[0],"baths").actual,2.5);assert.equal(detail(s.results[0],"baths").status,"contradicted");
  assert.equal(s.results[0].dwelling.bathroomEquivalentDerived,true);assert.equal(s.decisionView.groups["known-mismatch"].length,1);
  const c=property("c");c.dossier.claims.push(claim(c.source,"fullBathrooms",2),claim(c.source,"partialBathrooms",1));
- s=submit([c]);assert.equal(detail(s.results[0],"baths").status,"conflicting");assert.equal(s.decisionView.counts.recommended,0);
+ s=submit([c]);assert.equal(detail(s.results[0],"baths").status,"verified");assert.match(detail(s.results[0],"baths").caveat,/partial/);assert.equal(s.decisionView.counts.recommended,0);
  const d=property("d");d.dossier.claims.push(assessment(d.source,criteria[3],"supports","Patio & porch: Patio"));
  s=submit([d]);assert.equal(detail(s.results[0],"requirement-4").status,"verified");assert.equal(s.decisionView.counts.recommended,1);
  d.dossier.claims.push(assessment(d.source,criteria[3],"refutes","No patio"));
@@ -210,10 +210,10 @@ test("real MCP: named views use only exact source assessments; no landmark-speci
   assert.equal(s.decisionView.counts.recommended,0);
  }finally{await client.close();await server.close();}
 });
-test("reported total of three with two full and one unspecified partial is not a confirmed minimum of three",()=>{
+test("reported total of three with two full and one unspecified partial meets stated count with caveat",()=>{
  const p=property("bath-regression");p.dossier.claims.push(assessment(p.source,criteria[3],"supports","Covered patio"),
  claim(p.source,"fullBathrooms","2","other"),claim(p.source,"partialBathrooms","1","other"));
- const s=submit([p]);assert.equal(detail(s.results[0],"baths").status,"conflicting");
- assert.equal(s.decisionView.counts.recommended,0);
+ const s=submit([p]);assert.equal(detail(s.results[0],"baths").status,"verified");assert.match(detail(s.results[0],"baths").caveat,/2 full, 1 partial/);
+ assert.equal(s.decisionView.counts.recommended,1);
  assert.equal(s.results[0].dwelling.fullBathrooms,2);assert.equal(s.results[0].dwelling.partialBathrooms,1);
 });

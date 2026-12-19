@@ -101,7 +101,8 @@ export const decisionCriterionSchema = z.discriminatedUnion("comparison", [
     importance: z.enum(["must", "prefer", "open"]),
     weight: z.number().finite().min(0).max(100).optional(),
     field: z.enum(["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt", "askingPrice"]).describe("Use askingPrice for purchase-price constraints in USD; never encode explicit budget as qualitative."),
-    comparison: z.enum(["at-least", "at-most"]), threshold: z.number().finite().nonnegative()
+    comparison: z.enum(["at-least", "at-most"]), threshold: z.number().finite().nonnegative(),
+    dwellingScope: z.enum(["whole-property","main-residence"]).optional().describe("Default whole property; use main-residence only when user explicitly requires counts within the main home.")
   }),
   z.object({
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
@@ -170,6 +171,28 @@ function sameRecordNumeric(input:SourcedEvidenceInput["properties"][number],fiel
   const values=[...new Set(valid.map(c=>c.value as number))];
   return valid.length===claims.length&&values.length===1?values[0]:field==="bathrooms"&&!claims.length?reportedBreakdown(input).equivalent??undefined:undefined;
 }
+function scopedEvidence(input:SourcedEvidenceInput["properties"][number]):import("./property-decision.ts").ScopedNumericEvidence {
+  const claims=(input.dossier?.claims??[]).filter(c=>sameAssessmentRecord(c.source,input.source));
+  const context=dwellingContext(claims);
+  const entries=[["bedrooms",context.combinedBedrooms],["bathrooms",context.combinedBathrooms],["squareFeet",context.combinedArea]] as const;
+  const out:import("./property-decision.ts").ScopedNumericEvidence={};
+  for(const [field,total] of entries){
+    if(!total.evidence.length)continue;
+    const primary=sameRecordNumeric(input,field);
+    const conflict=total.evidence.some(c=>c.qualifier==="conflicting")||new Set(total.evidence.map(c=>c.value)).size>1||
+      total.value!==null&&primary!==undefined&&primary>total.value;
+    const label=field==="squareFeet"?"living area":field;
+    out[field]={status:conflict?"conflicting":total.value===null?"unknown":"reported",value:total.value??undefined,
+      source:{provider:input.source.publisher,recordId:input.source.recordId,observedAt:input.source.observedAt},
+      caveat:"Includes combined buildings; main-residence "+label+(primary===undefined?" not reported":": "+primary.toLocaleString("en-US"))+". Confirm layout and separate units."};
+  }
+  return out;
+}
+function bathroomCaveat(input:SourcedEvidenceInput["properties"][number]){
+ const b=reportedBreakdown(input);
+ if(b.conflict||b.fullCount===null||b.halfCount===null&&b.partialCount===null)return undefined;
+ return "Reported breakdown: "+b.fullCount+" full"+(b.halfCount!==null?", "+b.halfCount+" half":"")+(b.partialCount!==null?", "+b.partialCount+" partial (type unspecified)":"")+". Check whether this layout suits your needs.";
+}
 function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
@@ -203,9 +226,9 @@ export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
   const records = data.properties.map(p=>toRecord(p));
   const criteria = data.criteria as PropertyCriterion[];
   const asks=data.properties.map(p=>resolveAskingPrice(p.dossier?.claims??[],true));
-  const reviews = records.map((record,i) => evaluatePropertyDecision(record, criteria, data.reviewedAt,[],{},asks[i]));
+  const reviews = records.map((record,i) => evaluatePropertyDecision(record, criteria, data.reviewedAt,[],{},asks[i],scopedEvidence(data.properties[i]),bathroomCaveat(data.properties[i])));
   const comparison = records.length > 1
-    ? compareProperties(records.map((record,i) => ({ record, fetchedAt: data.reviewedAt,askingPrice:asks[i] })), criteria)
+    ? compareProperties(records.map((record,i) => ({ record, fetchedAt: data.reviewedAt,askingPrice:asks[i],scoped:scopedEvidence(data.properties[i]),bathroomCaveat:bathroomCaveat(data.properties[i]) })), criteria)
     : undefined;
   const sourceLedger = data.properties.map((property, index) => ({
     property: reviews[index].property.address,
@@ -418,7 +441,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
         assessment:{...decision.assessment,confirmed:false},
         dataWarnings:[...decision.dataWarnings,"Source describes proposed project or land only, not established existing home"]};
     }
-    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields,guards[sourceIdentity(item.source)]?.thresholdReports,asks.get(sourceIdentity(item.source)));
+    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields,guards[sourceIdentity(item.source)]?.thresholdReports,asks.get(sourceIdentity(item.source)),scopedEvidence(item),bathroomCaveat(item));
   });
   const ranked = rankPropertyDecisions(decisions, criteria);
   const byIdentity = new Map(data.properties.map(item => [sourceIdentity(item.source), item]));

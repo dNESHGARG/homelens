@@ -18,10 +18,13 @@ export function bathroomBreakdown(full:readonly unknown[],half:readonly unknown[
   };
   const fullCount=uniqueCount(full),halfCount=uniqueCount(half),partialCount=uniqueCount(partial);
   const equivalent=fullCount!==null&&halfCount!==null&&(!partial.length||partialCount===0)?fullCount+halfCount/2:null;
-  // An explicit lower stated headline does not establish an exact total if
-  // breakdown disagrees. Partial-only counts cannot justify the extra baths.
-  const conflict=(equivalent!==null&&stated.some(v=>typeof v==="number"&&v!==equivalent))||
-    (fullCount!==null&&partialCount!==null&&partialCount>0&&equivalent===null&&stated.some(v=>typeof v==="number"&&v>fullCount))||
-    (fullCount!==null&&stated.some(v=>typeof v==="number"&&v<fullCount));
+  // A portal may report number of bathroom rooms OR full-bath equivalents.
+  // Accept the stated total if it agrees with either explicit convention.
+  // Do not infer a total from an unspecified partial count alone.
+  const roomCount=fullCount!==null&&(halfCount!==null||partialCount!==null)?fullCount+(halfCount??0)+(partialCount??0):null;
+  const conflict=stated.some(v=>typeof v==="number"&&(
+    fullCount!==null&&v<fullCount ||
+    equivalent!==null&&v!==equivalent&&v!==roomCount ||
+    partialCount!==null&&partialCount>0&&fullCount!==null&&v>fullCount&&v!==roomCount));
   return {fullCount,halfCount,partialCount,equivalent,conflict};
 }

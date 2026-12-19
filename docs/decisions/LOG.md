@@ -137,3 +137,6 @@ Remove fixed amenity and landmark vocabulary from decision, extraction, reconcil
 
 ### 2026-12-19 — Purchase price is numeric, not qualitative
 Use typed askingPrice thresholds on the same resolved asking price as the listing card. Preserve unknown/conflicting/non-USD cases, and recompute budget fit on workspace edits without rediscovery. Host must distinguish geography/property type, compound garden evidence, and school assignment versus quality. No independent school rating or commute inference.
+
+### Whole-property fit versus dwelling layout
+Default numeric bedroom, bathroom and area requirements refer to the whole property. Explicit combined totals decide the threshold independently from the main-residence breakdown; preserve both scopes and display the layout caveat in warning color. Explicit main-residence criteria opt into the narrower scope. Do not substitute a combined total for a main-residence fact, mix sources to synthesize positive counts, or use combined area as primary-area value arithmetic. A source-stated bathroom total compatible with reported room counts or bath equivalents is not itself a contradiction; preserve original headline and subcounts and alert the user to layout. Missing totals and incompatible observations remain unresolved.

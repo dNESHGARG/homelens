@@ -772,7 +772,7 @@ test("search pass reconciliation exposes two absent leads and one metadata-only 
   assert.equal(firstResult.decision.criteria.find(c=>c.criterion.id==="garage").status,"contradicted");
   assert.equal(firstResult.decision.criteria.find(c=>c.criterion.id==="patio").status,"unknown");
   const secondResult=s.results.find(r=>r.decision.property.sourceId==="NewTwo");
-  assert.equal(secondResult.decision.criteria.find(c=>c.criterion.id==="bedrooms").status,"unknown");
+  assert.equal(secondResult.decision.criteria.find(c=>c.criterion.id==="bedrooms").status,"verified");
   assert.equal(s.results.find(r=>r.decision.property.sourceId==="KnownLead").opportunity.status,"off-market");
   assert.throws(()=>revise(s,[{type:"append-discovery",passes:[input.discoveryPasses[0]]}]),/Duplicate search pass ID/);
   assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision,s.workspace.revision);

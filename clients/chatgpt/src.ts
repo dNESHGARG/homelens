@@ -12,7 +12,7 @@ import { chooseGalleryGroup, type SortMode, type PrimaryGroup, type buildDecisio
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
 type SearchState = { transaction: "buy" | "rent" | "both"; city: string; criteria: Criterion[] };
-type DecisionDetail = { exactValueUnresolved?:boolean; criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; reportStatus?: "source-reported-support"|"source-reported-refutation"|"conflicting-reports"|"descriptive-report"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
+type DecisionDetail = { caveat?:string; exactValueUnresolved?:boolean; criterion: { id: string; userText: string; target: string; importance: Importance; field: string }; status: "verified" | "contradicted" | "conflicting" | "unknown"; reportStatus?: "source-reported-support"|"source-reported-refutation"|"conflicting-reports"|"descriptive-report"; explanation: string; evidence: { source: { provider: string; reference: string; observedAt: string } }[]; nextAction?: string };
 type PropertyDecisionOutput = { property: { address: string; provider: string; sourceId: string }; classification: "confirmed-property-fit" | "known-mismatch" | "needs-verification" | "excluded"; availability: "unknown"; criteria: DecisionDetail[]; dataWarnings: string[] };
 type ComparisonOutput = {
   kind: "property-comparison";
@@ -26,7 +26,7 @@ type ComparisonOutput = {
     unknownMusts: number; conflictingMusts: number; excluded: boolean }[];
   disclosure: string;
 };
-type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
+type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number; dwellingScope?:"whole-property"|"main-residence" };
 type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
@@ -302,7 +302,7 @@ function rankCriterionLabel(criterion: RankCriterion): string {
     garageSpaces: "garage spaces", lotSize: "sq ft lot", yearBuilt: "year built"
   };
   if (number !== undefined && criterion.field in numericLabels) {
-    return compare + number + " " + numericLabels[criterion.field];
+    return compare + number + " " + numericLabels[criterion.field] + (criterion.dwellingScope==="main-residence"&&["bedrooms","bathrooms","squareFeet"].includes(criterion.field)?" in main residence":"");
   }
   return criterion.target.trim() || criterion.userText.trim() || "Requirement";
 }
@@ -714,6 +714,7 @@ function renderRanking(): void {
         information.append(element("span", "property-checklist-status", presentation.label));
         if (detail.reportStatus || detail.exactValueUnresolved) information.append(element("span", "property-checklist-note",
           detail.explanation));
+        if(detail.caveat)information.append(element("span","property-checklist-note property-checklist-caveat",detail.caveat));
         row.append(icon, information);
         items.append(row);
       }

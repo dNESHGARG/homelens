@@ -131,7 +131,7 @@ test("audit regression: keep combined room counts, exclude proposed project from
  assert.deepEqual(s.decisionView.groups["proposed-or-land-only"],[sourceIdentity(project.source)]);
  const actual=s.results.find(r=>r.decision.property.sourceId==="1");
  assert.equal(actual.dwelling.combinedBedrooms.value,4);assert.equal(actual.dwelling.combinedBathrooms.value,3);
- assert.equal(actual.decision.criteria[0].status,"unknown");
+ assert.equal(actual.decision.criteria[0].status,"verified");assert.match(actual.decision.criteria[0].caveat,/combined buildings/);
  const plan=s.results.find(r=>r.decision.property.sourceId==="2");
  assert.equal(plan.eligibility,"excluded");assert.equal(plan.livingArea,null);
  assert.equal(plan.decision.criteria[0].status,"unknown");
@@ -268,7 +268,7 @@ test("HL-020 latest audit: listed price alias preserved, combined floor area sep
  assert.equal(second.askingPrice.amount,899000);
  assert.deepEqual(s.properties[0].dossier.claims.find(c=>c.key==="price"),ask);
  assert.equal(groupReportedPrices([ask]).purchase.length,1);
- assert.equal(first.eligibility,"eligible"); assert.equal(second.eligibility,"needs-verification");
+ assert.equal(first.eligibility,"eligible"); assert.equal(second.eligibility,"eligible");
  assert.equal(second.dwelling.combinedArea.value,2802); assert.equal(second.livingArea,null);
  assert.match(dwellingDescription(second.dwelling),/2,802 sq ft; main residence: 3 bedrooms · 3 bathrooms · living area unknown/);
  assert.match(r.content[0].text,/USD 900000/); assert.match(s.decisionView.presentation.explanations.find(x=>x.address===b.address).dwellingDescription,/2,802 sq ft/);

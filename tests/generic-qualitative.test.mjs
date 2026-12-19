@@ -73,3 +73,26 @@ test("real MCP: budget uses the exact resolved card ask, including assumed USD, 
   s=await submit(conflict);assert.equal(detail(s,"budget").status,"conflicting");assert.equal(s.decisionView.counts.recommended,0);
  } finally {await client.close();await server.close();}
 });
+
+test("MCP: whole-property totals are deterministic; main-residence scope and genuine total conflicts remain separate",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"dwelling-scope",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try {
+  await client.connect(ct);
+  const p=property("scope");p.bedrooms=3;
+  const physical=(key,value)=>({key,label:key,category:"physical",value,source:p.source,qualifier:"reported"});
+  p.dossier.claims.push(physical("combinedBedrooms",4),physical("combinedBathrooms",3),{key:"askingPrice",label:"Ask",category:"price",value:549000,source:p.source,qualifier:"reported"});
+  const beds={id:"beds",userText:"3+ bedrooms",target:"3",field:"bedrooms",comparison:"at-least",threshold:3,importance:"must"};
+  const baths={...beds,id:"baths",field:"bathrooms",userText:"3+ bathrooms"};
+  const budget={...beds,id:"budget",field:"askingPrice",comparison:"at-most",threshold:1750000,userText:"Max price"};
+  const submit=async(criteria,properties=[p])=>{const r=await client.callTool({name:"submit_home_search",arguments:{properties,criteria,reviewedAt:time}});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  let s=await submit([beds,baths,budget]);
+  assert.equal(detail(s,"beds").actual,4);assert.equal(detail(s,"baths").actual,3);
+  assert.equal(detail(s,"baths").status,"verified");assert.match(detail(s,"baths").caveat,/main-residence bathrooms not reported/);
+  assert.equal(detail(s,"budget").status,"verified");assert.equal(s.decisionView.counts.recommended,1);
+  s=await submit([beds,{...baths,dwellingScope:"main-residence"},budget]);assert.equal(detail(s,"baths").status,"unknown");
+  s=await submit([{...baths,threshold:4}]);assert.equal(detail(s,"baths").status,"contradicted");
+  p.dossier.claims.push(physical("combinedBathrooms",2));s=await submit([baths]);assert.equal(detail(s,"baths").status,"conflicting");
+  const bad=property("bad");bad.bathrooms=4;bad.dossier.claims.push({...physical("combinedBathrooms",3),source:bad.source});
+  s=await submit([baths],[bad]);assert.equal(detail(s,"baths").status,"conflicting");
+ } finally {await client.close();await server.close();}
+});

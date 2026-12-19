@@ -156,7 +156,7 @@ function physicalResolution(obs:Observation[]){
       physicalKeys.has(v[0].key)&&v.some(o=>typeof o.value!=="number"||o.value<0||v[0].key==="livingArea"&&(!["sqft","sqm"].includes(o.unit??"")||o.value===0))?unresolved(v,"invalid-or-incomparable-physical-value"):
       {...base(v),status:"consistent-reported" as const,value:v[0].value,reason:"consistent-reported-value-within-unit-and-scope"})}));
   const primary=facts.filter(f=>!f.key.startsWith("combined")&&!["combined-buildings","land","proposed-construction"].includes(f.scope));
-  const conflicts=uniq(primary.filter(f=>f.status==="conflicting").map(f=>fieldFor(f.key)));
+  const conflicts=uniq([...primary,...facts.filter(f=>f.key.startsWith("combined"))].filter(f=>f.status==="conflicting").map(f=>fieldFor(f.key)));
   for(const key of uniq(primary.map(f=>f.key))){
     const reports=primary.filter(f=>f.key===key);
     // Unknown scope/units are not silently equated; incompatible values
