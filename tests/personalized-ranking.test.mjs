@@ -220,3 +220,16 @@ test("HL-013 honors generic source reported active and sold status without assum
   assert.equal(y.properties.length,2);
 });
 
+
+test("HL-028 exact Sold for status report is nonactionable, not an asking price or unknown status",()=>{
+ const x=input();
+ x.properties=x.properties.slice(0,1).map(p=>({...p,dossier:{claims:[{
+   key:"listingStatus",label:"Listing status",value:"Sold for",category:"market",qualifier:"reported",source:p.source
+ }]}}));
+ const y=buildRankedSourcedProperties(x).structuredContent;
+ assert.equal(y.results[0].opportunity.status,"sold");
+ assert.equal(y.results[0].opportunity.actionable,false);
+ assert.equal(y.listingAvailability,"unknown");
+ x.properties[0].dossier.claims[0].qualifier="historical";
+ assert.equal(buildRankedSourcedProperties(x).structuredContent.results[0].opportunity.status,"unknown");
+});

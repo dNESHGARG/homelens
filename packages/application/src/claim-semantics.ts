@@ -40,6 +40,8 @@ export function marketValue(value:unknown):MarketValue|null {
   if(/^(for rent|house for rent|home for rent|apartment for rent|listed for rent|available for rent|for lease|active rental|active for rent)$/.test(v))return "rental-reported";
   if(/^(active|currently listed)$/.test(v))return "active-reported";
   if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
+  // The exact source label "Sold for" denotes a reported completed sale, not an asking price.
+  if(v==="sold for")return "sold";
   if(/^(sold|closed)(?:\s+(?:(?:on\s+)?\d{4}\s\d{2}\s\d{2}|[a-z]+\s+\d{4}))?$/.test(v))return "sold";
   if(/^(off market|not listed|removed|listing removed|withdrawn|expired)$/.test(v))return "off-market";
   if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale|coming soon)$/.test(v))return "unknown";

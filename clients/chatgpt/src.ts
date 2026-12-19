@@ -437,7 +437,7 @@ function renderRanking(): void {
   
 
   const sortControls=element("div","gallery-controls");
-  const sortLabel=element("label","","Sort homes");
+  const sortLabel=element("label","","Sort matches");
   const sortSelect=element("select","property-sort");
   sortSelect.id="property-sort";
   sortLabel.htmlFor=sortSelect.id;
@@ -561,7 +561,7 @@ function renderRanking(): void {
       content.append(info);
       if(o.status==="conflicting" || o.status==="unknown" || o.status==="active-reported"){
         const warning=ranking!.marketStatusAudit?.warnings.find(w=>w.propertySourceId===result.decision.property.sourceId && w.propertyPublisher===result.decision.property.provider);
-        if(warning) content.append(element("p","property-warning",warning.reason));
+        if(warning && o.status==="conflicting") content.append(element("p","property-warning",warning.reason));
         if(o.status==="conflicting") {
           const evidence=element("details","evidence-body");
           evidence.append(element("summary","","Conflicting status observations"));
@@ -1235,6 +1235,7 @@ function renderRanking(): void {
     researchContents.append(details);
   }
   research.append(researchContents);
+  results.classList.remove("empty");
   results.classList.add("ranked-explorer");
   results.dataset.workspaceRevision=String(ranking.workspace?.revision??"");
   results.dataset.activePropertyGroup=activePropertyGroup;
@@ -1263,8 +1264,8 @@ function renderRanking(): void {
     geography.append(plot,legend);
   }else geography.append(element("p","helper","No source-backed coordinates were supplied. Open a property's address on a map using its card link."));
   const countNote=element("p","explorer-count-note",ranking.results.length+" full source records"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional metadata-only leads":"")+" · Candidates may overlap; market coverage unknown");
-  results.replaceChildren(criteriaDisclosure, heading, countNote, decisionBrief, sortControls, categoryTabs,
-    geography, galleryControls, list, research);
+  results.replaceChildren(criteriaDisclosure, heading, countNote, decisionBrief, ...(recommended.length?[sortControls]:[]), categoryTabs,
+    ...(points.length?[geography]:[]), galleryControls, list, research);
   refreshNavigation();
 }
 
@@ -1275,6 +1276,8 @@ function showTab(tab: string): void {
   });
   const results = $<HTMLDivElement>("#results");
   if (ranking) { renderRanking(); return; }
+  results.classList.remove("ranked-explorer");
+  results.classList.add("empty");
   if (comparison) {
     const toggle = element("button", "secondary comparison-edit-toggle", "Edit criteria");
     toggle.type = "button";

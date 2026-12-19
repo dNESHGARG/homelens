@@ -133,3 +133,10 @@ test("explorer preserves all groups and evidence while minimizing technical surf
   assert.match(src,/property\?\.photo\?\.displayAuthorized === true/);
   assert.match(css,/#results\.ranked-explorer/);
 });
+
+test("live explorer hides empty geography and inactive sort, removes empty-state width constraints",()=>{
+ assert.match(src,/\.\.\.\(points\.length\?\[geography\]:\[\]\)/);
+ assert.match(src,/\.\.\.\(recommended\.length\?\[sortControls\]:\[\]\)/);
+ assert.match(src,/results\.classList\.remove\("empty"\)/);
+ assert.match(css,/#results\.ranked-explorer p\{max-width:none;text-align:left\}/);
+});

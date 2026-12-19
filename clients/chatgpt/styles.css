@@ -282,7 +282,9 @@ body:not(.workspace-ready) .top{margin-bottom:0}
   min-width:0;
   min-height:0;
   height:auto;
-  align-self:flex-start;
+  align-self:stretch;
+  display:flex;
+  align-items:stretch;
   scroll-snap-align:start;
   padding:10px 11px;
   border:1px solid var(--line);
@@ -478,3 +480,10 @@ body:not(.workspace-ready) .top{margin-bottom:0}
 #results.ranked-explorer .criteria-disclosure{margin-bottom:10px}
 #results.ranked-explorer .property-groups{margin:8px 0}
 #results.ranked-explorer .property-card{max-width:100%}
+
+/* Live screenshot correction: remove empty-state width constraints from results. */
+#results.ranked-explorer p{max-width:none;text-align:left}
+#results.ranked-explorer .explorer-count-note{margin:3px 0 10px}
+#results.ranked-explorer .property-eligibility{width:fit-content}
+#results.ranked-explorer .property-opportunity{width:fit-content}
+#results.ranked-explorer .criteria-disclosure.criteria-compact .evidence-headline{flex:1;justify-content:space-between}
