@@ -385,3 +385,17 @@ Owner approved retiring separate Core/Enhanced installs after HL-018 audit. Same
 Live audit: provider returned 30, host submitted 2 with no manifest/pass trace, left collecting and never showed widget; after disabling provider, 12 retained and partial widget shown, prose called unresolved patio a strong match. Owner approved single initial operation on #45. Retain 100 source identities (including metadata), derive ready/partial, one atomic revision/widget, no exposed begin. Regressions 30/2 traced, 30/2 metadata, 30 full, no trace, missing discovered fields. Live with and without other providers pending. #41/#43 remain open/draft; #45 includes their work, do not independently merge them without reconciliation.
 
 HL-020 Test A (HomeLens only): initial tool/widget succeeded at rev 1; two retained, zero recommended, two unknown/conflicting market statuses, two needs evidence, three handoff warnings; default empty gallery and prose asserted both meet and recommended one. Partial acceptance only. Correct fallback gallery, canonical summary, explicit market/criterion reasons and detailed handoff warnings. Exact original warning values not established by screenshot; synthetic 2-record regression with generic active/conflicting status, 3 warning claims and no recommendations. Re-test A/B/C before merge.
+
+## Source-independent ingestion and decision layer — next P0 gate (approved 2026-12-18)
+The latest HomeLens-only audit demonstrated that multiple source records can describe one home with conflicting market reports; host pre-normalization lost event metadata and bathroom breakdown. Shift from patching individual keys to explicitly supplied raw evidence and source-independent interpretation. Retain current HL-018–020 fixes, cumulative draft #45 and separately open #41/#43. The next delivery sequence is listed below; design approved, implementation not begun.
+
+| Priority | Ticket | Exit criterion |
+| --- | --- | --- |
+| P0 | [HL-021 #48](https://github.com/dNESHGARG/homelens/issues/48) | Bounded rights-cleared raw input contract; immutable trace and legacy compatibility |
+| P0 | [HL-022 #49](https://github.com/dNESHGARG/homelens/issues/49) | Deterministic supported extraction with original spans/paths, explicit diagnostics and typed scope; optional assisted extraction only if authorized |
+| P0 | [HL-023 #50](https://github.com/dNESHGARG/homelens/issues/50) | Conservative separate home/unit, listing-event and source-record identities, ambiguous links explicit |
+| P0 | [HL-024 #51](https://github.com/dNESHGARG/homelens/issues/51) | Cross-source reconciliation, safe history, no actionable unresolved current conflicts |
+| P0 | [HL-025 #52](https://github.com/dNESHGARG/homelens/issues/52) | One canonical resolved-property decision projection; source drilldown, counts, consistent rank and existing revision flow |
+| P0 | [HL-026 #53](https://github.com/dNESHGARG/homelens/issues/53) | Frozen supported cross-format benchmark, legacy regressions, production widget/package build and live HomeLens-only acceptance |
+
+No additional provider integrations or paid server model calls until separately approved. Source independence does not promise arbitrary-format extraction or complete market recall. See [architecture](../architecture/INGESTION.md) and [test plan](../quality/TEST_PLAN.md). GitHub tickets are operational status; this gate describes outcomes.

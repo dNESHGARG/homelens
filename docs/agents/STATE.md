@@ -28,3 +28,5 @@ HL-020 #47: owner approved atomic initial search on combined #45; #41 and #43 re
 HL-020 latest audit fix on #45: narrow listed-price alias, explicit source-supported simple feature presence, scoped combined area and primary dwelling facts, semantic handoff warnings. Live host validation pending; existing open PRs remain unchanged.
 
 HL-020 status follow-up on #45: central semantic mapper and canonical opportunity diagnostics; status conflict never actionable, missing market evidence audited separately, bounded investigation includes fully supported status gaps. Live acceptance pending.
+
+Next approved P0 sequence (design only): source-independent ingestion #48, extraction #49, separate property/listing/source identity #50, reconciliation #51, canonical property ranking/UI #52 and end-to-end benchmark #53. See docs/architecture/INGESTION.md. Cumulative PR #45 remains draft with HL-018–020 code; other PRs untouched. Next implement HL-021 only when proceeding with coding work; maintain old schema, no provider integration or paid model access without separate approval.

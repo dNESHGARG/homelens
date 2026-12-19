@@ -37,3 +37,6 @@ Priority sequence: trust/coverage -> criterion audit -> evidence breakdown -> sh
 3. **[HL-###][feature] Conservative identity & conflict handling:** distinct property/unit/listing; explicit conflicting observations; no address-only merging.
 4. **[HL-###][test] Data quality fixtures + metrics:** stale-but-recently-fetched, unknown update time, duplicates, contradictory status, bad units, missing fields and truncated inventory.
 These are prerequisites for trust-sensitive fit explanations, not a requirement to add another provider.
+
+## Approved P0 source-independent pipeline (created 2026-12-18)
+HL-021 [#48](https://github.com/dNESHGARG/homelens/issues/48) raw ingestion → HL-022 [#49](https://github.com/dNESHGARG/homelens/issues/49) extraction → HL-023 [#50](https://github.com/dNESHGARG/homelens/issues/50) identity → HL-024 [#51](https://github.com/dNESHGARG/homelens/issues/51) reconciliation → HL-025 [#52](https://github.com/dNESHGARG/homelens/issues/52) canonical projection → HL-026 [#53](https://github.com/dNESHGARG/homelens/issues/53) benchmark. Each ticket is planned, depends on cumulative #45 for existing implementation, and has testable scope. See [design](../architecture/INGESTION.md); no provider integration or model billing authorized.

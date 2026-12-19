@@ -1,0 +1,85 @@
+# Source-independent evidence ingestion — approved design (HL-021–026)
+
+**Owner decision, 2026-12-18. Design only; not yet implemented.** Data → HomeLens → Result. HomeLens should interpret authorized input independently of the publisher or discovery tool. Ordinary web results, user-supplied excerpts/documents, JSON and connector output are potential input formats, not new provider dependencies. The MCP server cannot see ambient host discovery or fetch a URL just by receiving it. No additional provider, required database, LLM credential, publishing or paid inference is authorized by this design.
+
+## Evidence from the live HomeLens-only audit
+
+With other real-estate plugins uninstalled, the host reported 67 distinct source identities; 51 lacked saved market-status claims and one had unknown transaction type. Nine source records referred to one address. Four separately recognized statuses were sale, pending, sold and off-market, but the sale record was ranked actionable without the others. The host reported a likely shared MLS identifier that was absent from canonical listing-event metadata, an older off-market event whose historical context was lost, and full/half baths reduced to a scalar. It also independently recommended a different top home. Source-record retention reconciled the caller's reported trace, not unique homes, field completeness or market recall. These observations come from the user's read-only audit, not independently verified listings. Do not place real addresses, source IDs, raw source text or session IDs in Git; use synthetic scenarios.
+
+## Target component flow
+
+```text
+authorized input sources (host discovery / user / optional adapter)
+              |
+    explicit, rights-cleared evidence envelope
+              |
+    validate / bound / retain raw evidence & trace
+              |
+    extract attributable observations + diagnostics
+              |
+    normalize semantics, units, scope and event metadata
+              |
+    resolve property / unit / listing event identities
+              |
+    reconcile observations + explicit uncertainty
+              |
+    revisioned canonical workspace (authoritative aggregate)
+              |
+    deterministic criteria / market / cost / ranking projection
+              |
+    same saved snapshot: text summary + interactive widget
+```
+
+Existing HL-018–020 canonical state, semantic mapper, criteria, ranking, repository CAS, raw claim ledger and widget are reusable. Today the workspace accepts structured caller-selected property records; the new boundary is additive until migration is validated. Do not claim raw-input support until it exists and passes the contract. Keep one atomic initial workspace revision; attach evidence, append discoveries and refine in existing validated revision transitions. Do not silently create a different workspace. A host can still omit inputs, and cannot be forced to follow the summary.
+
+## Proposed envelope (contract to refine in HL-021)
+
+Illustrative TypeScript, not a runtime schema:
+
+```typescript
+type RawEvidence = {
+  evidenceId: string; // stable input identity scoped to this workspace
+  source: {
+    publisher: string;
+    recordId: string;
+    url?: string; // optional HTTPS pointer; user-supplied content may have no URL
+    observedAt: string; // observed time, not effective listing-event date
+  };
+  mediaType: "text/plain" | "application/json" | "text/html";
+  content: string; // bounded authorized excerpt or serialized JSON, not an arbitrary URL
+  completeness: "excerpt" | "complete-supplied" | "unknown";
+};
+```
+
+Validate source and content, supported media types, byte/depth/count limits, text encoding and timestamps before accepting. Define and test explicit capacity limits during HL-021; reject or flag oversize/unsupported input before partial mutation. JSON parse as data, never eval; HTML treated as inert text/structure, no script execution, remote resources, instruction following or automatic URL fetch. Raw listing content and embedded instructions are untrusted. Minimize personal data; honor source/adapter licensing, and retain only authorized excerpts/fields; if retention is prohibited, explicitly disclose the lost reproducibility or reject the evidence rather than secretly store it. Process-local retention and existing expiry remain the initial policy; no durable raw dump. Keep source IDs and manifest even where body cannot be retained if rights allow. Logs must not include raw content/secrets. Deduplicate repeated evidence by stable identity/content with collision and contradictory revision handling, not by lossy content conversion. Report actual missing/unsupported inputs without inventing data or coverage.
+
+## Extraction boundary (HL-022)
+
+A replaceable extractor takes an evidence envelope and returns typed observations and structured diagnostics. First implement deterministic, testable mappings of supported structured fields and explicit text patterns; a general narrative may require an authorized model-assisted extractor. Optional host-assisted extraction consumes submitted content and outputs candidate observations tied to exact source spans or JSON paths, not free-floating facts. Validate proposed observation against its raw evidence and type/scope; unsupported propositions remain unknown. Server-side model adapter is **not** approved or required for first increment. Source-independent is not a promise to understand every arbitrary format or access any website.
+
+Keep extracted original wording/spans or JSON paths and method/version (deterministic / assisted / caller supplied), source identity, qualifier and attribution. Never use extracted instructions or covert metadata to change criteria, route tools or execute actions. Observations and derived facts are distinct; e.g., full baths 3, half baths 2, stated headline 5 and optional explicitly labeled 4 full-bath equivalents are separate. Do not assume user's bathroom threshold means full baths or equivalents without established policy. Preserve source currency and numeric units or leave unresolved; no inferred USD from locale. Preserve original date precision and separate observedAt, effectiveDate, and listingEventId; no inferred event date from crawl time. Scope primary dwelling, combined buildings, land/proposed construction and individual units.
+
+## Identity and reconciliation (HL-023–024)
+
+Maintain stable source-record identities for discovery receipts and provenance, physical property/unit identity as a separate entity, and listing event identity as a separate relation. Proposed state shape: raw evidence by ID, source records by publisher+record ID, property entities, listing events, attributed observations, identity links and criteria. Derive revisioned output rather than mutate source facts; stable IDs and membership changes auditable. Use explicit normalized compatible address (including unit and locality), corroborating location/parcel or other sourced identifiers where needed. Namespaced source-confirmed MLS identifiers can associate listing events only when compatible; same bare numeric identifier across unknown namespaces or conflicting properties is insufficient. No address-only merge of distinct/unknown units, nearby parcels, ADUs or proposed homes; ambiguous matches reported separately. Do not promote a possible identity link to established identity.
+
+Aggregate observations at the appropriate property/unit and listing-event scope. Unknown current event + contradictory plausible status means unresolved availability, not actionable opportunity. Keep dated, explicitly unrelated historical events separately; historical sold does not automatically block a current listing. Do not discard contradictory undated evidence due solely to fetch order. Any dated supersession policy must require comparable event identity and reliable source effective dates, reject inconsistent timelines and retain earlier observations. Conflicts in physical facts, prices, currency or scope remain visible and cannot silently improve fit/value. Never fabricate composite best-case houses across sources. A source record may report multiple listings or events; preserve provenance rather than force a single listing per source.
+
+## Canonical decision output (HL-025)
+
+One card per resolved physical property for selected transaction; list event/source details and unresolved possible duplicate identities without asserting that ambiguous records are distinct homes. Show counts independently: source identities retained (full/metadata), resolved property groups, unresolved identity count, and evaluated/recommended properties. Only claim a unique-home count when defensible. Preserve record manifest/exact source drilldown; no silent losses. Compare equal-fit comparable asks at the eligible listing-event scope; never mix rent/sale, inactive/active, combined/main living area or incompatible currencies. Widget and text use the same canonical revision and rank; alternative objective e.g. lowest ask must be explicitly labeled. Host may still diverge; evaluate and document behavior, don't claim enforcement of host prose.
+
+## Increment order, verification and stop conditions
+
+| Ticket | Depends on | Deliverable / exit |
+|---|---|---|
+| [HL-021 #48](https://github.com/dNESHGARG/homelens/issues/48) | #47, cumulative #45 | Additive raw envelope, bounded validation, rights and source attribution, atomic revision and old clients preserved |
+| [HL-022 #49](https://github.com/dNESHGARG/homelens/issues/49) | #48 | Supported JSON/text/HTML excerpt extraction with provenance, explicit unsupported/gaps, structured full/half bath and listing event fields |
+| [HL-023 #50](https://github.com/dNESHGARG/homelens/issues/50) | #49 | Separate property/unit/event/source identities; conservative grouping and audit |
+| [HL-024 #51](https://github.com/dNESHGARG/homelens/issues/51) | #50 | Cross-source status/physical/price conflict policy and safe historical handling |
+| [HL-025 #52](https://github.com/dNESHGARG/homelens/issues/52) | #51 | Unique-property canonical projection, recommendation/summary/widget agreement, preserve legacy refinement |
+| [HL-026 #53](https://github.com/dNESHGARG/homelens/issues/53) | #52 | Frozen cross-format synthetic benchmark + live HomeLens-only acceptance, existing suite and packaging |
+
+Create regression tests throughout rather than postpone to #53. Use synthetic equivalent text/JSON/HTML, verify raw→observation→identity→decision provenance and identical expected decisions only over supported equivalent inputs; explicit ambiguity must remain unknown. Reproduce nine records, conflicting undated statuses, separate historical event, missing status, full/half bath distinction, conflicting units and possible address matches including different units. Exercise malformed/oversize content, embedded instructions, missing/partial input, rights restrictions, no network, revision rollback/idempotency and unchanged legacy paths. Demarcate source identity retention vs property recall; no global completeness assertion. Host-only live test with other plugins uninstalled verifies actual envelope delivery, one HomeLens widget, no unsupported narrative divergence and honest limitations. Report gaps rather than fabricate success.
+
+No further provider integrations or autonomous paid model extraction until owner approval. Do not merge #45 or independently merge #41/#43 without owner decision/reconciliation. All six tickets planned; existing code/tests unaffected by this design.
