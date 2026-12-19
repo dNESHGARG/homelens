@@ -50,7 +50,7 @@ function output(id: string, workspace: Workspace) {
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
-  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries,workspace.state.rawEvidence);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -232,7 +232,7 @@ function output(id: string, workspace: Workspace) {
   const decisionSummary = { revision:workspace.revision, phase:workspace.phase,
     text:view.presentation.summary + "\n" + (workspace.phase==="partial"?"Partial discovery. ":"") +
       receipt.fullRecords+" full source records retained; "+(receipt.traceReported?receipt.reportedPassIdentities+" caller-reported source identities.":"discovery totals unknown.")+
-      " "+identityResolution.resolvedGroupCount+" resolved property groups; "+identityResolution.unresolvedRecordCount+" unresolved source identities. Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
+      " "+identityResolution.resolvedGroupCount+" resolved property groups; "+identityResolution.unresolvedRecordCount+" unresolved source identities; "+identityResolution.duplicateSourceRecordCount+" duplicate records grouped. Unique home count unknown. Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
   return {
     content: [{ type: "text" as const, text:
       "USER-FACING CANONICAL SUMMARY (use this text as the basis of the response; do not add a separate shortlist from discovery):\n"+decisionSummary.text+"\nEND CANONICAL SUMMARY.\n"+
@@ -258,7 +258,7 @@ function output(id: string, workspace: Workspace) {
       decisionSummary,
       rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
-        extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied" },
+        extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied", usableEntryCount:evidenceExtraction.usableEntryCount, zeroObservationEntryCount:evidenceExtraction.zeroObservationEntryCount, observationCount:evidenceExtraction.observationCount },
       discoveryHandoff: handoff,
       evidenceExtraction,
       reconciliation,
@@ -488,6 +488,10 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       const key = (c: Candidate) => sourceIdentity(c);
       const ledger = new Map<string, Candidate>(
         (next.discoveryAudit?.candidates ?? []).map(c => [key(c), c]));
+      const traced = new Set([...(next.discoveryPasses??[]),...operation.passes].flatMap(pass=>pass.candidates.map(sourceIdentity)));
+      const newIds=[...operation.properties.map(propertyKey),...operation.candidates.map(key)].filter(id=>
+        !next.properties.some(p=>propertyKey(p)===id)&&(!ledger.has(id)||operation.properties.some(p=>propertyKey(p)===id)));
+      if(newIds.some(id=>!traced.has(id)))throw new Error("DISCOVERY_PASS_REQUIRED: append-discovery must include an actual pass for every newly introduced source identity, or reference a previously traced identity");
       const coverageIncomplete = !next.discoveryAudit || !!next.discoveryAudit.coverageIncomplete ||
         next.properties.some(p => !ledger.has(propertyKey(p)));
       const merge = (c: Candidate) => {

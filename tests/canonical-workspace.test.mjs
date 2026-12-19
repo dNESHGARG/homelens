@@ -126,7 +126,7 @@ test("audit regression: keep combined room counts, exclude proposed project from
  p.dossier.claims.push(claim("1","combinedBedrooms",4,"physical"),claim("1","combinedBathrooms",3,"physical"),claim("1","condition","Separate guest suite with kitchenette","condition"));
  const project=property(2);project.dossier.claims.push(claim("2","condition","Proposed 5 bed, 4 bath project only. Verify permits and plans.","condition"));
  const s=payload(startHomeWorkspace(input([p,project])));
- assert.deepEqual(s.decisionView.groups.recommended,[sourceIdentity(p.source)]);
+ assert.deepEqual(s.decisionView.groups.unverified,[sourceIdentity(p.source)]);
  assert.deepEqual(s.decisionView.groups["proposed-or-land-only"],[sourceIdentity(project.source)]);
  const actual=s.results.find(r=>r.decision.property.sourceId==="1");
  assert.equal(actual.dwelling.combinedBedrooms.value,4);assert.equal(actual.dwelling.combinedBathrooms.value,3);
@@ -246,8 +246,10 @@ test("canonical summary distinguishes recommended opportunities from fully suppo
  const r=submitHomeSearch(input([property(1,true),property(2)]));const s=payload(r);
  assert.equal(s.decisionView.presentation.defaultGroup,"recommended");
  assert.equal(s.decisionView.presentation.recommendedEligible,1);
- assert.match(s.decisionSummary.text,/1 requiring further evidence/);
- assert.match(s.decisionSummary.text,/candidate requiring verification/);
+ assert.match(s.decisionSummary.text,/1 unverified candidate requiring further evidence/);
+ assert.equal(s.decisionView.counts.recommended,1);
+ assert.equal(s.decisionView.groups.unverified.length,1);
+ assert.match(s.decisionSummary.text,/not recommended/);
  assert.doesNotMatch(s.decisionSummary.text,/meets all requirements/);
 });
 
@@ -273,7 +275,7 @@ test("HL-020 latest audit: listed price alias preserved, combined floor area sep
  assert.equal(first.eligibility,"eligible"); assert.equal(second.eligibility,"needs-verification");
  assert.equal(second.dwelling.combinedArea.value,2802); assert.equal(second.livingArea,null);
  assert.match(dwellingDescription(second.dwelling),/2,802 sq ft; main residence: 3 bedrooms · 3 bathrooms · living area unknown/);
- assert.match(r.content[0].text,/USD 900000/); assert.match(r.content[0].text,/2,802 sq ft/);
+ assert.match(r.content[0].text,/USD 900000/); assert.match(s.decisionView.presentation.explanations.find(x=>x.address===b.address).dwellingDescription,/2,802 sq ft/);
  assert.equal(s.handoffWarnings.length,0);
  assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
 });

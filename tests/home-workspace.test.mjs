@@ -692,8 +692,9 @@ test("append discovery preserves a 75-record ledger across threshold changes and
     sourceUrl: "https://example.org/property/Lead" + i, observedAt: timestamp,
     discoveredFields: ["bathrooms"], omittedReason: "Not yet reviewed"
   }));
-  let s = revise(initial, [{type: "append-discovery", properties: newProperties.slice(0,12), candidates: metadata}]);
-  s = revise(s, [{type: "append-discovery", properties: newProperties.slice(12)}]);
+  const pass=(id,p,c=[])=>({id,kind:"follow-up",sourceLabel:"Synthetic fixture",outcome:"completed",candidates:[...p.map(v=>v.source),...c].map(({publisher,recordId})=>({publisher,recordId}))});
+  let s = revise(initial, [{type: "append-discovery", properties: newProperties.slice(0,12), candidates: metadata,passes:[pass("batch1",newProperties.slice(0,12),metadata)]}]);
+  s = revise(s, [{type: "append-discovery", properties: newProperties.slice(12),passes:[pass("batch2",newProperties.slice(12))]}]);
   assert.equal(s.workspace.sessionId, initial.workspace.sessionId);
   assert.equal(s.properties.length, 27);
   assert.equal(s.discoveryAudit.discovered, 75);
@@ -714,9 +715,8 @@ test("append discovery preserves a 75-record ledger across threshold changes and
   assert.equal(s.discoveryAudit.omitted, 47);
   assert.equal(s.discoveryAudit.candidates.find(c => c.identity === "Source registry:Lead0").sourceUrl, lead.source.url);
   assert.throws(() => revise(s, [{type: "append-discovery", properties: [lead]}]), /already retained/);
-  assert.throws(() => revise(s, [{type: "append-discovery", candidates: Array.from({length: 26}, (_, i) => ({
-    address: "Overflow " + i, publisher: "Source registry", recordId: "Overflow" + i
-  }))}]), /too big|too_big|capacity|100/i);
+  const overflow=Array.from({length:26},(_,i)=>({address:"Overflow "+i,publisher:"Source registry",recordId:"Overflow "+i}));
+  assert.throws(()=>revise(s,[{type:"append-discovery",candidates:overflow,passes:[pass("overflow",[],overflow)]}]),/too big|too_big|capacity|100/i);
   assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision, s.workspace.revision);
 });
 

@@ -2,32 +2,45 @@ import { createHash } from "node:crypto";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import { sourceIdentity } from "./workspace-state.ts";
-import { isMarketStatusClaim, marketValue } from "./claim-semantics.ts";
+import { isMarketStatusClaim, marketValue, explicitPropertyScope } from "./claim-semantics.ts";
 import { dwellingContext } from "./dwelling-context.ts";
 type Property = SourcedRankingInput["properties"][number];
 type Identifier = {namespace:string; id:string};
 type EventRef = {source:{publisher:string;recordId:string;observedAt:string;url?:string}; transactionConflict?:boolean; kind:"mls"|"publisher-event"; identifier:Identifier; sourceRecordId:string; evidenceId?:string; claimIndex?:number; explicitEventId?:string; transaction:"sale"|"rent"|"unknown"; effectiveDates:string[]};
 type RecordIdentity = {
-  sourceRecordId:string; addressKey:string|null; scopeKey:string|null; scope:"single-home"|"individual-unit"|"unknown";
+  sourceRecordId:string; addressKey:string|null; unit?:string; zip?:string; scopeKey:string|null; scope:"single-home"|"individual-unit"|"unknown";
   parcels:Identifier[]; coordinates?:{latitude:number;longitude:number}; events:EventRef[]; evidenceIds:string[]; diagnostics:string[];
 };
 const tuple=(...parts:unknown[])=>JSON.stringify(parts);
 const hash=(kind:string, key:string)=>kind+":"+createHash("sha256").update(key).digest("hex");
 const unique=<T>(items:T[])=>[...new Set(items)];
 const canonical=(s:string)=>s.trim().toUpperCase().replace(/\s+/g," ");
-const suffix: Record<string,string> = {STREET:"ST",AVENUE:"AVE",ROAD:"RD",DRIVE:"DR",COURT:"CT",LANE:"LN",PLACE:"PL",BOULEVARD:"BLVD",WAY:"WAY",TERRACE:"TER",CIRCLE:"CIR",HIGHWAY:"HWY",PARKWAY:"PKWY"};
-// Intentionally bounded US street grammar. No geocoding, fuzzy distance,
-// postal guessing, punctuation stripping, or coercion of unit 01 to 1.
-function addressIdentity(p:Property): {addressKey:string;unit?:string}|null {
-  let address=canonical(p.address);
+const suffix: Record<string,string> = {STREET:"ST",AVENUE:"AVE",ROAD:"RD",DRIVE:"DR",COURT:"CT",LANE:"LN",PLACE:"PL",BOULEVARD:"BLVD",WAY:"WAY",TERRACE:"TER",CIRCLE:"CIR",HIGHWAY:"HWY",PARKWAY:"PKWY",TRAIL:"TRL",COVE:"CV",LOOP:"LOOP",CRESCENT:"CRES",ALLEY:"ALY",SQUARE:"SQ",PLAZA:"PLZ",WALK:"WALK",POINT:"PT"};
+const directions:Record<string,string>={NORTH:"N",SOUTH:"S",EAST:"E",WEST:"W",NORTHEAST:"NE",NORTHWEST:"NW",SOUTHEAST:"SE",SOUTHWEST:"SW"};
+// Remove locality only if it agrees with the explicit city/state; preserve unit
+// labels and leading zeros. ZIP is a compatibility veto, not a grouping key.
+export function addressIdentity(p:Pick<Property,"address"|"city"|"state">): {addressKey:string;unit?:string;zip?:string}|null {
+  let address=canonical(p.address).replace(/,\s*/g," ").replace(/\s+/g," ");
+  const city=canonical(p.city),state=canonical(p.state);
+  if(!city||!state)return null;
+  let zip:string|undefined;
+  const locality=address.match(/ ([A-Z]{2})(?: (\d{5})(?:-\d{4})?)?$/);
+  if(locality && locality[1]===state){
+    const prefix=address.slice(0,locality.index);
+    if(prefix.endsWith(" "+city)){address=prefix.slice(0,-city.length-1);zip=locality[2];}
+  }
+  // Explicit apartment/unit/# (including comma before unit) are equivalent;
+  // other building/floor descriptors are not treated as residential unit IDs.
   let unit:string|undefined;
-  const match=/\s+(?:APT\.?\s*|UNIT\s+|#\s*)([A-Z0-9][A-Z0-9-]{0,30})$/.exec(address);
-  if(match){unit=match[1];address=address.slice(0,match.index);}
-  const street=/^(\d+[A-Z]?) ([A-Z0-9][A-Z0-9 .'-]{0,160}) ([A-Z]+)\.?$/.exec(address);
-  if(!street || !canonical(p.city) || /\b(?:APT|UNIT|SUITE|STE|FLOOR|FL|LOT|REAR|FRONT|BASEMENT|ADU)\b/.test(street[2])) return null;
+  const match=/\s*(?:\bAPT\.?\s*|\bUNIT\s+|#\s*)([A-Z0-9][A-Z0-9-]{0,30})$/.exec(address);
+  if(match){unit=match[1];address=address.slice(0,match.index).trim();}
+  const street=/^(\d+[A-Z]?(?:-\d+)?(?: 1\/2)?) ([A-Z0-9][A-Z0-9 .'-]{0,160}?) ([A-Z]+)\.?(?: ([NSEW]{1,2}|NORTH|SOUTH|EAST|WEST|NORTHEAST|NORTHWEST|SOUTHEAST|SOUTHWEST)\.?)?$/.exec(address);
+  if(!street || /\b(?:APT|UNIT|SUITE|STE|FLOOR|FL|LOT|REAR|FRONT|BASEMENT|ADU)\b/.test(street[2]))return null;
   const ending=Object.hasOwn(suffix,street[3])?suffix[street[3]]:Object.values(suffix).includes(street[3])?street[3]:null;
-  if(!ending) return null;
-  return {addressKey:tuple(street[1],street[2],ending,canonical(p.city),p.state),unit};
+  if(!ending)return null;
+  const name=street[2].replace(/^([A-Z]+)\.? /, (whole,d)=>directions[d]?directions[d]+" ":/^[NSEW]{1,2}$/.test(d)?d+" ":whole);
+  const post=street[4]?(directions[street[4]]??street[4]):"";
+  return {addressKey:tuple(street[1],name,ending,post,city,state),unit,zip};
 }
 function values(o:ExtractedObservation[],key:string):string[] {
   return unique(o.filter(x=>x.key===key && typeof x.value==="string").map(x=>String(x.value)));
@@ -57,15 +70,17 @@ function resolveRecord(p:Property, extraction:ExtractionResult[]):RecordIdentity
   const address=addressIdentity(p);
   const diagnostics:string[]=[];
   const linked=extraction.filter(e=>e.observations.length&&e.observations.every(o=>sourceIdentity(o.source)===sourceRecordId && (!o.source.url||o.source.url===p.source.url)));
-  const scopes=unique([...(p.identity?.propertyScope?[p.identity.propertyScope]:[]),...linked.flatMap(e=>values(e.observations,"propertyScope"))].filter(s=>s!=="unknown"));
+  const scopes=unique([...(p.identity?.propertyScope?[p.identity.propertyScope]:[]),...(p.dossier?.claims??[]).flatMap(c=>c.qualifier==="reported"&&["propertytype","propertyscope","hometype"].includes(c.key.toLowerCase().replace(/[^a-z]/g,""))&&sourceIdentity(c.source)===sourceRecordId&&c.source.url===p.source.url?[explicitPropertyScope(c.value)].filter((v):v is string=>!!v):[]),...linked.flatMap(e=>values(e.observations,"propertyScope"))].filter(s=>s!=="unknown"));
   const units=unique([...(address?.unit?[address.unit]:[]),...(p.identity?.unitId?[canonical(p.identity.unitId)]:[]),...linked.flatMap(e=>values(e.observations,"unitId").map(canonical))]);
   const parcels:Identifier[] = [...(p.identity?.parcel?[p.identity.parcel]:[]),...linked.flatMap(e=>{const pair=idPair(e.observations,"parcelNamespace","parcelId");return pair?[pair]:[];})];
   const events:EventRef[]=[];
+  if(p.identity?.mls)events.push({kind:"mls",identifier:p.identity.mls,source:p.source,sourceRecordId,
+    transaction:transaction((p.dossier?.claims??[]).filter(c=>isMarketStatusClaim(c)&&c.qualifier==="reported").map(c=>c.value)),effectiveDates:[]});
   const unresolvedEventEvidenceIds:string[]=[];
   for(const e of linked){
     const o=e.observations;
     const statuses=values(o,"listingStatus");
-    const conflictingTransaction=statuses.includes("For sale")&&statuses.includes("For rent");
+    const conflictingTransaction=statuses.some(s=>marketValue(s)==="sale-reported")&&statuses.some(s=>marketValue(s)==="rental-reported");
     const dates=values(o,"effectiveDate");
     const mls=idPair(o,"mlsNamespace","mlsId");
     const ids=values(o,"listingEventId");
@@ -97,7 +112,7 @@ function resolveRecord(p:Property, extraction:ExtractionResult[]):RecordIdentity
   if(scope==="unknown")diagnostics.push("unit-or-single-home-scope-not-established");
   const blocked=diagnostics.some(d=>d!=="ambiguous-or-incomplete-listing-event");
   const scopeKey=address&&scope!=="unknown"&&!blocked?tuple(address.addressKey,scope,units[0]??null):null;
-  return {sourceRecordId,addressKey:address?.addressKey??null,scopeKey,scope,parcels,coordinates:p.dossier?.coordinates,events,evidenceIds:linked.map(e=>e.evidenceId),diagnostics:unique(diagnostics)};
+  return {sourceRecordId,addressKey:address?.addressKey??null,unit:units.length===1?units[0]:undefined,zip:address?.zip,scopeKey,scope,parcels,coordinates:p.dossier?.coordinates,events,evidenceIds:linked.map(e=>e.evidenceId),diagnostics:unique(diagnostics)};
 }
 function buckets<T>(items:T[],key:(v:T)=>string|null) {
   const map=new Map<string,T[]>();
@@ -118,16 +133,19 @@ export function resolvePropertyIdentity(properties:Property[], extraction:Extrac
   // A contradictory parcel inside a compatible-address bucket blocks the
   // entire bucket, preventing a missing identifier from bridging conflicts.
   for(const [key,members] of byScope){
-    const conflicts=[...(parcelConflict(members.flatMap(r=>r.parcels))?["cross-source-parcel-conflict"]:[]),...(locationConflict(members)?["cross-source-location-conflict"]:[])];
+    const conflicts=[...(unique(members.flatMap(r=>r.zip?[r.zip]:[])).length>1?["cross-source-postal-conflict"]:[]),...(parcelConflict(members.flatMap(r=>r.parcels))?["cross-source-parcel-conflict"]:[]),...(locationConflict(members)?["cross-source-location-conflict"]:[])];
     if(conflicts.length)for(const r of members)add([r],r.sourceRecordId,false,conflicts);
     else add(members,key,true);
   }
   for(const r of records)if(!groupByRecord.has(r.sourceRecordId))add([r],r.sourceRecordId,false);
-  const possibleLinks=[...buckets(records,r=>r.addressKey).values()].flatMap(members=>{
-    if(members.length<2)return [];
-    const ambiguous=members.filter(r=>!r.scopeKey||groups.find(g=>g.propertyId===groupByRecord.get(r.sourceRecordId))?.status==="unresolved");
-    return ambiguous.length?[{reason:"same-base-address-unresolved-scope-or-conflict",sourceRecordIds:members.map(r=>r.sourceRecordId).sort()}]:[];
-  });
+  const possibleLinks=[...buckets(records,r=>r.addressKey).values()].flatMap(members=>
+    members.flatMap((a,i)=>members.slice(i+1).flatMap(b=>{
+      if(groupByRecord.get(a.sourceRecordId)===groupByRecord.get(b.sourceRecordId))return [];
+      if(a.unit&&b.unit&&a.unit!==b.unit||a.zip&&b.zip&&a.zip!==b.zip||parcelConflict([...a.parcels,...b.parcels])||locationConflict([a,b]))return [];
+      if(a.scope!=="unknown"&&b.scope!=="unknown"&&a.scope!==b.scope)return [];
+      const unresolved=[a,b].some(r=>groups.find(g=>g.propertyId===groupByRecord.get(r.sourceRecordId))?.status==="unresolved");
+      return unresolved?[{reason:"same-base-address-unresolved-scope-or-conflict",sourceRecordIds:[a.sourceRecordId,b.sourceRecordId].sort()}]:[];
+    })));
   const listings:{listingEventId:string;propertyId:string;status:"resolved-reported"|"unresolved";references:EventRef[];diagnostics:string[]}[]=[];
   const listingConflicts:{kind:string;identifier:Identifier;sourceRecordIds:string[];reason:string}[]=[];
   for(const [key,refs] of buckets(records.flatMap(r=>r.events),eventKey)){
@@ -145,7 +163,7 @@ export function resolvePropertyIdentity(properties:Property[], extraction:Extrac
   }
   const linkedEvidence=new Set(records.flatMap(r=>r.evidenceIds));
   return {version:"1",sourceRecordCount:records.length,resolvedGroupCount:groups.filter(g=>g.status==="resolved-reported").length,
-    unresolvedRecordCount:groups.filter(g=>g.status==="unresolved").length,uniqueHomeCount:null,rankingEffect:"none",
+    unresolvedRecordCount:groups.filter(g=>g.status==="unresolved").length,duplicateSourceRecordCount:groups.filter(g=>g.status==="resolved-reported").reduce((n,g)=>n+g.sourceRecordIds.length-1,0),uniqueHomeCount:null,rankingEffect:"none",
     groups:groups.sort((a,b)=>a.propertyId.localeCompare(b.propertyId)),listingEvents:listings.sort((a,b)=>a.listingEventId.localeCompare(b.listingEventId)),
     possibleLinks,listingConflicts,records:records.map(({sourceRecordId,scope,evidenceIds,diagnostics})=>({sourceRecordId,propertyId:groupByRecord.get(sourceRecordId),scope,evidenceIds,diagnostics})),
     unlinkedEvidenceIds:extraction.filter(e=>!linkedEvidence.has(e.evidenceId)).map(e=>e.evidenceId)};

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "reviewedAt": "2026-12-18T19:00:00Z",
   "records": [
     {"id":"a","address":"10 Fixture Road","scope":"single-home","beds":3,"baths":3,"sqft":2100,"status":"For sale","event":"current","date":"2026-11-01","patio":true,"price":900000,"raw":{"propertyScope":"single-home","bedrooms":3,"fullBathrooms":3,"halfBathrooms":1,"primaryLivingAreaSqFt":2100,"patio":true,"listingStatus":"For sale","listingEventId":"current","mlsNamespace":"TEST","mlsId":"A","effectiveDate":"2026-11-01","askingPrice":900000,"currency":"USD"}},
@@ -14,6 +14,6 @@
   ],
   "expected": {
     "sourceRecords":9,"resolvedProperties":5,"unresolvedIdentities":1,"canonicalCandidates":6,
-    "recommendedSourceMembers":[["a","b","c"],["f"]],"conflictMembers":["d","e"],"historicalMember":"c","unknownMember":"h","shortMember":"i"
+    "recommendedSourceMembers":[["f"]],"conflictMembers":["d","e"],"historicalMember":"c","unknownMember":"h","shortMember":"i"
   }
 }

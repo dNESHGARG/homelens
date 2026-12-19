@@ -59,6 +59,7 @@ type RankingOutput = {
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
+  evidenceExtraction?:{observationCount:number;suppliedEntryCount:number;usableEntryCount:number;zeroObservationEntryCount:number};
   discoveryHandoff?: {counts:{reportedIdentities:number;retainedIdentities:number;missingManifest:number;missingPassTrace:number;traceOnly:number;rawSupplied:number;rawOmittedOnly:number;rawNotReported:number};unlinkedEvidence:{evidenceId:string;reason:string}[];records:{sourceRecordId:string;rawStatus:"supplied"|"omitted"|"not-reported";omittedEvidence:{reason:string}[]}[]};
   discoveryReceipt?: {
     traceReported: boolean; marketCoverage: "unknown"; recordedIdentities: number;
@@ -74,7 +75,7 @@ type RankingOutput = {
     candidates: {address:string;identity:string;sourceRecordId?:string;disposition:string;reason:string|null;
       discoveredFields:string[];retainedFields:string[];missingFields:string[];sourceUrl?:string;observedAt?:string}[];
   };
-  decisionView?: ReturnType<typeof buildDecisionView> & {counts:{discovered?: number | null; handedOff?: number; distinctSourceIdentities?: number; deduplicatedHomes?: number | null; resolvedProperties?:number; unresolvedIdentities?:number}};
+  decisionView?: ReturnType<typeof buildDecisionView> & {counts:{discovered?: number | null; handedOff?: number; distinctSourceIdentities?: number; deduplicatedHomes?: number | null; resolvedProperties?:number; unresolvedIdentities?:number;duplicateSourceRecords?:number}};
   propertyResults?: RankingOutput["results"];
   results: {
     decision: PropertyDecisionOutput;
@@ -347,7 +348,7 @@ function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
   const canonicalCards=ranking.propertyResults??ranking.results;
-  const heading = element("strong", "", ranking.results.length + " source records retained" + (ranking.propertyResults ? " · "+canonicalCards.length+" candidates ("+(ranking.decisionView?.counts.resolvedProperties??0)+" resolved properties, "+(ranking.decisionView?.counts.unresolvedIdentities??0)+" unresolved identities)" : ""));
+  const heading = element("strong", "", ranking.results.length + " source records retained" + (ranking.propertyResults ? " · "+canonicalCards.length+" candidates ("+(ranking.decisionView?.counts.resolvedProperties??0)+" resolved properties, "+(ranking.decisionView?.counts.unresolvedIdentities??0)+" unresolved identities · "+(ranking.decisionView?.counts.duplicateSourceRecords??0)+" grouped duplicate records; unique home count unknown)" : ""));
   const notice = element("p", "helper",
     "Property facts are caller-supplied, not independently checked. " +
     "Listing availability is only source-reported when attributed.");
@@ -376,22 +377,22 @@ function renderRanking(): void {
   const fromIds=(ids:readonly string[])=>ids.map(id=>lookup.get(id)).filter((r):r is RankingOutput["results"][number]=>!!r);
   if (view && !view.availableModes.includes(activeSort)) activeSort="best-match";
   const recommended = view ? fromIds(view.orders[activeSort] ?? view.groups.recommended) :
-    transactionVisible.filter(r=>r.opportunity?.actionable && r.eligibility!=="known-mismatch" && r.eligibility!=="excluded");
+    transactionVisible.filter(r=>r.opportunity?.actionable && r.eligibility==="eligible");
   const groupLabels:Record<PrimaryGroup,string> = {
-    recommended:"Recommended", "known-mismatch":"Falls short",sold:"Sold",
+    recommended:"Source-supported matches", unverified:"Unverified candidates", excluded:"Disqualified", "known-mismatch":"Falls short",sold:"Sold",
     "off-market":"Off market",pending:"Pending","unknown-status":"Status unknown or conflicting",
     "other-transaction":"Other transaction", "proposed-or-land-only":"Projects / land"
   };
   const sections: {id:PropertyGroup;label:string;items:RankingOutput["results"]}[] =
     view ? [
       {id:"recommended",label:groupLabels.recommended,items:recommended},
-      ...(["known-mismatch","sold","off-market","pending","unknown-status","other-transaction","proposed-or-land-only"] as const)
+      ...(["unverified","known-mismatch","excluded","sold","off-market","pending","unknown-status","other-transaction","proposed-or-land-only"] as const)
         .map(id=>({id,label:groupLabels[id],items:fromIds(view.groups[id]??[])})),
       {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
       {id:"all",label:"All saved",items:canonicalCards}
     ] : [
-      {id:"recommended",label:"Recommended",items:recommended},
+      {id:"recommended",label:"Source-supported matches",items:recommended},
       {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
       {id:"known-mismatch",label:"Falls short",items:transactionVisible.filter(r=>r.eligibility==="known-mismatch"||r.eligibility==="excluded")},
@@ -675,9 +676,9 @@ function renderRanking(): void {
       const facts=result.dwelling?.primary;
       if(facts){
         const labels=[facts.bedrooms!=null?facts.bedrooms+" beds":null,
-          facts.bathrooms!=null?(result.dwelling?.fullBathrooms===facts.bathrooms
+          facts.bathrooms!=null?(result.dwelling?.bathroomEquivalentDerived?facts.bathrooms+" bath equivalents (reported full + half counts)":result.dwelling?.fullBathrooms===facts.bathrooms
             ? facts.bathrooms+" full baths"+(result.dwelling?.halfBathrooms!=null?" + "+result.dwelling.halfBathrooms+" half":" (total not established)")
-            : facts.bathrooms+" baths"+(result.dwelling?.fullBathrooms!=null?" ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":"")+")":"")):null,
+            : facts.bathrooms+" baths"+(result.dwelling?.fullBathrooms!=null?" ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":"")+")":"")):result.dwelling?.fullBathrooms!=null?result.dwelling.fullBathrooms+" full baths"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":result.dwelling.partialBathrooms!=null?", "+result.dwelling.partialBathrooms+" partial (type unspecified)":"")+"; total unresolved":null,
           facts.squareFeet!=null?facts.squareFeet.toLocaleString("en-US")+" sq ft":null,
           facts.garageSpaces!=null?facts.garageSpaces+" garage spaces":null].filter(Boolean);
         if(labels.length)content.append(element("p","property-facts",labels.join(" · ")));
@@ -1018,6 +1019,9 @@ function renderRanking(): void {
           " missing manifest entries · " + c.missingPassTrace + " without pass trace · " + c.traceOnly +
           " traced but not saved · " + handoff.unlinkedEvidence.length + " unlinked evidence entries."));
     }
+    const extraction=ranking.evidenceExtraction;
+    if(extraction)coverage.append(element("p",extraction.zeroObservationEntryCount?"property-warning":"helper",
+      "Evidence extraction: "+extraction.usableEntryCount+"/"+extraction.suppliedEntryCount+" supplied excerpts produced "+extraction.observationCount+" usable observations; "+extraction.zeroObservationEntryCount+" produced none."));
     auditBody.prepend(coverage);
   }
   auditPanel.append(auditBody);

@@ -28,7 +28,7 @@ export function claimSemantic(claim:ClaimKey):string|null {
 export const isMarketStatusClaim=(claim:ClaimKey)=>["listingStatus","statusConflict"].includes(claimSemantic(claim)??"");
 export const isUnknownMarketStatusKey=(claim:ClaimKey)=>claim.category==="market" && semanticKey(claim.key).includes("status") && !isMarketStatusClaim(claim);
 export const ordinaryFeatureKeys=["patio","garden","deck","balcony","backyard"] as const;
-export function featureKey(key:string):string {return key.trim().toLowerCase();}
+export function featureKey(key:string):string {const v=key.trim().toLowerCase();return /^(?:a patio|patio (?:&|and|\/) porch)$/.test(v)?"patio":v;}
 export const isOrdinaryFeature=(key:string)=>ordinaryFeatureKeys.some(feature=>feature===featureKey(key));
 export type MarketValue="sale-reported"|"rental-reported"|"both-reported"|"active-reported"|"pending"|"sold"|"off-market"|"unknown";
 /** Positive statuses are anchored; e.g. "not for sale" must never become sale-reported. */
@@ -37,7 +37,7 @@ export function marketValue(value:unknown):MarketValue|null {
   const v=value.trim().toLowerCase().replace(/[–—-]/g," ").replace(/\s+/g," ");
   if(/^(for sale (?:or|and) rent|for rent (?:or|and) sale)$/.test(v))return "both-reported";
   if(/^(for sale|active sale|listed for sale|active for sale)$/.test(v))return "sale-reported";
-  if(/^(for rent|listed for rent|available for rent|for lease|active rental|active for rent)$/.test(v))return "rental-reported";
+  if(/^(for rent|house for rent|home for rent|apartment for rent|listed for rent|available for rent|for lease|active rental|active for rent)$/.test(v))return "rental-reported";
   if(/^(active|currently listed)$/.test(v))return "active-reported";
   if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
   if(/^(sold|closed)(?:\s+(?:(?:on\s+)?\d{4}\s\d{2}\s\d{2}|[a-z]+\s+\d{4}))?$/.test(v))return "sold";
@@ -46,3 +46,30 @@ export function marketValue(value:unknown):MarketValue|null {
   return null;
 }
 export const MARKET_STATUS_RESEARCH_ID="__homelens_market_status__";
+
+/** Narrow ordinary amenity statements. Whole-value patterns only: no substring
+ * matches in free-form, negated, proposed or compound marketing text. */
+export function explicitPatio(value:unknown):boolean|undefined {
+  if(typeof value==="boolean")return value;
+  if(typeof value!=="string")return;
+  const v=value.trim().toLowerCase().replace(/[.!]$/,"").replace(/\s+/g," ");
+  if(/^(?:no|without) (?:a )?patio$/.test(v)||v==="no"||v==="false")return false;
+  if(v==="yes"||v==="true"||/^(?:(?:a|has|with|spacious|large|small|private|covered|uncovered|backyard|outdoor|brick|concrete|rear|front|paved|enclosed) )*patio$/.test(v))return true;
+  if(/^patio (?:&|and|\/) porch:\s*patio$/.test(v))return true;
+}
+export function explicitPropertyScope(value:unknown):string|undefined {
+  if(typeof value!=="string")return;
+  const v=value.trim().toLowerCase().replace(/\s+/g," ");
+  if(["single-home","individual-unit","multi-unit","land","proposed-construction","unknown"].includes(v))return v;
+  if(/^(single[- ]family(?: (?:home|residence|house|detached))?|detached single[- ]family (?:home|residence))$/.test(v))return "single-home";
+  if(/^(condominium|condo|apartment|individual unit)$/.test(v))return "individual-unit"; // still requires an actual unit identifier
+  if(/^(multi[- ]family|duplex|triplex|fourplex|multi[- ]unit)$/.test(v))return "multi-unit";
+  if(/^(vacant land|vacant lot|land only)$/.test(v))return "land";
+}
+export function simpleFeatureCriterion(criterion:{id:string;userText:string;target:string}):string|undefined {
+  const normalized=(s:string)=>s.toLowerCase().trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
+  const generic=(s:string)=>["requires verification","required"].includes(normalized(s));
+  const supports=(s:string,key:string)=>[key,"a "+key,"has "+key,"has a "+key,key+" required",key+" exists",key+" must be present"].includes(normalized(s));
+  return ordinaryFeatureKeys.find(key=>(supports(criterion.userText,key)||supports(criterion.target,key))&&
+    [criterion.userText,criterion.target].every(s=>supports(s,key)||generic(s)));
+}

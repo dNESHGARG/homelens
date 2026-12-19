@@ -1,3 +1,6 @@
+import { bathroomBreakdown } from "./bathroom-counts.ts";
+import type { ExtractionResult } from "./evidence-extractor.ts";
+import type { RawEvidenceLedger } from "./raw-evidence.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
@@ -38,7 +41,7 @@ export const dossierClaimSchema = z.object({
   source: sourceSchema,
   qualifier: z.enum(["reported", "historical", "conflicting", "unverified"]).default("reported"),
   units: z.string().trim().min(1).max(40).optional(),
-  sourceText: z.string().trim().min(1).max(1600).optional(), // original attributed wording if actually available
+  sourceText: z.string().trim().min(1).max(1600).describe("Actual original wording, e.g. a source amenity field; do not synthesize or quote inferred content.").optional(), // original attributed wording if actually available
   effectiveDate: z.iso.date().optional(), // date explicitly reported by the source, not crawl time
   listingEventId: z.string().trim().min(1).max(120).optional() // explicit common listing event; never infer from address
 }).strict();
@@ -53,17 +56,18 @@ const dossierSchema = z.object({
 }).strict();
 
 export const suppliedSourcePropertySchema = z.object({
-  address: z.string().trim().min(1).max(300),
+  address: z.string().trim().min(1).max(300).describe("Source-reported street address, with exact unit if present; full US address including city/state/ZIP is accepted."),
   city: z.string().trim().min(1).max(100),
   state: z.string().regex(/^[A-Z]{2}$/),
   source: sourceSchema,
   identity: z.object({
-    propertyScope: z.enum(["single-home","individual-unit","multi-unit","land","proposed-construction","unknown"]).optional(),
+    propertyScope: z.enum(["single-home","individual-unit","multi-unit","land","proposed-construction","unknown"]).describe("Source-established scope; explicit single-family property type supports single-home, never infer from bare address.").optional(),
     unitId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/).optional(),
+    mls: z.object({namespace:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/),id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/)}).strict().describe("Actual namespaced MLS listing ID, not publisher listing ID or bare number.").optional(),
     parcel: z.object({namespace:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/),id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/)}).strict().optional()
   }).strict().optional(),
   bedrooms: z.number().finite().nonnegative().optional(),
-  bathrooms: z.number().finite().nonnegative().optional(),
+  bathrooms: z.number().finite().nonnegative().describe("Exact source-stated total, never round. Preserve fullBathrooms, halfBathrooms and partialBathrooms as separately attributed physical claims; partial is not assumed half.").optional(),
   squareFeet: z.number().finite().positive().optional(),
   garageSpaces: z.number().int().nonnegative().optional(),
   viewClaim: z.string().trim().max(500).optional(),
@@ -136,6 +140,11 @@ function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number
 }
 /** Exact same-record explicit numeric claims can fill an omitted structured field.
  * No cross-record transfer, combined scope, rounding or historical claim promotion. */
+function reportedBreakdown(input:SourcedEvidenceInput["properties"][number]){
+ const claims=(input.dossier?.claims??[]).filter(c=>c.category==="physical"&&c.qualifier==="reported"&&sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt&&(!c.units||/^(count|baths|bathrooms)$/i.test(c.units)));
+ const vals=(key:string)=>claims.filter(c=>c.key.toLowerCase().replace(/[^a-z]/g,"")===key).map(c=>c.value);
+ return bathroomBreakdown(vals("fullbathrooms"),vals("halfbathrooms"),vals("partialbathrooms"),[...(input.bathrooms===undefined?[]:[input.bathrooms]),...vals("bathrooms")]);
+}
 function sameRecordNumeric(input:SourcedEvidenceInput["properties"][number],field:"bedrooms"|"bathrooms"|"squareFeet"|"garageSpaces"){
   if(input[field]!==undefined)return input[field];
   const claims=(input.dossier?.claims??[]).filter(c=>claimSemantic(c)===field&&c.qualifier==="reported"&&
@@ -145,9 +154,20 @@ function sameRecordNumeric(input:SourcedEvidenceInput["properties"][number],fiel
     (field==="squareFeet"||!c.units||/^(count|beds|bedrooms|baths|bathrooms|spaces)$/i.test(c.units))&&
     (field!=="garageSpaces"||Number.isInteger(c.value)));
   const values=[...new Set(valid.map(c=>c.value as number))];
-  return valid.length===claims.length&&values.length===1?values[0]:undefined;
+  return valid.length===claims.length&&values.length===1?values[0]:field==="bathrooms"&&!claims.length?reportedBreakdown(input).equivalent??undefined:undefined;
 }
-function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
+function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:ExtractionResult[]=[],rawEvidence:RawEvidenceLedger=[]): PropertyRecord {
+  // Only same-record exact-source explicit patio observations may add derived
+  // fit evidence. The original raw ledger and source records remain unchanged.
+  const rawFeatures:NonNullable<PropertyRecord["reportedFeatures"]>=extraction.flatMap(e=>e.observations.flatMap(o=>{
+    if(o.key!=="patio"||typeof o.value!=="boolean"||sourceIdentity(o.source)!==sourceIdentity(input.source)||o.source.url!==input.source.url)return [];
+    const entry=rawEvidence.find(v=>v.evidenceId===e.evidenceId);
+    if(!entry||entry.contentStatus!=="supplied")return [];
+    const wording=o.locator.kind==="text-span"?entry.content.slice(o.locator.start,o.locator.end).trim():String(o.value);
+    return [{key:"patio",label:"Patio (original source evidence)",value:o.value,qualifier:"reported" as const,sourceText:wording,
+      source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:input.source.url},
+      rawEvidenceId:o.evidenceId}];
+  }));
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
   const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
@@ -156,10 +176,10 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: (input.dossier?.claims ?? []).filter(c => c.category === "feature").map(c => ({
+    reportedFeatures: [...(input.dossier?.claims ?? []).filter(c => c.category === "feature").map(c => ({
       key:c.key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
       source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}
-    })),
+    })),...rawFeatures],
     ...(numericSourceConflicts(input).length ? {quality: {
       status: "partial" as const, availabilityConfidence: "unknown" as const,
       fetchedAt: input.source.observedAt, missingFields: [],
@@ -175,7 +195,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
 
 export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
   const data = sourcedEvidenceInputSchema.parse(input);
-  const records = data.properties.map(toRecord);
+  const records = data.properties.map(p=>toRecord(p));
   const criteria = data.criteria as PropertyCriterion[];
   const reviews = records.map(record => evaluatePropertyDecision(record, criteria, data.reviewedAt));
   const comparison = records.length > 1
@@ -367,7 +387,7 @@ export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExten
 ]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
 
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
-export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>) {
+export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>, extraction:ExtractionResult[]=[], rawEvidence:RawEvidenceLedger=[]) {
   const data = accumulatedRankingInputSchema.parse(input);
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
@@ -376,7 +396,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   const identity=suppliedIdentity??resolvePropertyIdentity(data.properties,[]);
   const guards=suppliedGuards??reconcileEvidence(data,[],identity).guards;
   const decisions = data.properties.map(item => {
-    const record = toRecord(item);
+    const record = toRecord(item,extraction,rawEvidence);
     const scope=dwellingContext(item.dossier?.claims ?? []);
     if(scope.scope==="proposed-or-land-only"){
       // Proposed specifications must not establish current physical attributes.
@@ -435,7 +455,8 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     const primary=Object.fromEntries((["bedrooms","bathrooms","squareFeet","garageSpaces"] as const).map(field=>[
       field, result.decision.classification==="excluded" || guard?.physicalFields.includes(field) || conflicts.some(c=>c.startsWith(field+" ")) ||
       result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : sameRecordNumeric(property,field)??null]));
-    const dwelling=dwellingContext(property.dossier?.claims ?? [],primary);
+    const breakdown=reportedBreakdown(property);
+    const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
     return {...result, dwelling, opportunity: opportunities.get(key)!,
       askingPrice:guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown" as const,amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims ?? []),
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
@@ -449,7 +470,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     discovered:audit.discovered, handedOff: data.properties.length,
     distinctSourceIdentities: data.properties.length,
     // Source identity validation prevents exact duplicate records, not cross-publisher home dedup.
-    deduplicatedHomes:null, resolvedProperties:identity.resolvedGroupCount, unresolvedIdentities:identity.unresolvedRecordCount
+    deduplicatedHomes:null, resolvedProperties:identity.resolvedGroupCount, unresolvedIdentities:identity.unresolvedRecordCount, duplicateSourceRecords:identity.duplicateSourceRecordCount
   }};
   const recommendations = (decisionView.orders["best-match"] ?? []).map(id =>
     propertyResults.find(r=>decisionIdentity(r)===id)!);

@@ -135,7 +135,7 @@ test("ambiguous addresses stay separate and are never counted as distinct resolv
 });
 test("appending a compatible second source keeps the resolved card key and initial source record",()=>{
  const a=prop(0),b=prop(1);const s=submit([a]);
- const next=refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"append-discovery",properties:[b],candidates:[],passes:[]}]}).structuredContent;
+ const next=refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"append-discovery",properties:[b],candidates:[],passes:[{id:"follow-b",kind:"follow-up",sourceLabel:"Synthetic lookup",outcome:"completed",candidates:[{publisher:b.source.publisher,recordId:b.source.recordId}]}]}]}).structuredContent;
  assert.equal(next.propertyResults.length,1);assert.equal(next.results.length,2);
  assert.equal(next.propertyResults[0].canonicalProperty.id,s.propertyResults[0].canonicalProperty.id);
  assert.equal(next.workspace.revision,s.workspace.revision+1);

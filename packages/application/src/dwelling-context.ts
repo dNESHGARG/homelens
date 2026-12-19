@@ -29,8 +29,8 @@ export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:numb
     const values=[...new Set(valid.map(c=>c.value as number))];
     return valid.length===evidence.length&&values.length===1?values[0]:null;
   };
-  const fullBathrooms=bathCount("fullbathrooms"),halfBathrooms=bathCount("halfbathrooms");
-  return {fullBathrooms,halfBathrooms,scope:projectEvidence.length?"proposed-or-land-only" as const:"not-established" as const,
+  const fullBathrooms=bathCount("fullbathrooms"),halfBathrooms=bathCount("halfbathrooms"),partialBathrooms=bathCount("partialbathrooms");
+  return {fullBathrooms,halfBathrooms,partialBathrooms,bathroomEquivalentDerived:false,scope:projectEvidence.length?"proposed-or-land-only" as const:"not-established" as const,
     projectEvidence,combinedBedrooms:combined("combinedBedrooms"),combinedBathrooms:combined("combinedBathrooms"),combinedArea:combined("combinedArea"), primary};
 }
 
