@@ -63,7 +63,7 @@ test("HL-013 shows editable requirements first and consolidates research behind 
   assert.match(src,/let requirementsExpanded = true/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(criteriaDisclosure, heading, decisionBrief/);
+  assert.match(src,/results\.replaceChildren\(criteriaDisclosure, heading, countNote, decisionBrief/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -119,6 +119,24 @@ test("recommended cards and briefing use canonical decision projection with expl
   assert.match(src,/results\.dataset\.workspaceRevision/);
   assert.match(src,/if\(result\.askingPrice\)/);
   assert.match(src,/Saved revision .*Refresh to check for changes/);
-  assert.match(src,/full records.*reported source identities/);
+  assert.match(src,/full source records.*additional metadata-only leads/);
+  assert.match(src,/Metadata only · not evaluated/);
   assert.match(src,/Partial discovery/);
+});
+
+test("explorer preserves all groups and evidence while minimizing technical surface",()=>{
+  assert.match(src,/extraFilters\.append\(extraGroups\)/);
+  assert.match(src,/researchExpanded=false/);
+  assert.match(src,/attributedLocation\(property\.source,property\.dossier\?\.coordinates\)/);
+  assert.match(src,/schematic, not a street map/);
+  assert.match(src,/locationLookupUrl\(property\.address/);
+  assert.match(src,/property\?\.photo\?\.displayAuthorized === true/);
+  assert.match(css,/#results\.ranked-explorer/);
+});
+
+test("live explorer hides empty geography and inactive sort, removes empty-state width constraints",()=>{
+ assert.match(src,/\.\.\.\(points\.length\?\[geography\]:\[\]\)/);
+ assert.match(src,/\.\.\.\(recommended\.length\?\[sortControls\]:\[\]\)/);
+ assert.match(src,/results\.classList\.remove\("empty"\)/);
+ assert.match(css,/#results\.ranked-explorer p\{max-width:none;text-align:left\}/);
 });

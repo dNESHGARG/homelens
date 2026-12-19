@@ -4,7 +4,7 @@ import type { RawEvidenceLedger } from "./raw-evidence.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedFeatureKey } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -82,7 +82,7 @@ export const suppliedSourcePropertySchema = z.object({
   }).strict().optional()
 }).strict();
 
-const decisionCriterionSchema = z.discriminatedUnion("comparison", [
+export const decisionCriterionSchema = z.discriminatedUnion("comparison", [
   z.object({
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
     importance: z.enum(["must", "prefer", "open"]),
@@ -176,11 +176,13 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: [...(input.dossier?.claims ?? []).filter(c => c.category === "feature").map(c => ({
-      key:c.key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
-      ...(typeof c.value==="boolean"&&sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt?{sameRecordStructured:true}:{}),
-      source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}
-    })),...rawFeatures],
+    reportedFeatures: [...(input.dossier?.claims ?? []).flatMap(c => {
+      const sameRecord=sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt;
+      const key=reportedFeatureKey(c,sameRecord);
+      return key?[{key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
+        ...(typeof c.value==="boolean"&&sameRecord?{sameRecordStructured:true}:{}),
+        source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}}]:[];
+    }),...rawFeatures],
     ...(numericSourceConflicts(input).length ? {quality: {
       status: "partial" as const, availabilityConfidence: "unknown" as const,
       fetchedAt: input.source.observedAt, missingFields: [],

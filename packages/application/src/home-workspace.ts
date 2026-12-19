@@ -13,7 +13,7 @@ import { enrichesAskingCurrency, isAskingPrice } from "./asking-price.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
-import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema } from "./sourced-evidence.ts";
+import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema, decisionCriterionSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
@@ -336,17 +336,19 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
 }
 
 const importance = z.enum(["must", "prefer", "open"]);
+// New criteria must accept the same typed comparisons as initial search.
+// Keep refinement input text limits and strict object validation.
+const addedCriterionText = {
+  id: z.string().trim().min(1).max(110),
+  userText: z.string().trim().min(1).max(150),
+  target: z.string().trim().min(1).max(150),
+};
 const add = z.object({
   type: z.literal("add"),
-  criterion: z.object({
-    id: z.string().trim().min(1).max(110),
-    userText: z.string().trim().min(1).max(150),
-    target: z.string().trim().min(1).max(150),
-    importance,
-    field: z.literal("qualitative"),
-    comparison: z.literal("requires-verification"),
-    weight: z.number().min(0).max(100).optional()
-  }).strict()
+  criterion: z.discriminatedUnion("comparison", [
+    decisionCriterionSchema.options[0].extend(addedCriterionText).strict(),
+    decisionCriterionSchema.options[1].extend(addedCriterionText).strict()
+  ]).describe("New typed numeric or qualitative requirement. For numeric fields send comparison at-least or at-most and numeric threshold; never substitute manual verification for an explicit numeric constraint.")
 }).strict();
 const change = z.object({
   type: z.literal("set-importance"),

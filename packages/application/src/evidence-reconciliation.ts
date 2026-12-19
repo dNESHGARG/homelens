@@ -1,7 +1,7 @@
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown } from "./bathroom-counts.ts";
 import { reportedPriceAmount } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, explicitPatio } from "./claim-semantics.ts";
+import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, explicitPatio, reportedFeatureKey } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -102,8 +102,10 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     }
     (p.dossier?.claims??[]).forEach((claim,index)=>{
       let key=claimSemantic(claim)??"";
+      const sameRecord=sourceIdentity(claim.source)===sourceRecordId&&claim.source.url===p.source.url&&claim.source.observedAt===p.source.observedAt;
+      const feature=reportedFeatureKey(claim,sameRecord);
       if(isMarketStatusClaim(claim)||isUnknownMarketStatusKey(claim))key="listingStatus";
-      else if(claim.category==="feature"&&(typeof claim.value==="boolean"||featureKey(claim.key)==="patio"&&explicitPatio(claim.value)!==undefined))key="feature:"+featureKey(claim.key);
+      else if(feature&&(typeof claim.value==="boolean"||feature==="patio"&&explicitPatio(claim.value)!==undefined))key="feature:"+feature;
       else if(claim.category==="physical"&&["fullbathrooms","halfbathrooms","partialbathrooms"].includes(claim.key.toLowerCase().replace(/[^a-z]/g,"")))key=({fullbathrooms:"fullBathrooms",halfbathrooms:"halfBathrooms",partialbathrooms:"partialBathrooms"} as Record<string,string>)[claim.key.toLowerCase().replace(/[^a-z]/g,"")];
       key=keyMap[key]??key;
       if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;

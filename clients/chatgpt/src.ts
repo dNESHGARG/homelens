@@ -1,3 +1,4 @@
+import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
 import { MARKET_STATUS_RESEARCH_ID, featureKey, isOrdinaryFeature } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
@@ -352,7 +353,7 @@ function renderRanking(): void {
   const possibleLinks=ranking.identityResolution?.possibleLinks??[];
   const possibleRecordIds=new Set(possibleLinks.flatMap(link=>link.sourceRecordIds));
   const recordKey=(r:RankingOutput["results"][number])=>JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]);
-  const heading = element("strong", "", ranking.results.length + " source records retained" + (ranking.propertyResults ? " · "+canonicalCards.length+" candidates ("+(ranking.decisionView?.counts.resolvedProperties??0)+" resolved properties, "+(ranking.decisionView?.counts.unresolvedIdentities??0)+" unresolved identities · "+(ranking.decisionView?.counts.duplicateSourceRecords??0)+" grouped duplicate records; unique home count unknown)" : ""));
+  const heading = element("strong", "explorer-count", canonicalCards.length + (canonicalCards.length===1?" evaluated candidate":" evaluated candidates"));
   const notice = element("p", "helper",
     "Property facts are caller-supplied, not independently checked. " +
     "Listing availability is only source-reported when attributed.");
@@ -409,6 +410,10 @@ function renderRanking(): void {
   const categoryTabs = element("div", "property-groups");
   categoryTabs.setAttribute("role", "group");
   categoryTabs.setAttribute("aria-label", "Filter properties by recommendation, market or physical fit");
+  const extraFilters=element("details","extra-filters");
+  extraFilters.append(element("summary","","More result filters"));
+  const extraGroups=element("div","property-groups");
+  const primaryGroups=new Set<PropertyGroup>(["recommended","unverified","known-mismatch","all"]);
   for (const section of sections) {
     const tab = element("button", "property-group-button",
       section.label + " · " + section.items.length);
@@ -421,15 +426,18 @@ function renderRanking(): void {
       activePropertyGroup = section.id;
       renderRanking();
     });
-    categoryTabs.append(tab);
+    if(primaryGroups.has(section.id)) categoryTabs.append(tab); else extraGroups.append(tab);
   }
+  extraFilters.append(extraGroups);
+  extraFilters.open=!primaryGroups.has(activePropertyGroup);
+  categoryTabs.append(extraFilters);
   // A compact, source-attributed decision brief. It never replaces the
   // complete cards/dossier or asserts that a listing is still available.
   const decisionBrief = element("section", "decision-brief");
   
 
   const sortControls=element("div","gallery-controls");
-  const sortLabel=element("label","","Sort homes");
+  const sortLabel=element("label","","Sort matches");
   const sortSelect=element("select","property-sort");
   sortSelect.id="property-sort";
   sortLabel.htmlFor=sortSelect.id;
@@ -469,7 +477,8 @@ function renderRanking(): void {
       img.referrerPolicy = "no-referrer";
       img.addEventListener("error", () => {
         img.remove();
-        media.append(element("span", "property-photo-placeholder", "Photo unavailable"));
+        media.classList.add("property-media-compact");
+        const fallback=element("a","property-photo-placeholder","View property photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
       }, { once: true });
       media.append(img);
       const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
@@ -478,7 +487,7 @@ function renderRanking(): void {
       media.append(attribution);
     } else {
       const placeholder = element("div", "property-photo-placeholder");
-      placeholder.append(element("span", "", "No licensed photo supplied"));
+      // No stock substitutes; the listing source remains reachable.
       const openSource = element("a", "", "View property photos at source");
       openSource.href = result.source.url; openSource.target = "_blank";
       openSource.rel = "noopener noreferrer";
@@ -519,9 +528,10 @@ function renderRanking(): void {
       result.eligibility === "needs-verification" ? "Needs verification" :
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
-    if(result.canonicalProperty?.status==="unresolved")head.append(element("span","helper",possibleRecordIds.has(recordKey(result))?"Possible duplicate · identity unresolved":"Identity unresolved"));
+    if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))head.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
-    content.append(element("p", "property-market", transactionLabel));
+    if(property){const mapLink=element("a","location-link","Open address on map");mapLink.href=locationLookupUrl(property.address,property.city,property.state);mapLink.target="_blank";mapLink.rel="noopener noreferrer";content.append(mapLink);}
+    if (!result.opportunity || transactionKind==="unknown") content.append(element("p", "property-market", transactionLabel));
     if (result.dwelling?.scope==="proposed-or-land-only")
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
     const scopeDescription=result.dwelling&&dwellingDescription(result.dwelling);
@@ -551,7 +561,7 @@ function renderRanking(): void {
       content.append(info);
       if(o.status==="conflicting" || o.status==="unknown" || o.status==="active-reported"){
         const warning=ranking!.marketStatusAudit?.warnings.find(w=>w.propertySourceId===result.decision.property.sourceId && w.propertyPublisher===result.decision.property.provider);
-        if(warning) content.append(element("p","property-warning",warning.reason));
+        if(warning && o.status==="conflicting") content.append(element("p","property-warning",warning.reason));
         if(o.status==="conflicting") {
           const evidence=element("details","evidence-body");
           evidence.append(element("summary","","Conflicting status observations"));
@@ -883,7 +893,7 @@ function renderRanking(): void {
   }
   const galleryControls = element("div", "gallery-controls");
   const galleryTitle = element("span", "gallery-counter",
-    availableSection.label + " · " + visibleResults.length + " cards in filter");
+    availableSection.label + " · " + visibleResults.length);
   const galleryPosition = element("span", "gallery-position", (visibleResults.length?"1":"0") + " of " + visibleResults.length);
   galleryPosition.setAttribute("aria-live", "polite");
   const actions = element("div", "gallery-actions");
@@ -918,6 +928,10 @@ function renderRanking(): void {
     const index = Math.max(0, Math.min(cards.length - 1, selectedIndex() + direction));
     const card = cards[index];
     if (!card) return;
+    focusCard(index);
+  };
+  const focusCard = (index:number) => {
+    const card=cards[index]; if(!card)return;
     // Scroll only the gallery's horizontal axis. scrollIntoView can scroll
     // parent containers as well, jumping the surrounding ChatGPT transcript.
     list.scrollTo({ left: list.scrollLeft + card.getBoundingClientRect().left - list.getBoundingClientRect().left, behavior: "smooth" });
@@ -931,7 +945,7 @@ function renderRanking(): void {
   const audit = ranking.discoveryAudit;
   auditPanel.append(element("summary", "", "Source records found & saved · " +
     (audit && audit.discovered !== null
-      ? audit.discovered + " found · " + audit.retained + " retained · " + audit.omitted + " omitted"
+      ? audit.discovered + " reported · " + audit.retained + " fully evaluated · " + (ranking.discoveryReceipt ? ranking.discoveryReceipt.metadataOnly + " metadata only" : "metadata count unknown")
       : ranking.properties.length + " retained · discovery totals unknown") +
     (ranking.discoveryReceipt?.unaccounted.length ? " · handoff incomplete" : "")));
   // Keep complete discovery data available without overwhelming the search.
@@ -944,7 +958,7 @@ function renderRanking(): void {
   } else {
     const stats = element("p", "helper", "ChatGPT-reported discovered: " + audit.discovered +
       " · Sent to HomeLens: " + audit.transmitted + " · Retained: " + audit.retained +
-      " · Omitted: " + audit.omitted);
+      " · Without full records: " + audit.omitted);
     auditBody.append(stats);
     if (audit.status === "incomplete") auditBody.append(element("p", "property-warning",
       "Incomplete inventory: some discovery history may be missing; counts cover recorded candidates only."));
@@ -954,7 +968,8 @@ function renderRanking(): void {
     for (const candidate of audit.candidates) {
       const row = element("details", "discovery-audit-candidate");
       const missingCount = candidate.missingFields.length;
-      row.append(element("summary", "", candidate.address + " — " + candidate.disposition +
+      const disposition = candidate.disposition==="omitted"?"Metadata only · not evaluated": "Full record";
+      row.append(element("summary", "", candidate.address + " — " + disposition +
         (missingCount ? " · " + missingCount + " fields not transferred" : "")));
       const inner = element("div", "evidence-body");
       inner.append(element("p", "", "Discovery identity: " + candidate.identity));
@@ -1001,7 +1016,7 @@ function renderRanking(): void {
           panel.append(element("summary","",candidate.address+" · "+cluster.length+" source records"+(cluster.some(v=>possibleRecordIds.has(v))?" · possible duplicates":" · reported identity group")));
           relatedPanels.set(groupKey,panel);auditBody.append(panel);
         }
-        row.querySelector("summary")!.textContent=(sourceHandoff?JSON.parse(sourceHandoff.sourceRecordId)[0]:candidate.identity)+" — "+candidate.disposition;
+        row.querySelector("summary")!.textContent=(sourceHandoff?JSON.parse(sourceHandoff.sourceRecordId)[0]:candidate.identity)+" — "+disposition;
         panel.append(row);
       }else auditBody.append(row);
     }
@@ -1096,9 +1111,9 @@ function renderRanking(): void {
       if (lastAttempt) row.append(element("p", "helper",
         lastAttempt.outcome === "not-found" ? "Previous check: no corroborating evidence found" :
           "Previous check: source unavailable"));
-      row.append(element("p", "helper", "Next: " + (gap.detail.nextAction ?? "Seek attributable evidence")));
-      if (plan.some(task => sameResearchIdentity(task, gap)))
-        row.append(element("span", "research-stat", "Priority check"));
+      row.append(element("p", "helper",
+        (plan.some(task => sameResearchIdentity(task, gap)) ? "Recommended next check: " : "Next: ") +
+        (gap.detail.nextAction ?? "Seek attributable evidence")));
       propertyGroup.append(row);
       }
       const id=keyFor(group[0]),cluster=clusters.get(id);
@@ -1119,7 +1134,7 @@ function renderRanking(): void {
     investigationBody.append(element("p","helper",marketAudit.warnings.length+" records have unresolved market status or transaction; "+(marketAudit.counts.missing??0)+" lack status claims."));
     for(const task of plan.filter(t=>t.criterionId===MARKET_STATUS_RESEARCH_ID)){
       const row=element("div","investigation-task");
-      row.append(element("strong","",task.propertyAddress+" · Listing availability"),element("p","helper",task.reason),element("span","research-stat","Priority check"));
+      row.append(element("strong","",task.propertyAddress+" · Listing availability"),element("p","helper","Recommended next check: "+task.reason));
       investigationBody.append(row);
     }
   }
@@ -1166,7 +1181,9 @@ function renderRanking(): void {
   const orderExplainer = opportunityPolicy;
   const provenanceDisclosure = element("details", "on-demand-section provenance-disclosure");
   provenanceDisclosure.append(element("summary", "", "How reliable is this information?"));
+  if(ranking.workspace?.discoveryLimitation)provenanceDisclosure.append(element("p","helper",ranking.workspace.discoveryLimitation));
   provenanceDisclosure.append(notice, counts, orderExplainer);
+  if(ranking.propertyResults)provenanceDisclosure.append(element("p","helper",(view?.counts.resolvedProperties??0)+" resolved property groups · "+(view?.counts.unresolvedIdentities??0)+" unresolved identities · "+(view?.counts.duplicateSourceRecords??0)+" grouped duplicate source records."));
   if(view) provenanceDisclosure.append(element("p","helper",
     "Discovery count: "+(view.counts.discovered??"unknown")+" · full records handed off: "+
     (view.counts.handedOff??ranking.results.length)+" · evaluated: "+view.counts.evaluated+
@@ -1184,7 +1201,7 @@ function renderRanking(): void {
   researchSummary.append(researchHeading);
   const researchStats = element("div", "research-hub-stats");
   researchStats.append(element("span", "research-stat",
-    ranking.properties.length + " saved"));
+    ranking.properties.length + " full records"));
   const homesWithOpenChecks = canonicalCards.filter(result =>
     result.decision.criteria.some(detail => detail.criterion.importance === "must" &&
       (detail.status === "unknown" || detail.status === "conflicting"))).length;
@@ -1218,11 +1235,37 @@ function renderRanking(): void {
     researchContents.append(details);
   }
   research.append(researchContents);
+  results.classList.remove("empty");
+  results.classList.add("ranked-explorer");
   results.dataset.workspaceRevision=String(ranking.workspace?.revision??"");
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(list.children.length);
-  results.replaceChildren(criteriaDisclosure, heading, decisionBrief, sortControls, categoryTabs,
-    galleryControls, list, research);
+  const geography=element("details","location-panel");
+  const points=visibleResults.flatMap((r,index)=>{
+    const property=ranking!.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
+    const point=property&&attributedLocation(property.source,property.dossier?.coordinates);
+    return point?[{...point,index,address:r.decision.property.address}]:[];
+  });
+  geography.append(element("summary","","Locations · "+points.length+" of "+visibleResults.length+" with sourced coordinates"));
+  if(points.length){
+    geography.append(element("p","helper","Reported locations · schematic, not a street map. Select a pin to view its card."));
+    const plot=element("div","location-plot");
+    plot.setAttribute("aria-label","Schematic north-up location plot");
+    plot.append(element("span","map-north","N ↑"));
+    const legend=element("div","map-legend");
+    for(const point of plotLocations(points)){
+      const pin=element("button","map-pin",String(point.index+1));pin.type="button";
+      pin.style.left=point.x+"%";pin.style.top=point.y+"%";
+      pin.title=point.address;pin.setAttribute("aria-label","Show "+point.address);
+      pin.addEventListener("click",()=>focusCard(point.index));plot.append(pin);
+      const row=element("button","map-legend-item",(point.index+1)+". "+point.address);row.type="button";
+      row.addEventListener("click",()=>focusCard(point.index));legend.append(row);
+    }
+    geography.append(plot,legend);
+  }else geography.append(element("p","helper","No source-backed coordinates were supplied. Open a property's address on a map using its card link."));
+  const countNote=element("p","explorer-count-note",ranking.results.length+" full source records"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional metadata-only leads":"")+" · Candidates may overlap; market coverage unknown");
+  results.replaceChildren(criteriaDisclosure, heading, countNote, decisionBrief, ...(recommended.length?[sortControls]:[]), categoryTabs,
+    ...(points.length?[geography]:[]), galleryControls, list, research);
   refreshNavigation();
 }
 
@@ -1233,6 +1276,8 @@ function showTab(tab: string): void {
   });
   const results = $<HTMLDivElement>("#results");
   if (ranking) { renderRanking(); return; }
+  results.classList.remove("ranked-explorer");
+  results.classList.add("empty");
   if (comparison) {
     const toggle = element("button", "secondary comparison-edit-toggle", "Edit criteria");
     toggle.type = "button";
@@ -1369,13 +1414,12 @@ function render(result: ToolResult): void {
     if (incomingIdentity !== activeWorkspaceIdentity) {
       activePropertyGroup = response.decisionView?.presentation?.defaultGroup ?? "recommended";
       activeSort="best-match";
+      researchExpanded=false;
       activeWorkspaceIdentity = incomingIdentity;
     }
     ranking = response; comparison = undefined; assessedProperty = undefined;
     if(response.workspace) {
-      const receipt = response.discoveryReceipt;
-      const counts = receipt?.traceReported ? " · "+receipt.fullRecords+" full records · "+receipt.reportedPassIdentities+" reported source identities" : " · discovery totals unknown";
-      $<HTMLSpanElement>("#refresh-status").textContent="Saved revision "+response.workspace.revision+counts+" · "+(response.workspace.phase==="partial"?"Partial discovery. ":"")+"Refresh to check for changes."+(response.workspace.discoveryLimitation?" "+response.workspace.discoveryLimitation:"");
+      $<HTMLSpanElement>("#refresh-status").textContent="Saved revision "+response.workspace.revision+" · "+(response.workspace.phase==="partial"?"Partial discovery · ":"")+"Refresh to check for changes.";
     }
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
