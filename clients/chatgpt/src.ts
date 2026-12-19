@@ -1,4 +1,4 @@
-import { isAskingPrice } from "../../packages/application/src/asking-price.ts";
+import { MARKET_STATUS_RESEARCH_ID, featureKey, isOrdinaryFeature } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
@@ -56,6 +56,7 @@ type RankingOutput = {
     }[]
   }[];
   decisionSummary?: {revision:number;phase:string;text:string};
+  marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
   discoveryReceipt?: {
     traceReported: boolean; marketCoverage: "unknown"; recordedIdentities: number;
@@ -77,7 +78,7 @@ type RankingOutput = {
     eligibility: "eligible" | "needs-verification" | "known-mismatch" | "excluded";
     preferenceFit: { percent: number | null; supportedWeight: number; possibleWeight: number; unresolvedWeight: number };
     source: { url: string; publisher: string; observedAt: string };
-    opportunity?: { status: string; actionable: boolean; statusRank: number;
+    opportunity?: { status: string; actionable: boolean; statusRank: number; transactionKind?:"sale"|"rental"|"both"|"unknown"; diagnostic?:string; statusReports?:{key:string;value:string|number|boolean;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string}}[];
       ageDays: number | null; publisher: string | null;
       observedAt: string | null; sourceUrl: string | null;
       qualifier: "source-reported" };
@@ -347,27 +348,9 @@ function renderRanking(): void {
   const criteriaDisclosure = renderRankedFilters(ranking);
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
-  const classifyTransaction = (p: RankProperty | undefined): "sale" | "rental" | "both" | "unknown" => {
-    const claims = p?.dossier?.claims ?? [];
-    const statusText = claims
-      .filter(c => c.category === "market" && c.key === "listingStatus")
-      .map(c => String(c.value).toLowerCase()).join(" ");
-    const dualListing = /for sale (?:or|and) rent|for rent (?:or|and) sale/.test(statusText);
-    const sale = dualListing || claims.some(c => isAskingPrice(c) && c.qualifier!=="historical" && c.qualifier!=="unverified") ||
-      /for sale|pending sale|sale pending/.test(statusText);
-    const rental = dualListing ||
-      claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
-      /for rent|rental|lease available/.test(statusText);
-    if (sale && rental) return "both";
-    return rental ? "rental" : sale ? "sale" : "unknown";
-  };
   const transactionCounts = {sale: 0, rental: 0, both: 0, unknown: 0};
-  const classifyResult = (result: RankingOutput["results"][number]) => {
-    const property = ranking!.properties.find(item =>
-      item.source.publisher === result.decision.property.provider &&
-      item.source.recordId === result.decision.property.sourceId);
-    return classifyTransaction(property);
-  };
+  const classifyResult = (result: RankingOutput["results"][number])=>result.opportunity?.transactionKind??
+    (result.opportunity?.status==="sale-reported"?"sale":result.opportunity?.status==="rental-reported"?"rental":result.opportunity?.status==="both-reported"?"both":"unknown");
   for (const result of ranking.results) transactionCounts[classifyResult(result)]++;
   // The segmented control filters presentation only. Every handed-off record
   // remains in ranking.properties and its complete source dossier.
@@ -476,6 +459,7 @@ function renderRanking(): void {
     const marketText = item.opportunity?.status === "active-reported" ? "Active listing reported" :
       item.opportunity?.status === "sale-reported" ? "For sale reported" :
       item.opportunity?.status === "rental-reported" ? "For rent reported" :
+      item.opportunity?.status === "both-reported" ? "For sale or rent reported" :
       item.opportunity?.status === "pending" ? "Pending reported" :
       item.opportunity?.status === "sold" ? "Sold reported" :
       item.opportunity?.status === "off-market" ? "Off market reported" :
@@ -568,10 +552,10 @@ function renderRanking(): void {
     card.append(media);
     const content = element("div", "property-card-content");
     const claims = property?.dossier?.claims ?? [];
-    const market = claims.find(claim => claim.category === "market" && claim.key === "listingStatus");
     const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
     const prices = [...purchasePrices, ...rentalPrices];
-    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category));
+    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category) &&
+      !(claim.category==="feature" && isOrdinaryFeature(claim.key) && result.decision.criteria.some(d=>featureKey(d.criterion.id)===featureKey(claim.key))));
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
       if ((claim.category === "price" || claim.category === "rental") &&
@@ -588,7 +572,7 @@ function renderRanking(): void {
     };
 
     const head = element("div", "evidence-headline");
-    const transactionKind = classifyTransaction(property);
+    const transactionKind = classifyResult(result);
     const transactionLabel = transactionKind === "sale" ? "Purchase candidate" :
       transactionKind === "rental" ? "Rental candidate" :
       transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
@@ -609,6 +593,7 @@ function renderRanking(): void {
       const description = o.status === "active-reported" ? "Active listing reported (sale/rent unconfirmed)" :
         o.status === "sale-reported" ? "For sale (source-reported)" :
         o.status === "rental-reported" ? "For rent (source-reported)" :
+        o.status === "both-reported" ? "For sale or rent (source-reported)" :
         o.status === "pending" ? "Pending (source-reported)" :
         o.status === "sold" ? "Sold (source-reported)" :
         o.status === "off-market" ? "Off market (source-reported)" :
@@ -626,6 +611,19 @@ function renderRanking(): void {
         info.append(" · ", ref);
       }
       content.append(info);
+      if(o.status==="conflicting" || o.status==="unknown" || o.status==="active-reported"){
+        const warning=ranking!.marketStatusAudit?.warnings.find(w=>w.propertySourceId===result.decision.property.sourceId && w.propertyPublisher===result.decision.property.provider);
+        if(warning) content.append(element("p","property-warning",warning.reason));
+        if(o.status==="conflicting") {
+          const evidence=element("details","evidence-body");
+          evidence.append(element("summary","","Conflicting status observations"));
+          for(const report of o.statusReports??[]){
+            const row=element("p","helper",String(report.value)+" · "+report.qualifier+" · ");
+            const link=element("a","",report.source.publisher);link.href=report.source.url;link.target="_blank";link.rel="noopener noreferrer";row.append(link);evidence.append(row);
+          }
+          content.append(evidence);
+        }
+      }
     }
     const why=view?.presentation?.explanations.find(item=>item.id===identity(result));
     if(why && why.group!=="recommended" && why.reasons.length){
@@ -639,7 +637,7 @@ function renderRanking(): void {
     // both reported amounts, independently, instead of choosing one and
     // silently hiding the other. All other claims remain in the evidence dossier.
     const formatObservationDate = (iso: string): string =>
-      new Date(iso).toLocaleDateString("en-US", {year:"numeric", month:"short", day:"numeric", timeZone:"UTC"});
+      new Date(iso).toLocaleDateString("en-US", {year:"numeric", month:"short", day:"numeric", timeZone:"UTC"})+" (UTC)";
     // Preserve every distinct observation and show the most recently OBSERVED
     // price first, not a claim that it is currently available or the latest listing.
     // Historical figures remain in the dossier and a compact earlier-prices summary.
@@ -775,12 +773,6 @@ function renderRanking(): void {
       checklist.append(items);
     }
     if (checklist.childElementCount) content.append(checklist);
-    if (market) {
-      content.append(element("p", "property-market", "Reported " + market.label + ": " +
-        renderClaimValue(market) + " · " + market.source.publisher));
-    } else {
-      content.append(element("p", "property-market", "Market status: unknown"));
-    }
     // Classify monetary observations once; boolean HOA/fee presence flags
     // remain available in the full source dossier, not in the cost total.
     const { recurring, upfront } = groupReportedCosts(claims);
@@ -864,7 +856,7 @@ function renderRanking(): void {
     if (highlights.length) {
       const first = highlights[0];
       content.append(element("p", "property-highlights",
-        first.label + ": " + renderClaimValue(first)));
+        typeof first.value==="boolean" && first.category==="feature" ? first.label + (first.value?" reported":" reported absent") : first.label + ": " + renderClaimValue(first)));
     }
     if (property && result.dwelling?.scope!=="proposed-or-land-only") {
       const facts = [
@@ -1105,6 +1097,15 @@ function renderRanking(): void {
     }
   } else {
     investigationBody.append(element("p", "helper", "No unresolved mandatory requirements in this comparison."));
+  }
+  const marketAudit=ranking.marketStatusAudit;
+  if(marketAudit?.warnings.length){
+    investigationBody.append(element("p","helper",marketAudit.warnings.length+" records have unresolved market status or transaction; "+(marketAudit.counts.missing??0)+" lack status claims."));
+    for(const task of plan.filter(t=>t.criterionId===MARKET_STATUS_RESEARCH_ID)){
+      const row=element("div","investigation-task");
+      row.append(element("strong","",task.propertyAddress+" · Listing availability"),element("p","helper",task.reason),element("span","research-stat","Priority check"));
+      investigationBody.append(row);
+    }
   }
   if (claimCount || attempts.length) {
     const history = element("details", "discovery-audit-candidate");

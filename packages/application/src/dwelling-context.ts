@@ -1,6 +1,6 @@
+import { claimSemantic, semanticKey as key } from "./claim-semantics.ts";
 /** Listing-sourced dwelling scope, distinct from market status and eligibility. */
 type Claim={key:string;category:string;value:unknown;units?:string;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string}};
-const key=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null} = {}) {
   const reports=claims.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
   const projectEvidence=reports.filter(c=>{
@@ -13,16 +13,16 @@ export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:numb
   // Only explicit project/land-only reports separate these records from actual homes.
   // Do not infer from renovation, guest suites, or merely an unknown dwelling type.
   const combined=(field:string)=>{
-    const evidence=reports.filter(c=>key(c.key)===field && c.category==="physical");
+    const evidence=reports.filter(c=>claimSemantic(c)===field);
     const valid=evidence.filter(c=>
       typeof c.value==="number" && Number.isFinite(c.value) && c.value>=0 &&
-      (field!=="combinedbedrooms"||Number.isInteger(c.value)) &&
-      (field!=="combinedarea" || (c.value>0 && /^(sq ft|sqft|ft2|ft²|square feet)$/i.test(c.units?.trim()??""))));
+      (field!=="combinedBedrooms"||Number.isInteger(c.value)) &&
+      (field!=="combinedArea" || (c.value>0 && /^(sq ft|sqft|ft2|ft²|square feet)$/i.test(c.units?.trim()??""))));
     const values=[...new Set(valid.map(c=>c.value as number))];
     return {value:values.length===1 && valid.length===evidence.length && !evidence.some(c=>c.qualifier==="conflicting")?values[0]:null,evidence};
   };
   return {scope:projectEvidence.length?"proposed-or-land-only" as const:"not-established" as const,
-    projectEvidence,combinedBedrooms:combined("combinedbedrooms"),combinedBathrooms:combined("combinedbathrooms"),combinedArea:combined("combinedarea"), primary};
+    projectEvidence,combinedBedrooms:combined("combinedBedrooms"),combinedBathrooms:combined("combinedBathrooms"),combinedArea:combined("combinedArea"), primary};
 }
 
 /** Display the two scopes separately. Never use combined observations as primary. */

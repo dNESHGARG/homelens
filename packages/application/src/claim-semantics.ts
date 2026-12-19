@@ -1,0 +1,41 @@
+/** Category-scoped interpretation of immutable source claims. A semantic alias
+ * is not a new observation, inferred unit, or assertion of current truth. */
+type ClaimKey = {key:string; category:string; label?:string};
+export const semanticKey = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,"");
+export function claimSemantic(claim:ClaimKey):string|null {
+  const key=semanticKey(claim.key);
+  if (claim.category==="market" || claim.category==="other") {
+    if (["listingstatus","marketstatus"].includes(key) || (claim.category==="market" && key==="status")) return "listingStatus";
+    if (["statusconflict","listingstatusconflict","marketstatusconflict"].includes(key)) return "statusConflict";
+  }
+  if (claim.category==="price" && (["askingprice","listprice","listingprice"].includes(key) ||
+      (key==="price" && ["listedprice","askingprice","listprice","listingprice"].includes(semanticKey(claim.label??""))))) return "askingPrice";
+  if (["price","rental"].includes(claim.category) && ["monthlyrent","advertisedrent","baserent"].includes(key)) return "monthlyRent";
+  if (claim.category==="physical") {
+    const fields:Record<string,string>={bedrooms:"bedrooms",bathrooms:"bathrooms",squarefeet:"squareFeet",livingarea:"squareFeet",sqft:"squareFeet",
+      garagespaces:"garageSpaces",garagecapacity:"garageSpaces",combinedbedrooms:"combinedBedrooms",combinedbathrooms:"combinedBathrooms",combinedarea:"combinedArea"};
+    return Object.hasOwn(fields,key)?fields[key]:null;
+  }
+  return null;
+}
+export const isMarketStatusClaim=(claim:ClaimKey)=>["listingStatus","statusConflict"].includes(claimSemantic(claim)??"");
+export const isUnknownMarketStatusKey=(claim:ClaimKey)=>claim.category==="market" && semanticKey(claim.key).includes("status") && !isMarketStatusClaim(claim);
+export const ordinaryFeatureKeys=["patio","garden","deck","balcony","backyard"] as const;
+export function featureKey(key:string):string {return key.trim().toLowerCase();}
+export const isOrdinaryFeature=(key:string)=>ordinaryFeatureKeys.some(feature=>feature===featureKey(key));
+export type MarketValue="sale-reported"|"rental-reported"|"both-reported"|"active-reported"|"pending"|"sold"|"off-market"|"unknown";
+/** Positive statuses are anchored; e.g. "not for sale" must never become sale-reported. */
+export function marketValue(value:unknown):MarketValue|null {
+  if(typeof value!=="string") return null;
+  const v=value.trim().toLowerCase().replace(/[–—-]/g," ").replace(/\s+/g," ");
+  if(/^(for sale (?:or|and) rent|for rent (?:or|and) sale)$/.test(v))return "both-reported";
+  if(/^(for sale|active sale|listed for sale|active for sale)$/.test(v))return "sale-reported";
+  if(/^(for rent|available for rent|for lease|active rental|active for rent)$/.test(v))return "rental-reported";
+  if(/^(active|currently listed)$/.test(v))return "active-reported";
+  if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
+  if(/^(sold|closed)(?:\s+(?:(?:on\s+)?\d{4}\s\d{2}\s\d{2}|[a-z]+\s+\d{4}))?$/.test(v))return "sold";
+  if(/^(off market|not listed|removed|withdrawn|expired)$/.test(v))return "off-market";
+  if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale)$/.test(v))return "unknown";
+  return null;
+}
+export const MARKET_STATUS_RESEARCH_ID="__homelens_market_status__";

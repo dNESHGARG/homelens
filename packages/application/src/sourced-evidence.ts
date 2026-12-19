@@ -1,3 +1,4 @@
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -102,11 +103,10 @@ export type SourcedEvidenceInput = z.infer<typeof sourcedEvidenceInputSchema>;
  */
 function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number]): string[] {
   const fields = ["bedrooms", "bathrooms", "squareFeet", "garageSpaces"] as const;
-  const aliases: Record<string, string> = { livingArea: "squareFeet", sqft: "squareFeet", garageCapacity: "garageSpaces" };
   const conflicts: string[] = [];
   for (const field of fields) {
     const observations = (input.dossier?.claims ?? [])
-      .filter(claim => (aliases[claim.key] ?? claim.key) === field &&
+      .filter(claim => claimSemantic(claim) === field &&
         claim.category === "physical" && typeof claim.value === "number" &&
         claim.qualifier !== "unverified")
       .map(claim => ({value: claim.value as number, source: claim.source}));
@@ -254,7 +254,7 @@ function summarizeDiscovery(
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),
-      ...(p.dossier?.claims.flatMap(x => isAskingPrice(x)?[x.key,"askingPrice"]:[x.key]) ?? [])
+      ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key]) ?? [])
     ] : [];
     const missingFields = c.discoveredFields.filter(key => !retainedFields.includes(key));
     return { address: c.address, identity, disposition: p ? "retained" : "omitted",
@@ -280,39 +280,35 @@ function summarizeDiscovery(
  */
 export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourcePropertySchema>,
   intent: "buy" | "rent" | "both", reviewedAt: string) {
-  const claims = (property.dossier?.claims ?? []).filter(claim =>
-    /listing.?status|market.?status/i.test(claim.key) &&
-    (claim.category === "market" || claim.category === "other"));
-  const relevant = claims.filter(claim => claim.qualifier !== "historical" &&
-    claim.qualifier !== "unverified");
-  const classified = relevant.map(claim => {
-    const v = String(claim.value).toLowerCase().trim();
-    const hasSale = /for sale|active sale|listed for sale/.test(v);
-    const hasRent = /for rent|available for rent|for lease/.test(v);
-    // Some sources use "Active" without saying whether the offer is for sale
-    // or rental. Preserve that statement without inferring a transaction.
-    const active = /\bactive\b|\bcurrently listed\b/.test(v);
-    const pending = /pending|contingent|under contract/.test(v);
-    const sold = /sold|closed/.test(v);
-    const off = /off.market|not listed|removed|withdrawn|expired/.test(v);
-    const availability = pending ? "pending" : sold ? "sold" :
-      off ? "off-market" : hasSale ? "sale-reported" :
-      hasRent ? "rental-reported" : active ? "active-reported" : "unknown";
-    return {availability, claim};
-  });
-  const unique = [...new Set(classified.map(item => item.availability)
-    .filter(item => item !== "unknown"))];
-  const status = unique.length === 1 ? unique[0] :
-    unique.length > 1 ? "conflicting" : "unknown";
-  const permitted = status === "sale-reported" ? intent !== "rent" :
-    status === "rental-reported" ? intent !== "buy" : false;
+  const all=property.dossier?.claims ?? [];
+  const claims=all.filter(isMarketStatusClaim);
+  const relevant=claims.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
+  const unknownKeys=all.filter(c=>isUnknownMarketStatusKey(c) && (c.qualifier==="reported" || c.qualifier==="conflicting"));
+  const classified=relevant.map(claim=>({claim, availability:marketValue(claim.value)}));
+  const unrecognized=classified.filter(x=>x.availability===null);
+  const unique=[...new Set(classified.map(x=>x.availability).filter(x=>x!==null && x!=="unknown"))];
+  const explicitConflict=relevant.some(c=>c.qualifier==="conflicting" || claimSemantic(c)==="statusConflict");
+  const hasConflict=explicitConflict || unique.length>1;
+  const diagnostic=hasConflict?"conflicting":unknownKeys.length?"unrecognized-key":unrecognized.length?"unrecognized-value":
+    !claims.length?"missing":!relevant.length?"no-current-report":!unique.length?"unknown-value":"supported";
+  const status=hasConflict?"conflicting":diagnostic==="supported"?unique[0]:"unknown";
+  const permitted=status==="both-reported" || (status==="sale-reported" && intent!=="rent") ||
+    (status==="rental-reported" && intent!=="buy");
+  // Transaction hints support filtering, never active availability.
+  const transactionClaims=all.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
+  const sale=unique.includes("sale-reported") || unique.includes("both-reported") || transactionClaims.some(isAskingPrice);
+  const rent=unique.includes("rental-reported") || unique.includes("both-reported") || transactionClaims.some(c=>claimSemantic(c)==="monthlyRent");
+  const transactionKind=sale&&rent?"both":sale?"sale":rent?"rental":"unknown";
+
   // Recency is transparency metadata only: a report can go stale between checks.
   const latest = [...relevant].sort((a,b) =>
     b.source.observedAt.localeCompare(a.source.observedAt))[0];
   const ageDays = latest ? Math.max(0, Math.floor(
     (Date.parse(reviewedAt) - Date.parse(latest.source.observedAt)) / 86400000)) : null;
   return {
-    status, actionable: permitted,
+    status, actionable: permitted, diagnostic, transactionKind,
+    statusReports:classified.map(x=>({key:x.claim.key,value:x.claim.value,normalized:x.availability,qualifier:x.claim.qualifier,sourceText:x.claim.sourceText??null,source:x.claim.source,effectiveDate:x.claim.effectiveDate??null,listingEventId:x.claim.listingEventId??null})),
+    unrecognizedStatusKeys:unknownKeys.map(c=>c.key),
     statusRank: permitted ? (ageDays !== null && ageDays <= 7 ? 0 : 1) :
       status === "pending" ? 2 : status === "unknown" || status === "conflicting" ? 3 :
       status === "off-market" ? 4 : status === "sold" ? 5 : 3,

@@ -26,3 +26,5 @@ HL-018 #44 + HL-019 #46 on draft PR #45, replacing separately installed Core/Enh
 HL-020 #47: owner approved atomic initial search on combined #45; #41 and #43 remain draft and are included in #45. Do not merge independently. Live acceptance pending.
 
 HL-020 latest audit fix on #45: narrow listed-price alias, explicit source-supported simple feature presence, scoped combined area and primary dwelling facts, semantic handoff warnings. Live host validation pending; existing open PRs remain unchanged.
+
+HL-020 status follow-up on #45: central semantic mapper and canonical opportunity diagnostics; status conflict never actionable, missing market evidence audited separately, bounded investigation includes fully supported status gaps. Live acceptance pending.

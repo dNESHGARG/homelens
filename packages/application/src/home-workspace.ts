@@ -1,3 +1,4 @@
+import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
@@ -112,7 +113,32 @@ function output(id: string, workspace: Workspace) {
   // A bounded research plan, not automatic browsing. The host may investigate
   // these evidence gaps with its authorized search tools, then attach sources.
   // Never request repeated searches for every retained candidate at once.
-  const investigationPlan = evidenceGaps
+  const marketWarnings = ranked.structuredContent.results.filter(r=>r.opportunity.diagnostic!=="supported" || r.opportunity.status==="active-reported").map(r=>({
+    propertyAddress:r.decision.property.address,propertySourceId:r.decision.property.sourceId,
+    propertyPublisher:r.decision.property.provider, code:r.opportunity.diagnostic==="supported"?"transaction-unconfirmed":r.opportunity.diagnostic,
+    status:r.opportunity.status,eligibility:r.eligibility,statusReports:r.opportunity.statusReports,
+    reason: r.opportunity.diagnostic==="missing"?"No market-status claim supplied; cause of missing data unknown":
+      r.opportunity.diagnostic==="conflicting"?"Conflicting status reports; cannot establish actionable availability":
+      r.opportunity.diagnostic==="unrecognized-key"?"Unrecognized market-status key":
+      r.opportunity.diagnostic==="unrecognized-value"?"Unrecognized status value":
+      r.opportunity.status==="active-reported"?"Active report does not establish transaction type":"No current, recognizable market status established"
+  }));
+  const marketStatusAudit={
+    total:ranked.structuredContent.results.length,
+    supported:ranked.structuredContent.results.length-marketWarnings.length,
+    counts:Object.fromEntries(["missing","conflicting","unrecognized-key","unrecognized-value","unknown-value","no-current-report","transaction-unconfirmed"].map(code=>[code,marketWarnings.filter(w=>w.code===code).length])),
+    warnings:marketWarnings
+  };
+  const statusTasks=marketWarnings.filter(w=>w.eligibility==="eligible" &&
+     !workspace.attempts.some(a=>a.propertySourceId===w.propertySourceId && a.propertyPublisher===w.propertyPublisher && a.criterionId===MARKET_STATUS_RESEARCH_ID))
+    .sort((a,b)=>Number(b.code==="conflicting")-Number(a.code==="conflicting"))
+    .slice(0,3).map(w=>({
+      propertyAddress:w.propertyAddress,propertySourceId:w.propertySourceId,propertyPublisher:w.propertyPublisher,
+      criterionId:MARKET_STATUS_RESEARCH_ID,requirement:"Listing availability",reason:w.reason,
+      task:"Check current listing availability for "+w.propertyAddress+" using authorized sources; save each attributable listingStatus report separately, with original wording and actual dates if available. Do not infer availability or overwrite earlier observations.",
+      automaticLookupPerformed:false as const
+    }));
+  const physicalPlan = evidenceGaps
     .filter(gap => gap.eligibility !== "known-mismatch" &&
       gap.eligibility !== "excluded" &&
       // A descriptive source report is NOT resolution of a mandatory
@@ -146,6 +172,7 @@ function output(id: string, workspace: Workspace) {
         "If still not established, retain needs-verification.",
       automaticLookupPerformed: false
     }));
+  const investigationPlan=[...statusTasks,...physicalPlan].slice(0,3).map((task,index)=>({...task,priority:index+1}));
   const receipt = ranked.structuredContent.discoveryReceipt;
   const discoverySummary = " Discovery receipt: " + receipt.fullRecords +
     " full records, " +receipt.metadataOnly + " metadata-only identities. " +
@@ -169,6 +196,10 @@ function output(id: string, workspace: Workspace) {
       if(isAskingPrice(c) && typeof c.value==="number" && !c.units &&
         !claims.some(other=>enrichesAskingCurrency(c,other))){
         code="missing-currency";reason="Missing reported currency; numeric amount retained, not comparable";
+      } else if(isUnknownMarketStatusKey(c)){
+        code="unrecognized-market-status-key";reason="Unrecognized status key; preserve attributed observation and submit explicit listingStatus when possible";
+      } else if(isMarketStatusClaim(c) && marketValue(c.value)===null){
+        code="unrecognized-market-status-value";reason="Unrecognized listing status value; do not infer availability";
       } else if(c.category==="price" && c.key.trim().toLowerCase()==="price" && !isAskingPrice(c)){
         code="unrecognized-price-semantics";reason="Generic price has no explicit asking-price meaning; retain original observation, clarify source label";
       } else if(c.category==="feature" && !c.sourceText &&
@@ -193,7 +224,7 @@ function output(id: string, workspace: Workspace) {
   const decisionSummary = { revision:workspace.revision, phase:workspace.phase,
     text:view.presentation.summary + "\n" + (workspace.phase==="partial"?"Partial discovery. ":"") +
       receipt.fullRecords+" full source records retained; "+(receipt.traceReported?receipt.reportedPassIdentities+" caller-reported source identities.":"discovery totals unknown.")+
-      " Market coverage unknown." };
+      " Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
   return {
     content: [{ type: "text" as const, text:
       "USER-FACING CANONICAL SUMMARY (use this text as the basis of the response; do not add a separate shortlist from discovery):\n"+decisionSummary.text+"\nEND CANONICAL SUMMARY.\n"+
@@ -219,6 +250,7 @@ function output(id: string, workspace: Workspace) {
       decisionSummary,
       evidenceGaps,
       handoffWarnings,
+      marketStatusAudit,
       investigationPlan,
       investigationLedger,
       sourceCorroboration,
@@ -408,7 +440,7 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       const knownProperty = next.properties.some(p =>
         p.source.recordId === operation.propertySourceId &&
         p.source.publisher === operation.propertyPublisher);
-      const knownCriterion = next.criteria.some(c => c.id === operation.criterionId);
+      const knownCriterion = operation.criterionId===MARKET_STATUS_RESEARCH_ID || next.criteria.some(c => c.id === operation.criterionId);
       if (!knownProperty || !knownCriterion)
         throw new Error("Unknown property or criterion for investigation attempt");
       if (attempts.some(attempt =>

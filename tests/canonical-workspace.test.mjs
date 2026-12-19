@@ -299,3 +299,66 @@ test("unattributed wording and non-allowlisted features cannot establish discove
  const s=payload(submitHomeSearch({...input([p]),criteria:[criteria[1],{...criteria[1],id:"sunset view",userText:"sunset view",target:"sunset view"}]}));
  assert.deepEqual(s.results[0].decision.criteria.map(c=>c.status),["unknown","unknown"]);
 });
+
+test("44-record live audit regression: statusConflict is consumed, unknown inventory is audited, value pick excludes conflict",()=>{
+ const items=Array.from({length:44},(_,i)=>property(i+1,i<4?true:undefined));
+ const [a,b,c,d,e]=items;
+ a.dossier.claims.push(claim("1","statusConflict","Pending","market"),{...claim("1","askingPrice",900000,"price"),units:"USD"});
+ b.dossier.claims.push({...claim("2","askingPrice",2488000,"price"),units:"USD"});
+ for(const p of [c,d,e])p.dossier.claims[0].value="Sold";
+ for(const p of items.slice(5))p.dossier.claims=p.dossier.claims.filter(x=>x.category!=="market");
+ const s=payload(submitHomeSearch(input(items)));
+ assert.equal(s.properties.length,44);
+ assert.equal(s.decisionView.counts.eligible,4);
+ assert.equal(s.decisionView.counts.recommended,1);
+ assert.equal(s.decisionView.groups.sold.length,3);
+ assert.equal(s.decisionView.groups["unknown-status"].length,40);
+ assert.equal(s.marketStatusAudit.counts.missing,39);
+ assert.equal(s.marketStatusAudit.counts.conflicting,1);
+ assert.equal(s.marketStatusAudit.supported,4);
+ assert.equal(s.decisionView.valuePick,null);
+ const conflicting=s.results.find(r=>r.decision.property.sourceId==="1");
+ assert.equal(conflicting.opportunity.status,"conflicting");
+ assert.equal(conflicting.opportunity.actionable,false);
+ assert.equal(conflicting.eligibility,"eligible");
+ assert.deepEqual(conflicting.opportunity.statusReports.map(x=>x.value),["for sale","Pending"]);
+ assert.deepEqual(s.properties[0].dossier.claims,a.dossier.claims);
+ assert.equal(s.investigationPlan[0].propertySourceId,"1");
+ assert.equal(s.investigationPlan[0].criterionId,"__homelens_market_status__");
+ assert.ok(s.investigationPlan.length<=3);
+ assert.match(s.decisionSummary.text,/39 lack status claims/);
+ assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+ const after=revise(s,[{type:"record-investigation-attempt",propertySourceId:"1",propertyPublisher:"Fixture",criterionId:"__homelens_market_status__",outcome:"not-found"}]);
+ assert.ok(!after.investigationPlan.some(x=>x.propertySourceId==="1"&&x.criterionId==="__homelens_market_status__"));
+ assert.equal(after.marketStatusAudit.counts.conflicting,1);
+});
+
+test("market semantics distinguish missing, unknown, historical, unrecognized and explicit conflict without inferring sale",()=>{
+ const list=Array.from({length:8},(_,i)=>property(i+1,true));
+ const set=(i,key,value,qualifier="reported",category="market")=>list[i].dossier.claims=[{...claim(String(i+1),key,value,category),qualifier},list[i].dossier.claims[1]];
+ set(0,"status","For sale");set(1,"listingStatus","Not for sale");
+ set(2,"listingStatus","For sale", "historical");set(3,"marketStatus","unknown");
+ set(4,"listingStatus","Possibly for sale");set(5,"weirdStatus","For sale");
+ set(6,"marketStatus","For sale","conflicting");set(7,"statusConflict","Pending");
+ const s=payload(submitHomeSearch(input(list))); const byId=id=>s.results.find(r=>r.decision.property.sourceId===String(id)).opportunity;
+ assert.equal(byId(1).status,"sale-reported");assert.equal(byId(2).actionable,false);
+ assert.equal(byId(3).diagnostic,"no-current-report");assert.equal(byId(4).diagnostic,"unknown-value");
+ assert.equal(byId(5).diagnostic,"unrecognized-value");assert.equal(byId(6).diagnostic,"unrecognized-key");
+ assert.equal(byId(7).status,"conflicting");assert.equal(byId(8).status,"conflicting");
+ assert.equal(s.decisionView.counts.recommended,1);
+ assert.deepEqual(s.handoffWarnings.map(w=>w.code),["unrecognized-market-status-value","unrecognized-market-status-key"]);
+ assert.ok(s.investigationPlan.length<=3);
+ assert.equal(s.marketStatusAudit.counts.conflicting,2);
+});
+
+test("recognized active status never hides an unrecognized supplemental status; historical conflict does not block",()=>{
+ const a=property(1,true), b=property(2,true), c=property(3,true);
+ c.dossier.claims.push(claim("3","marketStatus","Maybe for sale","market"));
+ a.dossier.claims.push(claim("1","statusConflict","Pending","market"));
+ b.dossier.claims.push({...claim("2","statusConflict","Pending","market"),qualifier:"historical"});
+ const s=payload(submitHomeSearch(input([a,b,c])));
+ assert.equal(s.results.find(r=>r.decision.property.sourceId==="3").opportunity.status,"unknown");
+ assert.equal(s.results.find(r=>r.decision.property.sourceId==="1").opportunity.status,"conflicting");
+ assert.equal(s.results.find(r=>r.decision.property.sourceId==="2").opportunity.status,"sale-reported");
+ assert.equal(s.decisionView.counts.recommended,1);
+});

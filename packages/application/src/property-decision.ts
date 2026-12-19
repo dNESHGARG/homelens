@@ -1,3 +1,4 @@
+import { featureKey, isOrdinaryFeature } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
 import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
@@ -95,9 +96,9 @@ export function evaluatePropertyDecision(
       // Match exact normalized source claim keys, never a deck substring or an
       // unrelated view/availability report. Boolean values are source reports,
       // not physical inspection; text is retained without inventing polarity.
-      const key = criterion.id.trim().toLowerCase();
+      const key = featureKey(criterion.id);
       const reports = field === "qualitative" ? (record.reportedFeatures ?? []).filter(r =>
-        r.key.trim().toLowerCase() === key && r.source.provider.trim() &&
+        featureKey(r.key) === key && r.source.provider.trim() &&
         r.source.recordId.trim() && Number.isFinite(Date.parse(r.source.observedAt)) &&
         /^https:\/\//i.test(r.source.url)) : [];
       // A generic "patio" Boolean is not an assertion of a compound request
@@ -117,7 +118,7 @@ export function evaluatePropertyDecision(
         reports.length ? "descriptive-report" as const : undefined;
       // Only explicit, attributable presence of ordinary physical features can
       // establish discovery fit. Subjective, compound and availability checks cannot.
-      const direct = !conflicting && ["patio","garden","deck","balcony","backyard"].includes(key)
+      const direct = !conflicting && isOrdinaryFeature(key)
         && exactPresence && current.some(r=>typeof r.value==="boolean" && r.qualifier==="reported" && r.sourceText?.trim());
       const observations: ClaimObservation[] = current
         .filter(r=>exactPresence && typeof r.value === "boolean" && r.qualifier === "reported")
