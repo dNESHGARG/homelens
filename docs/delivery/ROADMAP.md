@@ -401,3 +401,5 @@ The latest HomeLens-only audit demonstrated that multiple source records can des
 No additional provider integrations or paid server model calls until separately approved. Source independence does not promise arbitrary-format extraction or complete market recall. See [architecture](../architecture/INGESTION.md) and [test plan](../quality/TEST_PLAN.md). GitHub tickets are operational status; this gate describes outcomes.
 
 HL-018–020 merged in #45; #41/#43 superseded. HL-021 merged in #54, HL-022 candidate under development. Ordinary-search raw handoff is tracked separately in [#55](https://github.com/dNESHGARG/homelens/issues/55); it remains a live acceptance gap, not a blocker for bounded extraction.
+
+HL-022 merged in #56 after explicit synthetic live extraction passed; HL-023 candidate introduces conservative property and listing identity diagnostics before reconciliation. #55 remains separate; pricing narrative divergence recorded on #52.

@@ -1,3 +1,4 @@
+import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
@@ -43,6 +44,7 @@ function clone<T>(value: T): T { return structuredClone(value); }
 function output(id: string, workspace: Workspace) {
   const input = selectWorkspaceInput(workspace.state);
   const ranked = buildRankedSourcedProperties(input);
+  const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -253,7 +255,9 @@ function output(id: string, workspace: Workspace) {
       rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
         extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied" },
-      evidenceExtraction: extractEvidence(workspace.state.rawEvidence),
+      evidenceExtraction,
+      identityResolution: { ...resolvePropertyIdentity(input.properties, evidenceExtraction.entries),
+        metadataOnlySourceIds: (input.discoveryAudit?.candidates??[]).filter(c=>!workspace.state.records[sourceIdentity(c)]).map(sourceIdentity).sort() },
       evidenceGaps,
       handoffWarnings,
       marketStatusAudit,

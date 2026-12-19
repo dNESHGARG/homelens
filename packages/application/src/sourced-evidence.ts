@@ -54,6 +54,11 @@ export const suppliedSourcePropertySchema = z.object({
   city: z.string().trim().min(1).max(100),
   state: z.string().regex(/^[A-Z]{2}$/),
   source: sourceSchema,
+  identity: z.object({
+    propertyScope: z.enum(["single-home","individual-unit","multi-unit","land","proposed-construction","unknown"]).optional(),
+    unitId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/).optional(),
+    parcel: z.object({namespace:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/),id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/)}).strict().optional()
+  }).strict().optional(),
   bedrooms: z.number().finite().nonnegative().optional(),
   bathrooms: z.number().finite().nonnegative().optional(),
   squareFeet: z.number().finite().positive().optional(),
@@ -250,7 +255,7 @@ function summarizeDiscovery(
       "source",
       ...(p.dossier ? ["dossier"] : []),
       ...["address", "city", "state", "bedrooms", "bathrooms", "squareFeet",
-        "garageSpaces", "viewClaim", "photo", "dossier.summary", "dossier.coordinates"]
+        "garageSpaces", "viewClaim", "identity", "photo", "dossier.summary", "dossier.coordinates"]
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),

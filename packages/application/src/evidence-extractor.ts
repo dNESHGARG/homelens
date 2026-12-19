@@ -37,6 +37,10 @@ const fields: Record<string, Definition> = {
   mlsNamespace: {key:"mlsNamespace", parse:token},
   mlsId: {key:"mlsId", parse:token},
   effectiveDate: {key:"effectiveDate", parse:date},
+  propertyScope: {key:"propertyScope", parse:oneOf("single-home","individual-unit","multi-unit","land","proposed-construction","unknown")},
+  unitId: {key:"unitId", parse:token},
+  parcelNamespace: {key:"parcelNamespace", parse:token},
+  parcelId: {key:"parcelId", parse:token},
   dwellingScope: {key:"dwellingScope", parse:oneOf("primary-dwelling","combined-buildings","individual-unit","land","proposed-construction","unspecified")}
 };
 const labels: Record<string,string> = {
@@ -45,7 +49,7 @@ const labels: Record<string,string> = {
   "Primary living area (sq ft)":"primaryLivingAreaSqFt", "Combined living area (sq ft)":"combinedLivingAreaSqFt",
   "Garage spaces":"garageSpaces", "Patio":"patio", "Asking price":"askingPrice", "Currency":"currency",
   "Listing status":"listingStatus", "Listing event ID":"listingEventId", "MLS namespace":"mlsNamespace",
-  "MLS ID":"mlsId", "Effective date":"effectiveDate", "Dwelling scope":"dwellingScope"
+  "MLS ID":"mlsId", "Effective date":"effectiveDate", "Dwelling scope":"dwellingScope", "Property scope":"propertyScope", "Unit ID":"unitId", "Parcel namespace":"parcelNamespace", "Parcel ID":"parcelId"
 };
 export interface ExtractedObservation {
   evidenceId: string;
