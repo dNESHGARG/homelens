@@ -82,7 +82,7 @@ export const suppliedSourcePropertySchema = z.object({
   }).strict().optional()
 }).strict();
 
-const decisionCriterionSchema = z.discriminatedUnion("comparison", [
+export const decisionCriterionSchema = z.discriminatedUnion("comparison", [
   z.object({
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
     importance: z.enum(["must", "prefer", "open"]),
