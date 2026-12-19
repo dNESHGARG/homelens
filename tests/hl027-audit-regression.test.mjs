@@ -147,3 +147,26 @@ test("preserve exact dollar display when source currency code missing, without c
  price.sourceText="$2,000,000";
  assert.equal(submit([p]).results[0].askingPrice.reportedDisplay,undefined);
 });
+
+test("live patio wording and wrong-category same-record Boolean establish source support without independent verification",()=>{
+ const patio="Enjoy morning coffee on the patio";
+ for(const category of ["feature","physical","other"]){
+   const p=property("patio-"+category);
+   p.dossier.claims.push(claim(p.source,"patio",true,category,{sourceText:patio}));
+   const s=submit([p]);
+   assert.equal(detail(s.results[0],"requirement-4").status,"verified",category);
+   assert.equal(s.decisionView.counts.recommended,1);
+   assert.equal(s.properties[0].dossier.claims.at(-1).category,category);
+ }
+ const p=property("raw-patio");
+ const s=submit([p],[envelope(p.source,"patio-quote",patio)]);
+ assert.equal(detail(s.results[0],"requirement-4").status,"verified");
+ for(const wording of ["Potential for a patio","Could enjoy coffee on a future patio","No patio but could add one"]){
+   p.dossier.claims=[...p.dossier.claims.slice(0,2),claim(p.source,"patio",true,"other",{sourceText:wording})];
+   assert.equal(detail(submit([p]).results[0],"requirement-4").status,"unknown",wording);
+ }
+ p.dossier.claims=[...p.dossier.claims.slice(0,2),claim(source("different"),"patio",true,"other",{sourceText:patio})];
+ assert.equal(detail(submit([p]).results[0],"requirement-4").status,"unknown");
+ p.dossier.claims=[...p.dossier.claims.slice(0,2),claim(p.source,"patio",true,"other",{sourceText:"No patio"})];
+ assert.equal(detail(submit([p]).results[0],"requirement-4").status,"conflicting");
+});

@@ -30,6 +30,15 @@ export const isUnknownMarketStatusKey=(claim:ClaimKey)=>claim.category==="market
 export const ordinaryFeatureKeys=["patio","garden","deck","balcony","backyard"] as const;
 export function featureKey(key:string):string {const v=key.trim().toLowerCase();return /^(?:a patio|patio (?:&|and|\/) porch)$/.test(v)?"patio":v;}
 export const isOrdinaryFeature=(key:string)=>ordinaryFeatureKeys.some(feature=>feature===featureKey(key));
+/** Repair only explicit same-record patio Boolean claims miscategorized by
+ * the caller. Original source wording must establish presence/absence; never
+ * invent a feature from a generic category, keyword or foreign report. */
+export function reportedFeatureKey(claim:ClaimKey & {value:unknown;sourceText?:string},sameRecord:boolean):string|undefined {
+  const key=featureKey(claim.key);
+  if(claim.category==="feature")return key;
+  if(!sameRecord||!["physical","other"].includes(claim.category)||key!=="patio"||typeof claim.value!=="boolean")return;
+  if(explicitPatio(claim.sourceText)!==undefined)return key;
+}
 export type MarketValue="sale-reported"|"rental-reported"|"both-reported"|"active-reported"|"pending"|"sold"|"off-market"|"unknown";
 /** Positive statuses are anchored; e.g. "not for sale" must never become sale-reported. */
 export function marketValue(value:unknown):MarketValue|null {
@@ -58,6 +67,9 @@ export function explicitPatio(value:unknown):boolean|undefined {
   if(/^(?:no|without) (?:a )?patio$/.test(v)||v==="no"||v==="false")return false;
   if(v==="yes"||v==="true"||/^(?:(?:a|has|with|spacious|large|small|private|covered|uncovered|backyard|outdoor|brick|concrete|rear|front|paved|enclosed) )*patio$/.test(v))return true;
   if(/^patio (?:&|and|\/) porch:\s*patio$/.test(v))return true;
+  // Whole explicit on-property activity phrase; exclude conditional, proposed
+  // and negated prose rather than scanning for the word patio.
+  if(/^(?:enjoy|sip|have) (?:your )?(?:(?:morning|afternoon|evening) )?(?:coffee|tea|breakfast|dinner) on (?:the|your) patio$/.test(v))return true;
 }
 export function explicitPropertyScope(value:unknown):string|undefined {
   if(typeof value!=="string")return;
