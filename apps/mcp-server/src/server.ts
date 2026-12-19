@@ -110,7 +110,7 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
 
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
 export function createHomeLensServer(): McpServer {
-  const server = new McpServer({ name: "homelens", version: "0.2.23" }, { instructions: HOME_SEARCH_CONTRACT });
+  const server = new McpServer({ name: "homelens", version: "0.2.24" }, { instructions: HOME_SEARCH_CONTRACT });
 
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,

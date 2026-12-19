@@ -1,7 +1,7 @@
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown } from "./bathroom-counts.ts";
-import { reportedPriceAmount } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, explicitPatio, reportedFeatureKey } from "./claim-semantics.ts";
+import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
+import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -105,7 +105,7 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       const sameRecord=sourceIdentity(claim.source)===sourceRecordId&&claim.source.url===p.source.url&&claim.source.observedAt===p.source.observedAt;
       const feature=reportedFeatureKey(claim,sameRecord);
       if(isMarketStatusClaim(claim)||isUnknownMarketStatusKey(claim))key="listingStatus";
-      else if(feature&&(typeof claim.value==="boolean"||feature==="patio"&&explicitPatio(claim.value)!==undefined))key="feature:"+feature;
+      else if(feature&&(typeof claim.value==="boolean"||feature==="patio"&&reportedPatio(claim.value)!==undefined))key="feature:"+feature;
       else if(claim.category==="physical"&&["fullbathrooms","halfbathrooms","partialbathrooms"].includes(claim.key.toLowerCase().replace(/[^a-z]/g,"")))key=({fullbathrooms:"fullBathrooms",halfbathrooms:"halfBathrooms",partialbathrooms:"partialBathrooms"} as Record<string,string>)[claim.key.toLowerCase().replace(/[^a-z]/g,"")];
       key=keyMap[key]??key;
       if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
@@ -115,10 +115,10 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       const localEvent=claim.listingEventId&&identity.listingEvents.some(e=>e.status==="unresolved"&&e.diagnostics.length===1&&e.diagnostics[0]==="unresolved-property"&&
         e.references.some(r=>r.sourceRecordId===sourceRecordId&&r.claimIndex===index))?tuple("source-local-event",sourceRecordId,claim.source.publisher,claim.listingEventId):undefined;
       const eventId=resolvedEventId??localEvent;
-      let unit=claim.units?.trim().toUpperCase();
+      let unit=(key==="askingPrice"?usAskingCurrency(claim):claim.units)?.trim().toUpperCase();
       if(key==="livingArea"||key==="combinedArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
       else if(physicalKeys.has(key))unit=unit===undefined||/^(COUNT|BEDS|BEDROOMS|BATHS|BATHROOMS|SPACES)$/.test(unit)?"count":unit;
-      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,claim.units)??claim.value:key==="feature:patio"?explicitPatio(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
+      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:key==="feature:patio"?reportedPatio(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
         qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":claimSemantic(claim)==="statusConflict"?"explicit-conflict":undefined,locator:{kind:"claim",index}});
     });
     for(const evidenceId of record.evidenceIds){
@@ -130,7 +130,7 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
         let key=o.key;
         if(key==="patio")key="feature:patio";
         if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
-        add({key,value:o.value,unit:key==="askingPrice"||key==="monthlyRent"?currencies.length===1?String(currencies[0]):undefined:o.unit,
+        add({key,value:o.value,unit:key==="askingPrice"||key==="monthlyRent"?currencies.length===1?String(currencies[0]):key==="askingPrice"&&!currencies.length?usAskingCurrency({value:o.value}):undefined:o.unit,
           scope:physicalKeys.has(key)||key.startsWith("feature:")?o.scope&&o.scope!=="unspecified"?o.scope:scopes.length===1?String(scopes[0]):"unspecified":undefined,
           qualifier:o.qualifier,source:o.source,listingEventId:eventId,effectiveDate:dates.length===1?String(dates[0]):undefined,locator:{kind:"raw",evidenceId,locator:o.locator}});
       });

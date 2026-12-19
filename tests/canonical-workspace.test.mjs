@@ -105,14 +105,14 @@ test("generic patio report cannot establish a compound patio requirement",()=>{
  assert.equal(detail.evidence.length,0);assert.equal(detail.featureReports.length,1);
 });
 
-test("audit regression: numeric asking amount survives missing currency; exact attributed enrichment is atomic and non-destructive",()=>{
+test("audit regression: US asking amount defaults to USD; exact attributed enrichment is atomic and non-destructive",()=>{
  const p=property(1);
  const raw=claim("1","askingPrice",2488000,"price");
  p.dossier.claims.push(raw);
  let s=payload(startHomeWorkspace(input([p]),true));
- assert.equal(s.results[0].askingPrice.status,"unknown");assert.equal(s.results[0].askingPrice.amount,2488000);
- assert.equal(s.results[0].askingPrice.currency,null);assert.equal(s.decisionView.valuePick,null);
- assert.equal(s.handoffWarnings[0].claimKey,"askingPrice");
+ assert.equal(s.results[0].askingPrice.status,"resolved");assert.equal(s.results[0].askingPrice.amount,2488000);
+ assert.equal(s.results[0].askingPrice.currency,"USD");assert.equal(s.results[0].askingPrice.currencyAssumed,true);assert.equal(s.decisionView.valuePick,null);
+ assert.equal(s.handoffWarnings.length,0);
  s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,units:"USD",sourceText:"USD 2,488,000"}}]);
  assert.equal(s.results[0].askingPrice.status,"resolved");assert.equal(s.results[0].askingPrice.currency,"USD");
  assert.equal(s.handoffWarnings.length,0);
@@ -137,11 +137,12 @@ test("audit regression: keep combined room counts, exclude proposed project from
  assert.match(plan.decision.dataWarnings.join(" "),/not established existing home/);
 });
 
-test("audit regression: generic text is not Boolean verification; preserve original wording through enrichment",()=>{
+test("audit regression: attributed patio text supports fit, not physical verification; preserve original wording through enrichment",()=>{
  const p=property(1);const raw=claim("1","patio","Patio");
  p.dossier.claims.push(raw);
  let s=payload(startHomeWorkspace(input([p]),true));
- assert.equal(s.results[0].decision.criteria[1].reportStatus,"descriptive-report");
+ assert.equal(s.results[0].decision.criteria[1].reportStatus,"source-reported-support");
+ assert.equal(s.results[0].decision.criteria[1].status,"verified");
  assert.equal(s.handoffWarnings[0].claimKey,"patio");
  s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,value:true,sourceText:"Patio & porch: Patio"}}]);
  assert.equal(s.results[0].decision.criteria[1].reportStatus,"source-reported-support");
@@ -216,24 +217,20 @@ test("HL-020 live regression: nonempty default gallery, canonical prose and exac
  b.dossier.claims=[claim("2","listingStatus","For sale","market"),claim("2","listingStatus","Sold","market","Another publisher"),claim("2","askingPrice",1295000,"price")];
  const r=submitHomeSearch(input([a,b]));const s=payload(r);
  assert.equal(s.decisionView.counts.recommended,0);
- assert.equal(s.decisionView.counts.eligible,0);
+ assert.equal(s.decisionView.counts.eligible,1);
  assert.equal(s.decisionView.presentation.defaultGroup,"unknown-status");
  assert.equal(s.decisionView.groups["unknown-status"].length,2);
  assert.match(s.decisionSummary.text,/No recommended source-reported opportunities yet/);
  assert.match(s.decisionSummary.text,/Saved alternative, not recommended/);
  assert.match(s.decisionSummary.text,/transaction is not established/);
  assert.match(s.decisionSummary.text,/Listing-status reports conflict/);
- assert.match(s.decisionSummary.text,/Patio: not established/);
- assert.match(s.decisionSummary.text,/currency unknown/);
+ assert.match(s.decisionSummary.text,/USD assumed/);
  assert.ok(r.content[0].text.startsWith("USER-FACING CANONICAL SUMMARY"));
  assert.ok(r.content[0].text.includes(s.decisionSummary.text));
  assert.equal(s.decisionSummary.revision,s.workspace.revision);
- assert.equal(s.handoffWarnings.length,3);
- assert.equal(s.handoffWarnings[0].code,"missing-currency");
- assert.equal(s.handoffWarnings[0].observedValue,2400000);
- assert.equal(s.handoffWarnings[0].units,null);
- assert.equal(s.handoffWarnings[1].code,"missing-feature-wording");
- assert.equal(s.handoffWarnings[1].sourceText,null);
+ assert.equal(s.handoffWarnings.length,1);
+ assert.equal(s.handoffWarnings[0].code,"missing-feature-wording");
+ assert.equal(s.handoffWarnings[0].sourceText,null);
  assert.deepEqual(payload(getHomeWorkspace({sessionId:s.workspace.sessionId})),s);
  const sections=[{id:"recommended",count:0},{id:"unknown-status",count:2},{id:"all",count:2}];
  assert.equal(chooseGalleryGroup(sections,"recommended"),"unknown-status");

@@ -134,7 +134,7 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
   const headline=matchHeadline+(groups.unverified.length?" "+groups.unverified.length+" unverified candidate"+(groups.unverified.length===1?"":"s")+" requiring further evidence (not recommended).":"");
   const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
   const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?"Recommended source-reported opportunity":x.group==="unverified"?"Candidate requiring verification; not recommended":"Saved alternative, not recommended")+
-      (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+(x.askingPrice.reportedDisplay??x.askingPrice.amount)+"; currency unknown"):"")+
+      (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount+(x.askingPrice.currencyAssumed?" (USD assumed)":""):", reported amount "+(x.askingPrice.reportedDisplay??x.askingPrice.amount)+"; currency unknown"):"")+
       (x.physicalFacts?"; "+[
         x.physicalFacts.bedrooms!=null?x.physicalFacts.bedrooms+" beds":null,
         x.physicalFacts.bathrooms!=null?(x.bathroomEquivalentDerived?x.physicalFacts.bathrooms+" bath equivalents (from reported full and half counts)":x.fullBathrooms===x.physicalFacts.bathrooms

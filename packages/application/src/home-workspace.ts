@@ -9,7 +9,7 @@ import { normalizePropertyCriterion } from "./property-decision.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
-import { enrichesAskingCurrency, isAskingPrice, reportedPriceAmount } from "./asking-price.ts";
+import { enrichesAskingCurrency, isAskingPrice, reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
@@ -70,21 +70,21 @@ function output(id: string, workspace: Workspace) {
   ).sort((a, b) =>
     (a.importance === "must" ? 0 : 1) - (b.importance === "must" ? 0 : 1) ||
     (a.eligibility === "known-mismatch" ? 1 : 0) - (b.eligibility === "known-mismatch" ? 1 : 0));
-  const investigationLedger = ranked.structuredContent.results.flatMap(result => {
+  const evidenceLedger = ranked.structuredContent.results.flatMap(result => {
     const property = input.properties.find(item =>
       item.source.recordId === result.decision.property.sourceId &&
       item.source.publisher === result.decision.property.provider);
     if (!property) return [];
     return result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
-        (detail.status === "unknown" || detail.status === "conflicting"))
+        (detail.status === "unknown" || detail.status === "conflicting" || !!detail.featureReports?.length))
       .map(detail => ({
         propertyAddress: property.address,
         propertySourceId: property.source.recordId,
         propertyPublisher: property.source.publisher,
         criterionId: detail.criterion.id,
         evidenceCollected: (property.dossier?.claims ?? [])
-          .filter(claim => claim.key === detail.criterion.id)
+          .filter(claim => claim.key === detail.criterion.id || detail.featureReports?.some(report=>report.key===claim.key && report.source.provider===claim.source.publisher && report.source.recordId===claim.source.recordId))
           .map(claim => ({
             value: claim.value,
             qualifier: claim.qualifier,
@@ -93,13 +93,15 @@ function output(id: string, workspace: Workspace) {
             publisher: claim.source.publisher,
             observedAt: claim.source.observedAt
           })),
-        stillUnverified: true
+        stillUnverified: true,
+        requiresFurtherCheck: detail.status === "unknown" || detail.status === "conflicting"
       }));
   });
+  const investigationLedger = evidenceLedger.filter(entry=>entry.requiresFurtherCheck);
   // Distinct publisher labels are a useful report count, not independent
   // verification: a brokerage and its syndicated listing may share the MLS.
   // Preserve explicit qualifiers and URLs; do not upgrade canonical eligibility.
-  const sourceCorroboration = investigationLedger
+  const sourceCorroboration = evidenceLedger
     .filter(entry => entry.evidenceCollected.length)
     .map(entry => {
       const reports = entry.evidenceCollected;
@@ -204,7 +206,7 @@ function output(id: string, workspace: Workspace) {
     return claims.flatMap(c=>{
       if(c.qualifier!=="reported") return [];
       let code:string,reason:string;
-      if(isAskingPrice(c) && reportedPriceAmount(c.value,c.units)!==null && !c.units &&
+      if(isAskingPrice(c) && reportedPriceAmount(c.value,c.units)!==null && !c.units && !usAskingCurrency(c) &&
         !claims.some(other=>enrichesAskingCurrency(c,other))){
         code="missing-currency";reason="Missing reported currency; numeric amount retained, not comparable";
       } else if(isUnknownMarketStatusKey(c)){
@@ -227,7 +229,7 @@ function output(id: string, workspace: Workspace) {
     return match.decision.property.address+" ("+match.eligibility+
       (dwellingDescription(match.dwelling) ? "; "+dwellingDescription(match.dwelling) : "")+
       match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
-      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+(match.askingPrice.reportedDisplay??match.askingPrice.amount)+"; currency unknown, not comparable" : ", asking price unresolved")+")";
+      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount+(match.askingPrice.currencyAssumed?" (USD assumed for US listing)":"") : match.askingPrice.amount!==null ? ", reported amount "+(match.askingPrice.reportedDisplay??match.askingPrice.amount)+"; currency unknown, not comparable" : ", asking price unresolved")+")";
   });
   const value = view.valuePick ? ranked.structuredContent.propertyResults.find(r => decisionIdentity(r)===view.valuePick) : undefined;
   const decisionSummary = { revision:workspace.revision, phase:workspace.phase,

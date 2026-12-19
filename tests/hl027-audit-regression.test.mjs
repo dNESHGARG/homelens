@@ -132,20 +132,20 @@ test("misrouted ordinary amenity is normalized at canonical boundary; real views
  assert.equal(gap.status,"verified");assert.match(gap.explanation,/original wording not supplied/);
  p.dossier.claims.at(-1).value="Patio";
  const ambiguous=submitHomeSearch({...data([p]),criteria:criteriaWithView}).structuredContent;
- assert.equal(detail(ambiguous.results[0],"requirement-4").status,"unknown");
+ assert.equal(detail(ambiguous.results[0],"requirement-4").status,"verified");
  p.dossier.claims.at(-1).value=true;p.dossier.claims.at(-1).source=source("different","Another publisher");
  const foreign=submitHomeSearch({...data([p]),criteria:criteriaWithView}).structuredContent;
  assert.equal(detail(foreign.results[0],"requirement-4").status,"unknown");
 });
-test("preserve exact dollar display when source currency code missing, without comparison or currency inference",()=>{
+test("US dollar source display defaults to USD with explicit assumption and no overwritten raw evidence",()=>{
  const p=property("symbol");const price=p.dossier.claims.find(c=>c.key==="askingPrice");
  delete price.units;price.sourceText="$1,250,000";
  const s=submit([p]);
  const ask=s.results[0].askingPrice;
- assert.equal(ask.reportedDisplay,"$1,250,000");assert.equal(ask.amount,1250000);
- assert.equal(ask.currency,null);assert.equal(ask.status,"unknown");assert.equal(s.decisionView.valuePick,null);
+ assert.equal(ask.currencyAssumed,true);assert.equal(ask.amount,1250000);
+ assert.equal(ask.currency,"USD");assert.equal(ask.status,"resolved");assert.equal(s.decisionView.valuePick,null);
  price.sourceText="$2,000,000";
- assert.equal(submit([p]).results[0].askingPrice.reportedDisplay,undefined);
+ assert.equal(submit([p]).results[0].askingPrice.status,"unknown");
 });
 
 test("live patio wording and wrong-category same-record Boolean establish source support without independent verification",()=>{
@@ -177,14 +177,32 @@ test("exact dollar-formatted source value remains visible with absent ISO code; 
  delete price.units;price.value="$1,250,000";price.sourceText="$1,250,000";
  a.dossier.claims.push(claim(a.source,"patio","A beautifully tiled front patio","other",{sourceText:"A beautifully tiled front patio"}));
  const s=submit([a]);const ask=s.results[0].askingPrice;
- assert.equal(ask.status,"unknown");assert.equal(ask.amount,1250000);assert.equal(ask.reportedDisplay,"$1,250,000");
- assert.equal(ask.currency,null);assert.equal(s.decisionView.valuePick,null);
+ assert.equal(ask.status,"resolved");assert.equal(ask.amount,1250000);assert.equal(ask.currencyAssumed,true);
+ assert.equal(ask.currency,"USD");assert.equal(s.decisionView.valuePick,null);
  assert.equal(detail(s.results[0],"requirement-4").status,"verified");
  assert.equal(s.properties[0].dossier.claims.find(c=>c.key==="askingPrice").value,"$1,250,000");
- assert.equal(s.handoffWarnings.some(w=>w.claimKey==="askingPrice"),true);
+ assert.equal(s.handoffWarnings.some(w=>w.claimKey==="askingPrice"),false);
  for(const value of ["Potentially tiled front patio","No tiled front patio planned","Patio or deck"]){
   a.dossier.claims.at(-1).value=value;a.dossier.claims.at(-1).sourceText=value;
   assert.equal(detail(submit([a]).results[0],"requirement-4").status,"unknown");
  }
  price.units="USD";price.value="$1,250,000";assert.equal(submit([a]).results[0].askingPrice.status,"resolved");
+});
+
+test("US scope, explicit currencies, broad patio references and on-site caveat",()=>{
+ const a=property("us-only"),price=a.dossier.claims.find(c=>c.key==="askingPrice");
+ delete price.units;price.value="$1,250,000";a.country="US";
+ a.dossier.claims.push(claim(a.source,"patio","French doors open onto the sunny patio","feature"));
+ let snapshot=submit([a]);assert.equal(snapshot.results[0].askingPrice.currency,"USD");
+ assert.equal(snapshot.results[0].askingPrice.currencyAssumed,true);
+ assert.equal(detail(snapshot.results[0],"requirement-4").status,"verified");
+ assert.match(detail(snapshot.results[0],"requirement-4").explanation,/on-site/);
+ assert.equal(snapshot.properties[0].dossier.claims.find(c=>c.key==="askingPrice").units,undefined);
+ for(const text of ["Possible future patio","A patio could be built","Deck or patio","Patio furniture","Nearby community patio","No patio"]){
+  a.dossier.claims.at(-1).value=text;assert.notEqual(detail(submit([a]).results[0],"requirement-4").status,"verified",text);
+ }
+ price.value=1250000;price.units="CAD";snapshot=submit([a]);
+ assert.equal(snapshot.results[0].askingPrice.currency,"CAD");assert.equal(snapshot.results[0].askingPrice.currencyAssumed,undefined);
+ assert.throws(()=>submit([{...a,state:"ON"}]),/US|state/i);
+ assert.throws(()=>submit([{...a,country:"CA"}]),/US/i);
 });
