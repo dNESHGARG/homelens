@@ -1,7 +1,7 @@
 import { claimSemantic, semanticKey as key } from "./claim-semantics.ts";
 /** Listing-sourced dwelling scope, distinct from market status and eligibility. */
 type Claim={key:string;category:string;value:unknown;units?:string;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string}};
-export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null} = {}) {
+export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null;garageSpaces?:number|null} = {}) {
   const reports=claims.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
   const projectEvidence=reports.filter(c=>{
     if(typeof c.value!=="string" || !["condition","physical","other"].includes(c.category)) return false;

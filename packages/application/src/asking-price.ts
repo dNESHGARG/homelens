@@ -15,6 +15,21 @@ export type ResolvedAsk = {
 export function isAskingPrice(claim: Pick<PriceClaim,"category"|"key"|"label">): boolean {
   return claimSemantic(claim)==="askingPrice";
 }
+/** Accept exact numeric text only; no currency or price semantics inferred. */
+export function reportedPriceAmount(value: unknown, units?:string): number|null {
+  if(typeof value==="number")return Number.isFinite(value)&&value>0?value:null;
+  if(typeof value!=="string")return null;
+  let v=value.trim();
+  const currency=units?.trim().toUpperCase();
+  if(currency&&/^[A-Z]{3}$/.test(currency)){
+    if(v.startsWith(currency+" "))v=v.slice(4).trim();
+    if(v.endsWith(" "+currency))v=v.slice(0,-4).trim();
+    if(currency==="USD"&&v.startsWith("$"))v=v.slice(1).trim();
+  }
+  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))return null;
+  const n=Number(v.replaceAll(",",""));return Number.isFinite(n)&&n>0?n:null;
+}
+
 /** An explicit currency enrichment of the exact prior observation, not a
  * later price or a guess. The earlier incomplete observation remains saved. */
 export function enrichesAskingCurrency(older:PriceClaim,newer:PriceClaim):boolean {
@@ -28,7 +43,7 @@ export function enrichesAskingCurrency(older:PriceClaim,newer:PriceClaim):boolea
 export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
   const unresolved = (status: "unknown"|"conflicting", reason: string): ResolvedAsk =>
     ({status, amount:null, currency:null, effectiveDate:null, source:null, reason});
-  const asking = claims.filter(isAskingPrice);
+  const asking = claims.filter(isAskingPrice).map(c=>({...c,value:reportedPriceAmount(c.value,c.units)??c.value}));
   const candidatesReported = asking.filter(c => c.qualifier === "reported" || c.qualifier === "conflicting");
   const reports = candidatesReported.filter(c=>!candidatesReported.some(other=>enrichesAskingCurrency(c,other)));
   if (!reports.length) return unresolved("unknown","No non-historical asking price reported");

@@ -117,22 +117,35 @@ function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number
       .filter(claim => claimSemantic(claim) === field &&
         claim.category === "physical" && typeof claim.value === "number" &&
         claim.qualifier !== "unverified")
-      .map(claim => ({value: claim.value as number, source: claim.source}));
+      .map(claim => ({value: claim.value as number, source: claim.source, qualifier:claim.qualifier}));
     const primary = input[field];
     const values = [
-      ...(primary === undefined ? [] : [{value: primary, source: input.source}]),
+      ...(primary === undefined ? [] : [{value: primary, source: input.source, qualifier:"reported"}]),
       ...observations
     ];
     if (values.length < 2) continue;
     const differing = values.some(v => v.value !== values[0].value);
-    if (differing && new Set(values.map(v =>
-      sourceIdentity(v.source))).size >= 2) {
+    if (differing && (new Set(values.map(v=>sourceIdentity(v.source))).size>=2 ||
+      new Set(values.filter(v=>v.qualifier!=="historical").map(v=>v.value)).size>1)) {
       conflicts.push(field + " has conflicting source-reported values: " +
         values.map(v => v.value + " (" + v.source.publisher + ", " +
           v.source.observedAt + ")").join(" vs "));
     }
   }
   return conflicts;
+}
+/** Exact same-record explicit numeric claims can fill an omitted structured field.
+ * No cross-record transfer, combined scope, rounding or historical claim promotion. */
+function sameRecordNumeric(input:SourcedEvidenceInput["properties"][number],field:"bedrooms"|"bathrooms"|"squareFeet"|"garageSpaces"){
+  if(input[field]!==undefined)return input[field];
+  const claims=(input.dossier?.claims??[]).filter(c=>claimSemantic(c)===field&&c.qualifier==="reported"&&
+    sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt);
+  const valid=claims.filter(c=>typeof c.value==="number"&&Number.isFinite(c.value)&&c.value>=0&&
+    (field!=="squareFeet"||c.value>0&&/^(sq ft|sqft|ft2|ft²|square feet)$/i.test(c.units??""))&&
+    (field==="squareFeet"||!c.units||/^(count|beds|bedrooms|baths|bathrooms|spaces)$/i.test(c.units))&&
+    (field!=="garageSpaces"||Number.isInteger(c.value)));
+  const values=[...new Set(valid.map(c=>c.value as number))];
+  return valid.length===claims.length&&values.length===1?values[0]:undefined;
 }
 function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
@@ -152,10 +165,10 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
       fetchedAt: input.source.observedAt, missingFields: [],
       invalidFields: [], conflicts: numericSourceConflicts(input)
     }} : {}),
-    ...(input.bedrooms === undefined ? {} : { bedrooms: numeric(input.bedrooms) }),
-    ...(input.bathrooms === undefined ? {} : { bathrooms: numeric(input.bathrooms) }),
-    ...(input.squareFeet === undefined ? {} : { squareFeet: numeric(input.squareFeet) }),
-    ...(input.garageSpaces === undefined ? {} : { garageSpaces: numeric(input.garageSpaces) }),
+    ...(sameRecordNumeric(input,"bedrooms") === undefined ? {} : { bedrooms: numeric(sameRecordNumeric(input,"bedrooms")) }),
+    ...(sameRecordNumeric(input,"bathrooms") === undefined ? {} : { bathrooms: numeric(sameRecordNumeric(input,"bathrooms")) }),
+    ...(sameRecordNumeric(input,"squareFeet") === undefined ? {} : { squareFeet: numeric(sameRecordNumeric(input,"squareFeet")) }),
+    ...(sameRecordNumeric(input,"garageSpaces") === undefined ? {} : { garageSpaces: numeric(sameRecordNumeric(input,"garageSpaces")) }),
     ...(input.viewClaim ? { viewDescription: { value: input.viewClaim, source } } : {})
   };
 }
@@ -417,14 +430,14 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     const guard=guards[key];
     const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "))||!!guard?.physicalFields.includes("squareFeet");
     const conflicts=numericSourceConflicts(property);
-    const primary=Object.fromEntries((["bedrooms","bathrooms","squareFeet"] as const).map(field=>[
+    const primary=Object.fromEntries((["bedrooms","bathrooms","squareFeet","garageSpaces"] as const).map(field=>[
       field, result.decision.classification==="excluded" || guard?.physicalFields.includes(field) || conflicts.some(c=>c.startsWith(field+" ")) ||
-      result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : property[field]??null]));
+      result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : sameRecordNumeric(property,field)??null]));
     const dwelling=dwellingContext(property.dossier?.claims ?? [],primary);
     return {...result, dwelling, opportunity: opportunities.get(key)!,
       askingPrice:guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown" as const,amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims ?? []),
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
-      livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : property.squareFeet ?? null};
+      livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : sameRecordNumeric(property,"squareFeet") ?? null};
   });
   projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
   const audit = summarizeDiscovery(data.properties,data.discoveryAudit);

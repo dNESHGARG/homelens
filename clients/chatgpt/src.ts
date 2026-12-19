@@ -1,6 +1,7 @@
 import { MARKET_STATUS_RESEARCH_ID, featureKey, isOrdinaryFeature } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
+import { groupResearchChecks } from "./property-evidence.ts";
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
@@ -419,8 +420,8 @@ function renderRanking(): void {
   // A compact, source-attributed decision brief. It never replaces the
   // complete cards/dossier or asserts that a listing is still available.
   const decisionBrief = element("section", "decision-brief");
-  decisionBrief.append(element("strong", "", "At a glance"));
-  const best = recommended.slice(0, 2);
+  
+
   const sortControls=element("div","gallery-controls");
   const sortLabel=element("label","","Sort recommended homes");
   const sortSelect=element("select","property-sort");
@@ -439,83 +440,7 @@ function renderRanking(): void {
     (canonicalCards.length-recommended.length)+" other saved records · availability not independently confirmed.")));
   const fmtAsk=(price:ResolvedAsk)=>new Intl.NumberFormat("en-US",{style:"currency",currency:price.currency!,maximumFractionDigits:0}).format(price.amount!);
 
-  for (const item of best) {
-    const property = ranking.properties.find(p =>
-      p.source.publisher === item.decision.property.provider &&
-      p.source.recordId === item.decision.property.sourceId);
-    const facts = [
-      property?.bedrooms === undefined || item.reconciliationGuard?.physicalFields.includes("bedrooms") ? null : property.bedrooms + " beds",
-      property?.bathrooms === undefined || item.reconciliationGuard?.physicalFields.includes("bathrooms") ? null : property.bathrooms + " baths",
-      property?.squareFeet === undefined || item.reconciliationGuard?.physicalFields.includes("squareFeet") ? null : property.squareFeet.toLocaleString("en-US") + " sq ft",
-      property?.garageSpaces === undefined || item.reconciliationGuard?.physicalFields.includes("garageSpaces") ? null : property.garageSpaces + " source-reported garage spaces"
-    ].filter((v): v is string => v !== null);
-    const candidate = element("div", "decision-candidate");
-    candidate.append(element("strong", "", item.decision.property.address));
-    if (facts.length) candidate.append(element("p", "helper", facts.join(" · ")));
-    const scopeDescription=item.dwelling&&dwellingDescription(item.dwelling);
-    if(scopeDescription) candidate.append(element("p","helper",scopeDescription));
-    if(item.askingPrice?.status==="resolved") candidate.append(element("p","property-price",fmtAsk(item.askingPrice)+" reported ask"));
-    else if(item.askingPrice) candidate.append(element("p","helper",item.askingPrice.amount!==null ? item.askingPrice.amount.toLocaleString("en-US")+" reported · currency unknown" : "Asking price "+item.askingPrice.status));
-    const preferred=item.decision.criteria.filter(d=>d.criterion.importance==="prefer");
-    if(preferred.length) candidate.append(element("p","helper",
-      preferred.filter(d=>d.status==="verified").length+" of "+preferred.length+" preferences supported · "+
-      preferred.filter(d=>d.status==="unknown"||d.status==="conflicting").length+" unresolved"));
-    const marketText = item.opportunity?.status === "active-reported" ? "Active listing reported" :
-      item.opportunity?.status === "sale-reported" ? "For sale reported" :
-      item.opportunity?.status === "rental-reported" ? "For rent reported" :
-      item.opportunity?.status === "both-reported" ? "For sale or rent reported" :
-      item.opportunity?.status === "pending" ? "Pending reported" :
-      item.opportunity?.status === "sold" ? "Sold reported" :
-      item.opportunity?.status === "off-market" ? "Off market reported" :
-      "Availability unknown or conflicting";
-    candidate.append(element("p", "opportunity-label", marketText + " · not live-confirmed"));
-    const musts = item.decision.criteria.filter(d => d.criterion.importance === "must");
-    const supported = musts.filter(d => d.status === "verified");
-    const unresolved = musts.filter(d => d.status === "unknown" || d.status === "conflicting");
-    const contradicted = musts.filter(d => d.status === "contradicted");
-    const tags = element("div", "decision-statuses");
-    if (supported.length) tags.append(element("span", "evidence-chip supported",
-      supported.length + " sourced requirements supported"));
-    if (unresolved.length) tags.append(element("span", "evidence-chip unknown",
-      unresolved.length + " mandatory checks unresolved"));
-    if (contradicted.length) tags.append(element("span", "evidence-chip contradicted",
-      contradicted.length + " must-haves not met"));
-    candidate.append(tags);
-    const patio = unresolved.find(d => /patio/i.test(d.criterion.userText + " " + d.criterion.target));
-    if (patio) {
-      const corroboration = ranking.sourceCorroboration?.find(entry =>
-        entry.propertySourceId === item.decision.property.sourceId &&
-        entry.propertyPublisher === item.decision.property.provider &&
-        entry.criterionId === patio.criterion.id);
-      const patioReported = hasPositiveFeatureReport(property?.dossier?.claims ?? [], "patio");
-      const reportText = patio.reportStatus ? patio.explanation : corroboration?.distinctPublishers
-        ? corroboration.distinctPublishers + " publisher(s) supplied observations"
-        : patioReported ? "Patio mentioned in a listing" : "No supporting report established";
-      candidate.append(element("p", "helper",
-        "Patio: " + reportText + (patio.reportStatus ? "" : " · independent verification outstanding")));
-    }
-    decisionBrief.append(candidate);
-  }
-  const value = view?.valuePick ? lookup.get(view.valuePick) : undefined;
-  if (value?.askingPrice?.status==="resolved") {
-    decisionBrief.append(element("p","decision-tradeoff","Best value on asking price per sq ft among "+
-      view!.valueComparableCount+" equal-fit comparable opportunities: "+value.decision.property.address+
-      " — "+fmtAsk(value.askingPrice)+". Asking price only, not total ownership cost."));
-  }
-  if(best.length===2){
-    const [a,b]=best;
-    const x=a.askingPrice,y=b.askingPrice;
-    if(x?.status==="resolved"&&y?.status==="resolved"&&x.currency===y.currency&&x.amount!==y.amount){
-      const lower=x.amount!<y.amount!?a:b, higher=lower===a?b:a;
-      const delta=Math.abs(x.amount!-y.amount!);
-      const formatted=new Intl.NumberFormat("en-US",{style:"currency",currency:x.currency!,maximumFractionDigits:0}).format(delta);
-      const area=lower.livingArea!=null&&higher.livingArea!=null ? lower.livingArea-higher.livingArea : null;
-      decisionBrief.append(element("p","decision-tradeoff",lower.decision.property.address+" has a "+formatted+
-        " lower source-reported asking price"+(area!==null&&area!==0?
-          " and "+Math.abs(area).toLocaleString()+" sq ft "+(area>0?"more":"less")+" living area":"")+". Neither price nor availability has been independently verified."));
-    }
-  }
-  if (!best.length && visibleResults.length) decisionBrief.append(element("p", "helper",
+  if (!recommended.length && visibleResults.length) decisionBrief.append(element("p", "helper",
     "Showing "+availableSection.label.toLowerCase()+" for review, not recommendations."));
   const opportunityPolicy = element("p", "helper",view?.policy ??
     "Physical fit, preferences and source-reported opportunity determine order. Availability remains unconfirmed.");
@@ -556,7 +481,7 @@ function renderRanking(): void {
     }
     card.append(media);
     const content = element("div", "property-card-content");
-    if(result.canonicalProperty)content.append(element("p","helper",result.canonicalProperty.status==="resolved-reported"?result.canonicalProperty.sourceRecordIds.length+" source record(s) · resolved property identity":"Identity unresolved · may overlap another candidate"));
+
     const claims = property?.dossier?.claims ?? [];
     const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
     const prices = [...purchasePrices, ...rentalPrices];
@@ -588,6 +513,7 @@ function renderRanking(): void {
       result.eligibility === "needs-verification" ? "Needs verification" :
       result.eligibility === "known-mismatch" ? "Does not meet requirements" : "Excluded";
     head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
+    if(result.canonicalProperty?.status==="unresolved")head.append(element("span","helper","Identity unresolved"));
     content.append(head);
     content.append(element("p", "property-market", transactionLabel));
     if (result.dwelling?.scope==="proposed-or-land-only")
@@ -728,7 +654,7 @@ function renderRanking(): void {
         content.append(line);
         if(result.livingArea!=null&&result.livingArea>0)
           content.append(element("p","helper","Asking price per sq ft: "+new Intl.NumberFormat("en-US",{style:"currency",currency:ask.currency!,maximumFractionDigits:0}).format(ask.amount!/result.livingArea)));
-      } else if(purchasePrices.length) content.append(element("p","property-warning",ask.amount!==null ? "Reported amount: "+ask.amount.toLocaleString("en-US")+" · currency unknown, not comparable" : "Asking price "+ask.status+": "+ask.reason));
+      } else if(purchasePrices.length || transactionKind==="sale") content.append(element("p","property-warning",ask.amount!==null ? "Reported amount: "+ask.amount.toLocaleString("en-US")+" · currency unknown, not comparable" : "Asking price "+ask.status+": "+ask.reason));
       if(purchasePrices.length>1 || (purchasePrices.length&&ask.status!=="resolved")){
         const history=element("details","property-price-history");
         history.append(element("summary","","Reported asking-price history ("+purchasePrices.length+")"));
@@ -744,6 +670,16 @@ function renderRanking(): void {
     renderPriceHistory(rentalPrices, true);
     // The canonical criterion decisions drive every row; presentation cannot
     // turn a source-reported feature into independently verified evidence.
+    if (result.dwelling?.scope!=="proposed-or-land-only") {
+      const facts=result.dwelling?.primary;
+      if(facts){
+        const labels=[facts.bedrooms!=null?facts.bedrooms+" beds":null,
+          facts.bathrooms!=null?facts.bathrooms+" baths":null,
+          facts.squareFeet!=null?facts.squareFeet.toLocaleString("en-US")+" sq ft":null,
+          facts.garageSpaces!=null?facts.garageSpaces+" garage spaces":null].filter(Boolean);
+        if(labels.length)content.append(element("p","property-facts",labels.join(" · ")));
+      }
+    }
     const checklist = element("div", "property-checklist");
     for (const group of checklistGroups(result.decision.criteria)) {
       checklist.append(element("h4", "property-checklist-heading", group.label));
@@ -864,15 +800,7 @@ function renderRanking(): void {
       content.append(element("p", "property-highlights",
         typeof first.value==="boolean" && first.category==="feature" ? first.label + (first.value?" reported":" reported absent") : first.label + ": " + renderClaimValue(first)));
     }
-    if (property && result.dwelling?.scope!=="proposed-or-land-only") {
-      const facts = [
-        property.bedrooms === undefined || result.reconciliationGuard?.physicalFields.includes("bedrooms") ? undefined : property.bedrooms + " beds",
-        property.bathrooms === undefined || result.reconciliationGuard?.physicalFields.includes("bathrooms") ? undefined : property.bathrooms + " baths",
-        property.squareFeet === undefined || result.reconciliationGuard?.physicalFields.includes("squareFeet") ? undefined : property.squareFeet.toLocaleString("en-US") + " sq ft",
-        property.garageSpaces === undefined || result.reconciliationGuard?.physicalFields.includes("garageSpaces") ? undefined : property.garageSpaces + " garage spaces"
-      ].filter((item): item is string => !!item);
-      if (facts.length) content.append(element("p", "property-facts", facts.join(" · ")));
-    }
+
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Evidence & source"));
     const body = element("div", "evidence-body");
@@ -1099,9 +1027,12 @@ function renderRanking(): void {
       detail
     })));
   if (unresolved.length) {
-    for (const gap of unresolved) {
+    for (const group of groupResearchChecks(unresolved)) {
+      const propertyGroup = element("details", "discovery-audit-candidate");
+      propertyGroup.append(element("summary", "", group[0].propertyAddress + " · " + group.length + " checks"));
+      for (const gap of group) {
       const row = element("div", "investigation-task");
-      row.append(element("strong", "", gap.propertyAddress + " · " + gap.detail.criterion.userText));
+      row.append(element("strong", "", gap.detail.criterion.userText));
       row.append(element("p", "helper", gap.detail.explanation));
       const reports = ledger.find(entry => sameResearchIdentity(entry, gap))?.evidenceCollected ?? [];
       for (const report of reports) {
@@ -1119,7 +1050,9 @@ function renderRanking(): void {
       row.append(element("p", "helper", "Next: " + (gap.detail.nextAction ?? "Seek attributable evidence")));
       if (plan.some(task => sameResearchIdentity(task, gap)))
         row.append(element("span", "research-stat", "Priority check"));
-      investigationBody.append(row);
+      propertyGroup.append(row);
+      }
+      investigationBody.append(propertyGroup);
     }
   } else {
     investigationBody.append(element("p", "helper", "No unresolved mandatory requirements in this comparison."));

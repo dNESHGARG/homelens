@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   groupReportedCosts,
   hasPositiveFeatureReport,
-  reportSupportLabel, groupReportedPrices, sameResearchIdentity
+  reportSupportLabel, groupReportedPrices, sameResearchIdentity, groupResearchChecks
 } from "../clients/chatgpt/property-evidence.ts";
 
 const claim = (key, value, overrides={}) => ({
@@ -74,4 +74,11 @@ test("research claims are associated by publisher, record and criterion", () => 
   assert.equal(sameResearchIdentity(a, {...a}), true);
   assert.equal(sameResearchIdentity(a, {...a, propertyPublisher:"B"}), false);
   assert.equal(sameResearchIdentity(a, {...a, criterionId:"garage"}), false);
+});
+
+test("research checks group by publisher and source, retain distinct criteria, never merge across suppliers",()=>{
+ const a={propertyPublisher:"A",propertySourceId:"1",criterionId:"beds"};
+ const b={...a,criterionId:"baths"};
+ const c={...a,propertyPublisher:"B"};
+ assert.deepEqual(groupResearchChecks([a,b,a,c]),[[a,b],[c]]);
 });

@@ -107,3 +107,6 @@ Owner approved #58 merge and proceeding to #52. Rank one conservative representa
 
 ### HL-027 — separate optional supplier selection
 Owner requested a dedicated skill to choose other suppliers only when available, otherwise rely on ChatGPT discovery. Remove named supplier suggestions from ordinary search instructions; use one bundled supplier-selection skill plus direct-MCP fallback policy. Explicit source restrictions win. Keep one HomeLens workspace and source-attributed input contract; no automatic supplier installation or direct API integration. Live with/without-supplier behavior remains unverified.
+
+### HL-025 live corrections
+Group missing requirements per property/source identity without dropping individual research evidence. Compact visible criteria and remove duplicate property brief. Strict explicit asking-price aliases and exact numeric text are normalized in derived views, never mutate dossier claims, infer currency or promote historical sale/fee. Same-record current typed numeric fields can fill omissions, distinct contradictory physical reports remain unresolved. Reported status aliases preserve historical qualifiers. The canonical revision is the sole source of displayed facts; live host adherence remains a release gate.

@@ -141,3 +141,33 @@ test("appending a compatible second source keeps the resolved card key and initi
  assert.equal(next.workspace.revision,s.workspace.revision+1);
  assert.deepEqual(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.propertyResults,next.propertyResults);
 });
+
+test("explicit asking price in other category or numeric text remains resolved and attributed; generic prices do not",()=>{
+ const a=prop(0,"For sale",null,undefined,"unknown");
+ a.dossier.claims.push(claim(a,"askingPrice","1,198,888","other",{units:"USD"}));
+ const s=submit([a]);
+ assert.equal(result(s,a).askingPrice.status,"resolved");
+ assert.equal(result(s,a).askingPrice.amount,1198888);
+ assert.match(s.decisionSummary.text,/1198888/);
+ assert.deepEqual(s.properties[0].dossier.claims,a.dossier.claims);
+ a.dossier.claims.push(claim(a,"askingPrice",1198888,"price",{units:"USD"}));
+ assert.equal(result(submit([a]),a).askingPrice.amount,1198888);
+});
+test("same-record structured omissions use exact typed claims without rounding, and conflicts stay unresolved",()=>{
+ const a=prop(0,"For sale",null,undefined,"unknown");delete a.bathrooms;delete a.squareFeet;
+ a.dossier.claims.push(claim(a,"bathrooms",3.5,"physical"),claim(a,"squareFeet",2143,"physical",{units:"sq ft"}),claim(a,"garageSpaces",0,"physical"));
+ let s=submit([a]);let r=result(s,a);
+ assert.equal(r.dwelling.primary.bathrooms,3.5);assert.equal(r.dwelling.primary.squareFeet,2143);assert.equal(r.dwelling.primary.garageSpaces,0);
+ assert.equal(r.decision.criteria.find(c=>c.criterion.id==="baths").status,"verified");
+ assert.equal(s.properties[0].bathrooms,undefined);
+ a.bathrooms=4;s=submit([a]);r=result(s,a);
+ assert.equal(r.decision.criteria.find(c=>c.criterion.id==="baths").status,"conflicting");
+ assert.equal(r.dwelling.primary.bathrooms,null);
+});
+test("listed-for-rent, coming-soon and removed status preserve conservative disposition",()=>{
+ for(const [label,expected] of [["Listed for rent","rental-reported"],["Coming soon","unknown"],["Listing removed","off-market"]]){
+  const a=prop(0,label,null,undefined,"unknown");const s=submit([a]);
+  assert.equal(result(s,a).opportunity.status,expected);assert.equal(s.decisionView.counts.recommended,0);
+  assert.equal(s.handoffWarnings.length,0);
+ }
+});
