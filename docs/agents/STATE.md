@@ -19,3 +19,14 @@ GitHub issues and PRs are authoritative. Owner reviews and merges; no GitHub Act
 - Added `compareProperties` with a deterministic shared-criteria matrix for 2–3 explicitly supplied records. Returns source-backed observations, unmet requirements, gaps, conflicts, exclusions and conservative per-property counts. No artificial score or winning property.
 - Added read-only `compare_property_evidence` MCP tool and side-by-side widget rendering. No RentCast calls or access to other host tools; property availability remains unknown.
 - Added synthetic unit/MCP tests. `npm run check`, `npm run build:widget` and live ChatGPT MCP behavior require owner verification before merge. After this, prioritize an explicit discovery-to-comparison handoff and user-controlled shortlist edits.
+
+## Current release gate (2026-12-18)
+HL-018 #44 + HL-019 #46 on draft PR #45, replacing separately installed Core/Enhanced with one HomeLens identity. Direct tunnel carries shared search contract; production package requires real endpoint and live single-connection acceptance. Earlier status above is historical. No merge without owner approval.
+
+HL-020 #47: owner approved atomic initial search on combined #45; #41 and #43 remain draft and are included in #45. Do not merge independently. Live acceptance pending.
+
+HL-020 latest audit fix on #45: narrow listed-price alias, explicit source-supported simple feature presence, scoped combined area and primary dwelling facts, semantic handoff warnings. Live host validation pending; existing open PRs remain unchanged.
+
+HL-020 status follow-up on #45: central semantic mapper and canonical opportunity diagnostics; status conflict never actionable, missing market evidence audited separately, bounded investigation includes fully supported status gaps. Live acceptance pending.
+
+Next approved P0 sequence (design only): source-independent ingestion #48, extraction #49, separate property/listing/source identity #50, reconciliation #51, canonical property ranking/UI #52 and end-to-end benchmark #53. See docs/architecture/INGESTION.md. Cumulative PR #45 remains draft with HL-018–020 code; other PRs untouched. Next implement HL-021 only when proceeding with coding work; maintain old schema, no provider integration or paid model access without separate approval.

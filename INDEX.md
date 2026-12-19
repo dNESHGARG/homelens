@@ -7,6 +7,7 @@
 | Controlled benchmark protocol | [Baseline evaluation](docs/quality/BASELINE-BENCHMARK.md) |
 | User journeys | [Journeys](docs/product/JOURNEYS.md) |
 | System architecture | [Architecture](docs/architecture/OVERVIEW.md) |
+| Source-independent raw evidence pipeline | [Ingestion architecture](docs/architecture/INGESTION.md) |
 | Data providers and normalization | [Data architecture](docs/architecture/DATA.md) |
 | Ranking and matching | [Ranking](docs/architecture/RANKING.md) |
 | ChatGPT / Claude separation | [Client architecture](docs/architecture/CLIENTS.md) |

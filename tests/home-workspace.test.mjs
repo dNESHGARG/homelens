@@ -596,13 +596,23 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
       assert.equal(byName.get(name)._meta?.ui?.resourceUri, undefined);
       assert.equal(byName.get(name)._meta?.["ui/resourceUri"], undefined);
     }
-    for (const name of ["start_home_workspace","show_home_workspace"]) {
+    assert.equal(byName.has("start_home_workspace"),false);
+    assert.equal(byName.has("begin_home_workspace"),false);
+    for (const name of ["submit_home_search","show_home_workspace"]) {
       assert.equal(byName.get(name)._meta?.ui?.resourceUri, "ui://homelens/search.html");
     }
-    const started = await client.callTool({name:"start_home_workspace",arguments:original()});
+    const initialInput = original();
+    initialInput.discoveryPasses = [{id:"broad-mcp",kind:"broad",sourceLabel:"Example",
+      outcome:"completed",candidates:initialInput.properties.map(p=>({publisher:p.source.publisher,recordId:p.source.recordId}))}];
+    const started = await client.callTool({name:"submit_home_search",arguments:initialInput});
     assert.equal(started.isError, undefined);
     const initial = started.structuredContent;
+    assert.equal(initial.discoveryReceipt.reportedPassIdentities,3);
+    assert.deepEqual(initial.discoveryReceipt.unaccounted,[]);
     const {sessionId,revision} = initial.workspace;
+    assert.equal(initial.workspace.phase,"partial");
+    const immediatelyAvailable = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
+    assert.deepEqual(immediatelyAvailable.structuredContent,initial);
     const saved = await client.callTool({name:"refine_home_workspace",arguments:{
       sessionId, expectedRevision:revision, operations:[{
         type:"attach-evidence", propertySourceId:"Harbor", propertyPublisher:"Source registry",
@@ -626,7 +636,7 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     assert.equal(changed.structuredContent.workspace.sessionId,sessionId);
     assert.equal(changed.structuredContent.criteria.find(c=>c.id==="bathrooms").threshold,2);
     const restored = await client.callTool({name:"refine_home_workspace",arguments:{
-      sessionId,expectedRevision:revision+2,operations:[{type:"restore-original-criteria"}]
+      sessionId,expectedRevision:revision+2,operations:[{type:"restore-original-criteria"},{type:"complete-discovery",limitation:"Only broad pass reported"}]
     }});
     assert.ok(!restored.isError);
     assert.deepEqual(restored.structuredContent.criteria,initial.criteria);
@@ -708,4 +718,85 @@ test("append discovery preserves a 75-record ledger across threshold changes and
     address: "Overflow " + i, publisher: "Source registry", recordId: "Overflow" + i
   }))}]), /too big|too_big|capacity|100/i);
   assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision, s.workspace.revision);
+});
+
+test("search pass reconciliation exposes two absent leads and one metadata-only lead, then preserves the revision history", () => {
+  const input = original();
+  input.criteria.push({id:"patio",userText:"Patio",target:"Has patio",importance:"must",
+    field:"qualitative",comparison:"requires-verification"});
+  const first = property("NewOne", 2482, 3);
+  const second = property("NewTwo", 2076, 3);
+  const offMarket = property("KnownLead", 3835, 5);
+  const identity = p => ({publisher:p.source.publisher,recordId:p.source.recordId});
+  input.discoveryAudit = {candidates:[
+    ...input.properties.map(p => ({...identity(p),address:p.address})),
+    {...identity(offMarket),address:offMarket.address,omittedReason:"Full details not transferred"}
+  ]};
+  input.discoveryPasses = [
+    {id:"broad",kind:"broad",sourceLabel:"Example source",outcome:"completed",
+      candidates:[...input.properties.map(identity),identity(first),identity(offMarket)]},
+    {id:"target",kind:"targeted",sourceLabel:"Example source",outcome:"completed",
+      candidates:[identity(second),identity(first)]}
+  ];
+  const started = startHomeWorkspace(input);
+  let s = started.structuredContent;
+  assert.match(started.content[0].text,/2 not yet saved/);
+  assert.equal(s.discoveryReceipt.reportedPassIdentities,6);
+  assert.equal(s.discoveryReceipt.metadataOnly,1);
+  assert.deepEqual(s.discoveryReceipt.unaccounted.map(x=>x.recordId),["NewOne","NewTwo"]);
+  assert.deepEqual(s.discoveryReceipt.unreportedPassKinds,["complementary"]);
+  assert.equal(s.discoveryReceipt.marketCoverage,"unknown");
+  const originalCriteria = structuredClone(s.criteria);
+  first.garageSpaces=0;
+  first.dossier={claims:[{key:"deck",label:"Deck",category:"feature",value:true,source:first.source}]};
+  // Combined-unit count is retained as its own sourced claim, not a main-dwelling field.
+  delete second.bedrooms;
+  delete second.bathrooms;
+  second.dossier={claims:[
+    {key:"combinedBedrooms",label:"Main home and guest unit bedrooms",category:"physical",value:3,source:second.source},
+    {key:"combinedBathrooms",label:"Combined bathrooms",category:"physical",value:3,source:second.source}
+  ]};
+  offMarket.dossier={claims:[{key:"listingStatus",label:"Listing status",category:"market",
+    value:"off-market",source:offMarket.source}]};
+  s=revise(s,[{type:"append-discovery",properties:[first,second,offMarket],
+    passes:[{id:"extra",kind:"complementary",sourceLabel:"Another source",outcome:"limited",
+      limitation:"Only a limited query was available",candidates:[identity(first),identity(offMarket)]}]}]);
+  assert.equal(s.workspace.sessionId,started.structuredContent.workspace.sessionId);
+  assert.equal(s.discoveryReceipt.fullRecords,6);
+  assert.equal(s.discoveryReceipt.metadataOnly,0);
+  assert.deepEqual(s.discoveryReceipt.unaccounted,[]);
+  assert.equal(s.discoveryReceipt.marketCoverage,"unknown");
+  assert.deepEqual(s.criteria,originalCriteria);
+  const firstResult=s.results.find(r=>r.decision.property.sourceId==="NewOne");
+  assert.equal(firstResult.eligibility,"needs-verification");
+  assert.equal(firstResult.decision.criteria.find(c=>c.criterion.id==="garage").status,"contradicted");
+  assert.equal(firstResult.decision.criteria.find(c=>c.criterion.id==="patio").status,"unknown");
+  const secondResult=s.results.find(r=>r.decision.property.sourceId==="NewTwo");
+  assert.equal(secondResult.decision.criteria.find(c=>c.criterion.id==="bedrooms").status,"unknown");
+  assert.equal(s.results.find(r=>r.decision.property.sourceId==="KnownLead").opportunity.status,"off-market");
+  assert.throws(()=>revise(s,[{type:"append-discovery",passes:[input.discoveryPasses[0]]}]),/Duplicate search pass ID/);
+  assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision,s.workspace.revision);
+});
+
+test("missing trace is unknown; unavailable workspaces never pretend to save a new search", () => {
+  const s=startHomeWorkspace(original()).structuredContent;
+  assert.equal(s.discoveryReceipt.traceReported,false);
+  assert.equal(s.discoveryReceipt.reportedPassIdentities,null);
+  assert.equal(s.discoveryReceipt.marketCoverage,"unknown");
+  assert.throws(()=>getHomeWorkspace({sessionId:"00000000-0000-4000-8000-000000000001"}),/WORKSPACE_UNAVAILABLE.*No changes were saved/);
+  assert.throws(()=>refineHomeWorkspace({sessionId:"00000000-0000-4000-8000-000000000001",expectedRevision:1,
+    operations:[{type:"append-discovery",properties:[property("Recovery",2200,3)]}]}),/WORKSPACE_UNAVAILABLE.*No changes were saved/);
+});
+
+test("workspace reads renew inactivity window without changing revision; expiry does not recover silently", (t) => {
+  let now = Date.now();
+  t.mock.method(Date,"now",()=>now);
+  const s=startHomeWorkspace(original()).structuredContent;
+  const fiveHours=5*60*60*1000;
+  now+=fiveHours;
+  assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision,1);
+  now+=fiveHours;
+  assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision,1);
+  now+=6*60*60*1000+1;
+  assert.throws(()=>getHomeWorkspace({sessionId:s.workspace.sessionId}),/WORKSPACE_UNAVAILABLE/);
 });

@@ -1,3 +1,4 @@
+import { featureKey, isOrdinaryFeature } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
 import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
@@ -17,6 +18,8 @@ export interface PropertyCriterionResult {
   criterion: PropertyCriterion;
   status: "verified" | "contradicted" | "conflicting" | "unknown";
   actual?: number;
+  reportStatus?: "source-reported-support" | "source-reported-refutation" | "conflicting-reports" | "descriptive-report";
+  featureReports?: NonNullable<PropertyRecord["reportedFeatures"]>;
   explanation: string;
   evidence: ClaimObservation[];
   nextAction?: string;
@@ -90,6 +93,48 @@ export function evaluatePropertyDecision(
       continue;
     }
     if (criterion.comparison === "requires-verification") {
+      // Match exact normalized source claim keys, never a deck substring or an
+      // unrelated view/availability report. Boolean values are source reports,
+      // not physical inspection; text is retained without inventing polarity.
+      const key = featureKey(criterion.id);
+      const reports = field === "qualitative" ? (record.reportedFeatures ?? []).filter(r =>
+        featureKey(r.key) === key && r.source.provider.trim() &&
+        r.source.recordId.trim() && Number.isFinite(Date.parse(r.source.observedAt)) &&
+        /^https:\/\//i.test(r.source.url)) : [];
+      // A generic "patio" Boolean is not an assertion of a compound request
+      // such as "covered patio with a garden". Preserve that report as context.
+      const simple = (text:string) => {
+        const normalized = text.toLowerCase().trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
+        return [key, "a "+key, "has "+key, "has a "+key, key+" required",
+          key+" exists", key+" must be present", "requires verification", "required"].includes(normalized);
+      };
+      const exactPresence = simple(criterion.userText) && simple(criterion.target);
+      const current = reports.filter(r=>r.qualifier === "reported" || r.qualifier === "conflicting");
+      const supports = exactPresence && current.some(r=>r.value === true && r.qualifier === "reported");
+      const refutes = exactPresence && current.some(r=>r.value === false && r.qualifier === "reported");
+      const conflicting = (supports && refutes) || (exactPresence && current.some(r=>r.qualifier === "conflicting"));
+      const reportStatus = conflicting ? "conflicting-reports" as const :
+        supports ? "source-reported-support" as const : refutes ? "source-reported-refutation" as const :
+        reports.length ? "descriptive-report" as const : undefined;
+      // Only explicit, attributable presence of ordinary physical features can
+      // establish discovery fit. Subjective, compound and availability checks cannot.
+      const direct = !conflicting && isOrdinaryFeature(key)
+        && exactPresence && current.some(r=>typeof r.value==="boolean" && r.qualifier==="reported" && r.sourceText?.trim());
+      const observations: ClaimObservation[] = current
+        .filter(r=>exactPresence && typeof r.value === "boolean" && r.qualifier === "reported")
+        .map(r=>({criterionId:criterion.id, polarity:r.value === true ? "supports" : "refutes",
+          strength:direct && r.sourceText?.trim() ? "direct" : "inferred", source:{provider:r.source.provider, reference:r.source.recordId, observedAt:r.source.observedAt},
+          explanation:r.label + ": source reports " + String(r.value) + "; independent verification outstanding"}));
+      evidence.push(...observations);
+      if (reports.length) {
+        details.push({criterion, status:conflicting ? "conflicting" : direct && supports ? "verified" : direct && refutes ? "contradicted" : "unknown", reportStatus, featureReports:reports,
+          evidence:observations, explanation:conflicting ? "Conflicting attributed feature reports; independent verification outstanding" :
+            reportStatus === "source-reported-support" ? "Source reports this feature; independent verification outstanding" :
+            reportStatus === "source-reported-refutation" ? "Source reports feature absent; independent verification outstanding" :
+            "Attributed descriptive evidence retained; independent verification outstanding",
+          ...(direct ? {} : {nextAction:"Reconcile attributed evidence for " + criterion.userText})});
+        continue;
+      }
       details.push({ criterion, status: "unknown",
         explanation: field === "availability"
           ? "A property record does not establish active sale or rental availability"

@@ -365,4 +365,37 @@ Live consecutive-prompt retest: the cost-only and focused comparison answers no 
 
 
 ### HL-015 (#36) — criterion-level card checklist increment
-Replace aggregate criterion counts on ranked property cards with individually named, read-only must-have and preference checks, ordered consistently across homes. Each status has an icon, color and text; preserve patio reporting caveats and expandable evidence. Ranking, inventory, revision and tool routing remain unchanged. Local check/build and live embedded card inspection required; adaptive inline projections remain a separate increment.
+Replace aggregate criterion counts on ranked property cards with individually named, read-only must-have and preference checks, ordered consistently across homes. Each status has an icon, color and text; preserve patio reporting caveats and expandable evidence. Ranking, inventory, revision and tool routing remain unchanged. Local check/build passed; owner reported HL-015 acceptance and approved PR #39, merged into develop. Adaptive inline projections remain a separate increment.
+
+### HL-017 (#42) — historical product feedback response
+See [case record and benchmark](../quality/cases/HL017-OAKLAND-2026-12-18.md). First review increment: canonical primary partitions and default recommendation/sort projection; same-event asking-price resolution with separate effective dates; preserved history; deterministic synthetic case; host guidance to distinguish display from ranked data. Remaining: actual ChatGPT widget refresh/reopen, cross-host comparison, qualitative provenance and source-trace acceptance. HL-015 (#39) is merged; this branch includes it. Reconcile #41 after its approval and merge.
+
+### HL-016 (#40) — search-pass receipt and reconciliation
+First increment: bounded broad/targeted/complementary host instructions and caller-reported pass ledger; detect distinct passed identities absent from full records/metadata, expose incomplete handoff in tool result and audit panel; append pass reports atomically and reconcile without recreating the workspace. Successful reads renew the six-hour inactivity window without a revision change. Explicit unavailable-session guidance (no automatic recovery or durable storage) and main-versus-combined room-count handling in host instructions. Live matched-pair coverage/recall, reliable host compliance, and explicit recovery usability remain acceptance gates. No provider calls or CI.
+
+### HL-018 (#44) — canonical store and unified revision snapshot (P0)
+First integration increment: source-identity normalized record/observation/criteria tables; process-local repository CAS and pure action batch reducer; one cached decision projection per revision; link explicit feature reports to criterion evidence, preserve original wording, rank positive source reports within unresolved physical fit; staged non-rendering initial collection, explicit finalization and one visual show. Synthetic 29/25/12/4 regression, missing/negative/conflicting/compound feature tests and repository isolation. Pending actual host QA, cross-publisher identity, broader qualitative/structured evidence reconciliation and financial provenance improvements. #41/#43 are preserved independently, not approved by this integration.
+
+HL-018 host audit correction: sole staged initial MCP route; old route absent from tools/list. Explicit numeric amount without currency, exact-observation enrichment, combined counts and project-only alternate group. Retain incomplete trace disclosure (12 recorded identities, ten full + two alternate-source metadata, at least four additional omissions in historical audit, no exhaustive count). Synthetic regressions and host MCP contract; live acceptance pending.
+
+### HL-019 (#46) — unified HomeLens plugin (P0)
+Owner approved retiring separate Core/Enhanced installs after HL-018 audit. Same draft #45 so no independent deployment before canonical state is accepted. One package and name, local loopback manifest, actual-HTTPS packaging command, shared server/skill search contract, widget brand cleanup. Live single-connection acceptance pending; no public deployment or endpoint fabricated.
+
+### HL-020 (#47) — Atomic initial search and reported handoff (P0)
+Live audit: provider returned 30, host submitted 2 with no manifest/pass trace, left collecting and never showed widget; after disabling provider, 12 retained and partial widget shown, prose called unresolved patio a strong match. Owner approved single initial operation on #45. Retain 100 source identities (including metadata), derive ready/partial, one atomic revision/widget, no exposed begin. Regressions 30/2 traced, 30/2 metadata, 30 full, no trace, missing discovered fields. Live with and without other providers pending. #41/#43 remain open/draft; #45 includes their work, do not independently merge them without reconciliation.
+
+HL-020 Test A (HomeLens only): initial tool/widget succeeded at rev 1; two retained, zero recommended, two unknown/conflicting market statuses, two needs evidence, three handoff warnings; default empty gallery and prose asserted both meet and recommended one. Partial acceptance only. Correct fallback gallery, canonical summary, explicit market/criterion reasons and detailed handoff warnings. Exact original warning values not established by screenshot; synthetic 2-record regression with generic active/conflicting status, 3 warning claims and no recommendations. Re-test A/B/C before merge.
+
+## Source-independent ingestion and decision layer — next P0 gate (approved 2026-12-18)
+The latest HomeLens-only audit demonstrated that multiple source records can describe one home with conflicting market reports; host pre-normalization lost event metadata and bathroom breakdown. Shift from patching individual keys to explicitly supplied raw evidence and source-independent interpretation. Retain current HL-018–020 fixes, cumulative draft #45 and separately open #41/#43. The next delivery sequence is listed below; design approved, implementation not begun.
+
+| Priority | Ticket | Exit criterion |
+| --- | --- | --- |
+| P0 | [HL-021 #48](https://github.com/dNESHGARG/homelens/issues/48) | Bounded rights-cleared raw input contract; immutable trace and legacy compatibility |
+| P0 | [HL-022 #49](https://github.com/dNESHGARG/homelens/issues/49) | Deterministic supported extraction with original spans/paths, explicit diagnostics and typed scope; optional assisted extraction only if authorized |
+| P0 | [HL-023 #50](https://github.com/dNESHGARG/homelens/issues/50) | Conservative separate home/unit, listing-event and source-record identities, ambiguous links explicit |
+| P0 | [HL-024 #51](https://github.com/dNESHGARG/homelens/issues/51) | Cross-source reconciliation, safe history, no actionable unresolved current conflicts |
+| P0 | [HL-025 #52](https://github.com/dNESHGARG/homelens/issues/52) | One canonical resolved-property decision projection; source drilldown, counts, consistent rank and existing revision flow |
+| P0 | [HL-026 #53](https://github.com/dNESHGARG/homelens/issues/53) | Frozen supported cross-format benchmark, legacy regressions, production widget/package build and live HomeLens-only acceptance |
+
+No additional provider integrations or paid server model calls until separately approved. Source independence does not promise arbitrary-format extraction or complete market recall. See [architecture](../architecture/INGESTION.md) and [test plan](../quality/TEST_PLAN.md). GitHub tickets are operational status; this gate describes outcomes.

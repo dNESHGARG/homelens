@@ -1,3 +1,5 @@
+import { claimSemantic } from "../../packages/application/src/claim-semantics.ts";
+import { isAskingPrice } from "../../packages/application/src/asking-price.ts";
 /** Presentation-only normalization of attributed property claims.
  * Never upgrades a listing report into independently verified physical evidence.
  * No DOM, server state, network access, or implicit currency inference.
@@ -88,11 +90,9 @@ export function groupReportedPrices<T extends PropertyClaim>(claims: readonly T[
     if (typeof claim.value === "boolean") continue;
     if (typeof claim.value === "number" && (!Number.isFinite(claim.value) || claim.value <= 0)) continue;
     if (typeof claim.value === "string" && !moneyInText.test(claim.value)) continue;
-    const key = claim.key.toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (claim.category === "price" && ["askingprice", "listprice", "listingprice"].includes(key))
+    if (isAskingPrice(claim))
       purchase.push(claim);
-    else if (["price", "rental"].includes(claim.category) &&
-      ["monthlyrent", "advertisedrent", "baserent"].includes(key))
+    else if (claimSemantic(claim)==="monthlyRent")
       rental.push(claim);
   }
   return { purchase, rental };

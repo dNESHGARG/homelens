@@ -1,4 +1,10 @@
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
 import { z } from "zod";
+import { dwellingContext } from "./dwelling-context.ts";
+import { sourceIdentity } from "./workspace-state.ts";
+import { resolveAskingPrice, isAskingPrice } from "./asking-price.ts";
+import { buildDecisionView, decisionIdentity, compareCandidates } from "./decision-view.ts";
+import { discoveryPassesSchema, reconcileDiscovery } from "./discovery-receipt.ts";
 import { evaluatePropertyDecision } from "./property-decision.ts";
 import { compareProperties } from "./property-comparison.ts";
 import { rankPropertyDecisions } from "./personalized-ranking.ts";
@@ -28,7 +34,10 @@ export const dossierClaimSchema = z.object({
   category: z.enum(["price", "market", "physical", "feature", "condition", "neighborhood", "location", "rental", "contact", "other"]),
   source: sourceSchema,
   qualifier: z.enum(["reported", "historical", "conflicting", "unverified"]).default("reported"),
-  units: z.string().trim().min(1).max(40).optional()
+  units: z.string().trim().min(1).max(40).optional(),
+  sourceText: z.string().trim().min(1).max(1600).optional(), // original attributed wording if actually available
+  effectiveDate: z.iso.date().optional(), // date explicitly reported by the source, not crawl time
+  listingEventId: z.string().trim().min(1).max(120).optional() // explicit common listing event; never infer from address
 }).strict();
 const dossierSchema = z.object({
   summary: z.string().trim().max(2500).optional(),
@@ -80,7 +89,7 @@ const decisionCriterionSchema = z.discriminatedUnion("comparison", [
 
 export const sourcedEvidenceInputSchema = z.object({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(3).refine(items =>
-    new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
+    new Set(items.map(item => sourceIdentity(item.source))).size === items.length,
     "Each supplied record needs a distinct source identity"),
   criteria: z.array(decisionCriterionSchema).min(1).max(30).refine(items =>
     new Set(items.map(item => item.id)).size === items.length, "Criterion IDs must be unique"),
@@ -94,11 +103,10 @@ export type SourcedEvidenceInput = z.infer<typeof sourcedEvidenceInputSchema>;
  */
 function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number]): string[] {
   const fields = ["bedrooms", "bathrooms", "squareFeet", "garageSpaces"] as const;
-  const aliases: Record<string, string> = { livingArea: "squareFeet", sqft: "squareFeet", garageCapacity: "garageSpaces" };
   const conflicts: string[] = [];
   for (const field of fields) {
     const observations = (input.dossier?.claims ?? [])
-      .filter(claim => (aliases[claim.key] ?? claim.key) === field &&
+      .filter(claim => claimSemantic(claim) === field &&
         claim.category === "physical" && typeof claim.value === "number" &&
         claim.qualifier !== "unverified")
       .map(claim => ({value: claim.value as number, source: claim.source}));
@@ -110,7 +118,7 @@ function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number
     if (values.length < 2) continue;
     const differing = values.some(v => v.value !== values[0].value);
     if (differing && new Set(values.map(v =>
-      v.source.publisher + ":" + v.source.recordId)).size >= 2) {
+      sourceIdentity(v.source))).size >= 2) {
       conflicts.push(field + " has conflicting source-reported values: " +
         values.map(v => v.value + " (" + v.source.publisher + ", " +
           v.source.observedAt + ")").join(" vs "));
@@ -127,6 +135,10 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
+    reportedFeatures: (input.dossier?.claims ?? []).filter(c => c.category === "feature").map(c => ({
+      key:c.key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
+      source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}
+    })),
     ...(numericSourceConflicts(input).length ? {quality: {
       status: "partial" as const, availabilityConfidence: "unknown" as const,
       fetchedAt: input.source.observedAt, missingFields: [],
@@ -214,7 +226,7 @@ export const discoveryCandidateSchema = z.object({
 const discoveryAuditSchema = z.object({
   coverageIncomplete: z.boolean().optional(),
   candidates: z.array(discoveryCandidateSchema).max(100).refine(items =>
-    new Set(items.map(c => c.publisher + ":" + c.recordId)).size === items.length,
+    new Set(items.map(c => sourceIdentity(c))).size === items.length,
     "Duplicate discovery identity")
 }).strict();
 
@@ -226,10 +238,10 @@ function summarizeDiscovery(
     transmitted: properties.length, retained: properties.length,
     omitted: null, candidates: [] as {address:string; identity:string; disposition:string;
       reason:string|null; discoveredFields:string[]; retainedFields:string[]; missingFields:string[]}[] };
-  const mapped = new Map(properties.map(p => [p.source.publisher + ":" + p.source.recordId, p]));
+  const mapped = new Map(properties.map(p => [sourceIdentity(p.source), p]));
   const candidates = audit.candidates.map(c => {
     const identity = c.publisher + ":" + c.recordId;
-    const p = mapped.get(identity);
+    const p = mapped.get(sourceIdentity(c));
     // Container-level discovery keys are not flattened property attributes.
     // Count source/dossier as transferred when their corresponding containers
     // exist; never claim an individual claim was retained merely because a
@@ -242,7 +254,7 @@ function summarizeDiscovery(
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),
-      ...(p.dossier?.claims.map(x => x.key) ?? [])
+      ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key]) ?? [])
     ] : [];
     const missingFields = c.discoveredFields.filter(key => !retainedFields.includes(key));
     return { address: c.address, identity, disposition: p ? "retained" : "omitted",
@@ -268,39 +280,35 @@ function summarizeDiscovery(
  */
 export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourcePropertySchema>,
   intent: "buy" | "rent" | "both", reviewedAt: string) {
-  const claims = (property.dossier?.claims ?? []).filter(claim =>
-    /listing.?status|market.?status/i.test(claim.key) &&
-    (claim.category === "market" || claim.category === "other"));
-  const relevant = claims.filter(claim => claim.qualifier !== "historical" &&
-    claim.qualifier !== "unverified");
-  const classified = relevant.map(claim => {
-    const v = String(claim.value).toLowerCase().trim();
-    const hasSale = /for sale|active sale|listed for sale/.test(v);
-    const hasRent = /for rent|available for rent|for lease/.test(v);
-    // Some sources use "Active" without saying whether the offer is for sale
-    // or rental. Preserve that statement without inferring a transaction.
-    const active = /\bactive\b|\bcurrently listed\b/.test(v);
-    const pending = /pending|contingent|under contract/.test(v);
-    const sold = /sold|closed/.test(v);
-    const off = /off.market|not listed|removed|withdrawn|expired/.test(v);
-    const availability = pending ? "pending" : sold ? "sold" :
-      off ? "off-market" : hasSale ? "sale-reported" :
-      hasRent ? "rental-reported" : active ? "active-reported" : "unknown";
-    return {availability, claim};
-  });
-  const unique = [...new Set(classified.map(item => item.availability)
-    .filter(item => item !== "unknown"))];
-  const status = unique.length === 1 ? unique[0] :
-    unique.length > 1 ? "conflicting" : "unknown";
-  const permitted = status === "sale-reported" ? intent !== "rent" :
-    status === "rental-reported" ? intent !== "buy" : false;
+  const all=property.dossier?.claims ?? [];
+  const claims=all.filter(isMarketStatusClaim);
+  const relevant=claims.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
+  const unknownKeys=all.filter(c=>isUnknownMarketStatusKey(c) && (c.qualifier==="reported" || c.qualifier==="conflicting"));
+  const classified=relevant.map(claim=>({claim, availability:marketValue(claim.value)}));
+  const unrecognized=classified.filter(x=>x.availability===null);
+  const unique=[...new Set(classified.map(x=>x.availability).filter(x=>x!==null && x!=="unknown"))];
+  const explicitConflict=relevant.some(c=>c.qualifier==="conflicting" || claimSemantic(c)==="statusConflict");
+  const hasConflict=explicitConflict || unique.length>1;
+  const diagnostic=hasConflict?"conflicting":unknownKeys.length?"unrecognized-key":unrecognized.length?"unrecognized-value":
+    !claims.length?"missing":!relevant.length?"no-current-report":!unique.length?"unknown-value":"supported";
+  const status=hasConflict?"conflicting":diagnostic==="supported"?unique[0]:"unknown";
+  const permitted=status==="both-reported" || (status==="sale-reported" && intent!=="rent") ||
+    (status==="rental-reported" && intent!=="buy");
+  // Transaction hints support filtering, never active availability.
+  const transactionClaims=all.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
+  const sale=unique.includes("sale-reported") || unique.includes("both-reported") || transactionClaims.some(isAskingPrice);
+  const rent=unique.includes("rental-reported") || unique.includes("both-reported") || transactionClaims.some(c=>claimSemantic(c)==="monthlyRent");
+  const transactionKind=sale&&rent?"both":sale?"sale":rent?"rental":"unknown";
+
   // Recency is transparency metadata only: a report can go stale between checks.
   const latest = [...relevant].sort((a,b) =>
     b.source.observedAt.localeCompare(a.source.observedAt))[0];
   const ageDays = latest ? Math.max(0, Math.floor(
     (Date.parse(reviewedAt) - Date.parse(latest.source.observedAt)) / 86400000)) : null;
   return {
-    status, actionable: permitted,
+    status, actionable: permitted, diagnostic, transactionKind,
+    statusReports:classified.map(x=>({key:x.claim.key,value:x.claim.value,normalized:x.availability,qualifier:x.claim.qualifier,sourceText:x.claim.sourceText??null,source:x.claim.source,effectiveDate:x.claim.effectiveDate??null,listingEventId:x.claim.listingEventId??null})),
+    unrecognizedStatusKeys:unknownKeys.map(c=>c.key),
     statusRank: permitted ? (ageDays !== null && ageDays <= 7 ? 0 : 1) :
       status === "pending" ? 2 : status === "unknown" || status === "conflicting" ? 3 :
       status === "off-market" ? 4 : status === "sold" ? 5 : 3,
@@ -314,9 +322,10 @@ export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourc
 /** Ranking accepts more sourced candidates than the 2–3-property comparison widget. */
 export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(12).refine(items =>
-    new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
+    new Set(items.map(item => sourceIdentity(item.source))).size === items.length,
     "Each supplied record needs a distinct source identity"),
   discoveryAudit: discoveryAuditSchema.optional(),
+  discoveryPasses: discoveryPassesSchema.optional(),
   transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
   transactionIntentConfirmedByUser: z.boolean().optional()
 });
@@ -327,11 +336,11 @@ export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
 export const MAX_WORKSPACE_CANDIDATES = 100;
 export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExtend({
   properties: z.array(suppliedSourcePropertySchema).min(1).max(MAX_WORKSPACE_CANDIDATES).refine(items =>
-    new Set(items.map(item => item.source.publisher + ":" + item.source.recordId)).size === items.length,
+    new Set(items.map(item => sourceIdentity(item.source))).size === items.length,
     "Each supplied record needs a distinct source identity")
 }).refine(input => new Set([
-  ...input.properties.map(p => p.source.publisher + ":" + p.source.recordId),
-  ...(input.discoveryAudit?.candidates ?? []).map(c => c.publisher + ":" + c.recordId)
+  ...input.properties.map(p => sourceIdentity(p.source)),
+  ...(input.discoveryAudit?.candidates ?? []).map(c => sourceIdentity(c))
 ]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
 
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
@@ -341,11 +350,23 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
-  const decisions = data.properties.map(item => evaluatePropertyDecision(toRecord(item), criteria, data.reviewedAt));
+  const decisions = data.properties.map(item => {
+    const record = toRecord(item);
+    const scope=dwellingContext(item.dossier?.claims ?? []);
+    if(scope.scope==="proposed-or-land-only"){
+      // Proposed specifications must not establish current physical attributes.
+      const {bedrooms,bathrooms,squareFeet,garageSpaces,viewDescription,reportedFeatures,...identity}=record;
+      const decision=evaluatePropertyDecision(identity,criteria,data.reviewedAt);
+      return {...decision, classification:"excluded" as const,
+        assessment:{...decision.assessment,confirmed:false},
+        dataWarnings:[...decision.dataWarnings,"Source describes proposed project or land only, not established existing home"]};
+    }
+    return evaluatePropertyDecision(record, criteria, data.reviewedAt);
+  });
   const ranked = rankPropertyDecisions(decisions, criteria);
-  const byIdentity = new Map(data.properties.map(item => [item.source.publisher + ":" + item.source.recordId, item]));
+  const byIdentity = new Map(data.properties.map(item => [sourceIdentity(item.source), item]));
   const results = ranked.map(item => {
-    const key = item.decision.property.provider + ":" + item.decision.property.sourceId;
+    const key = decisionIdentity(item);
     const property = byIdentity.get(key)!;
     return {
       ...item,
@@ -362,20 +383,49 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
     eligible: 0, "needs-verification": 1, "known-mismatch": 2, excluded: 3
   };
   const opportunities = new Map(data.properties.map(p => [
-    p.source.publisher + ":" + p.source.recordId,
+    sourceIdentity(p.source),
     sourceReportedOpportunity(p, data.transactionIntent, data.reviewedAt)
   ]));
   results.sort((a,b) => {
     const base = eligibilityRank[a.eligibility] - eligibilityRank[b.eligibility] ||
       (b.preferenceFit.percent ?? -1) - (a.preferenceFit.percent ?? -1);
     if (base) return base;
-    const opportunityA = opportunities.get(a.decision.property.provider + ":" + a.decision.property.sourceId)!;
-    const opportunityB = opportunities.get(b.decision.property.provider + ":" + b.decision.property.sourceId)!;
+    const opportunityA = opportunities.get(decisionIdentity(a))!;
+    const opportunityB = opportunities.get(decisionIdentity(b))!;
     return opportunityA.statusRank - opportunityB.statusRank ||
       a.decision.property.provider.localeCompare(b.decision.property.provider) ||
       a.decision.property.sourceId.localeCompare(b.decision.property.sourceId);
   });
+  const projectedResults = results.map(result => {
+    const key = decisionIdentity(result);
+    const property = byIdentity.get(key)!;
+    const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "));
+    const conflicts=numericSourceConflicts(property);
+    const primary=Object.fromEntries((["bedrooms","bathrooms","squareFeet"] as const).map(field=>[
+      field, result.decision.classification==="excluded" || conflicts.some(c=>c.startsWith(field+" ")) ||
+      result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : property[field]??null]));
+    const dwelling=dwellingContext(property.dossier?.claims ?? [],primary);
+    return {...result, dwelling, opportunity: opportunities.get(key)!,
+      askingPrice:resolveAskingPrice(property.dossier?.claims ?? []),
+      livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : property.squareFeet ?? null};
+  });
+  projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
+  const audit = summarizeDiscovery(data.properties,data.discoveryAudit);
+  const projection = buildDecisionView(projectedResults,data.transactionIntent);
+  const decisionView = {...projection, counts:{...projection.counts,
+    discovered:audit.discovered, handedOff: data.properties.length,
+    distinctSourceIdentities: data.properties.length,
+    // Source identity validation prevents exact duplicate records, not cross-publisher home dedup.
+    deduplicatedHomes:null
+  }};
+  const recommendations = (decisionView.orders["best-match"] ?? []).map(id =>
+    projectedResults.find(r=>decisionIdentity(r)===id)!);
   const text = [
+    decisionView.presentation.summary,
+    "Use ONLY these canonical recommended source-reported opportunities for the default shortlist: " +
+      (recommendations.map(r=>r.decision.property.address+" ("+r.eligibility+")").join("; ") || "none") +
+      ". Other records remain accessible in the primary market/fit groups. Do not claim visible or rendered cards without actual widget observation.",
+    decisionView.policy,
     "HomeLens ranked " + results.length + " caller-supplied properties using immutable source observations.",
     "Eligibility is separate from preference fit. Percentages represent the fraction of configured preference weight supported by supplied source evidence, NOT confidence or probability.",
     "Source URLs were not fetched or verified by HomeLens. Active sale/rental availability remains unknown.",
@@ -392,13 +442,12 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
       criteria: data.criteria,
       properties: data.properties,
       reviewedAt: data.reviewedAt,
-      discoveryAudit: summarizeDiscovery(data.properties, data.discoveryAudit),
+      discoveryAudit: audit,
+      discoveryReceipt: reconcileDiscovery(data.properties.map(p => p.source),
+        data.discoveryAudit?.candidates ?? [], data.discoveryPasses),
       transactionIntent: data.transactionIntent,
-      results: results.map(result => ({
-        ...result,
-        opportunity: opportunities.get(result.decision.property.provider + ":" +
-          result.decision.property.sourceId)!
-      })),
+      results: projectedResults,
+      decisionView,
       listingAvailability: "unknown" as const,
       limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."
     }

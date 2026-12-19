@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check": "npm run typecheck && npm run test",
-    "smoke:rentcast": "node --env-file=.env --import tsx scripts/smoke-rentcast-properties.ts"
+    "smoke:rentcast": "node --env-file=.env --import tsx scripts/smoke-rentcast-properties.ts",
+    "package:plugin": "node scripts/package-plugin.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.0",

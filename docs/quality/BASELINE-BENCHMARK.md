@@ -47,3 +47,7 @@ The first tool version does not inspect pages itself. A claimed source may still
 - Important qualification: URLs, source claims, publisher record IDs and observation timestamps were **supplied by ChatGPT**. HomeLens did not itself fetch, authenticate, independently verify or inspect listing pages or photos; source provenance is not proof of source accuracy or current sale availability. The three records were reported off-market in the host research.
 - This is successful **host integration**, not proof of superiority over ordinary ChatGPT. Controlled same-evidence baseline scoring is still pending; avoid a claim of ranking accuracy without auditing original sources. The host's recommendation to investigate Harbord first is its own synthesis, not an endorsed `best home` assertion by the deterministic engine.
 - Earlier tool-discovery failure was resolved by updating the MCP registration/refresh; compile errors were corrected on PR #25 and the user confirmed `npm run check` (85 passing tests) and `npm run build:widget` passed.
+
+
+## HL-017 historical product feedback
+See [anonymized Dec 18 case, frozen baseline and matched experiment protocol](cases/HL017-OAKLAND-2026-12-18.md). Discovery and fixed-evidence evaluation are separate experiments; the pasted comparator is not a controlled result.

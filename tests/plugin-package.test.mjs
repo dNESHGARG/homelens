@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { packageHomeLens, validateEndpoint } from "../scripts/package-plugin.mjs";
 
 const root = new URL("../plugins/homelens/", import.meta.url);
 const file = (path) => new URL(path, root);
@@ -13,8 +16,11 @@ test("portable plugin manifest and onboarding skill resolve", () => {
   assert.ok(onboarding?.startsWith("./skills/"));
   assert.ok(existsSync(file(onboarding)));
 });
-test("Core can install without MCP or cloud credentials", () => {
-  assert.equal(existsSync(file("mcp.json")), false);
+test("single package includes its local MCP connection and skill", () => {
+  const mcp = JSON.parse(readFileSync(file("mcp.json"), "utf8"));
+  assert.deepEqual(Object.keys(mcp.mcpServers), ["homelens"]);
+  assert.equal(mcp.mcpServers.homelens.url, "http://127.0.0.1:8787/mcp");
+  assert.equal(mcp.mcpServers.homelens.type, "streamable-http");
   const text = readFileSync(file("skills/home-search/SKILL.md"), "utf8");
   assert.match(text, /^---\nname: home-search\n/m);
   assert.match(text, /unknown/);
@@ -33,10 +39,67 @@ test("basic home searches are a seamless host-discovery to HomeLens workspace ex
   const skill=readFileSync(file("skills/home-search/SKILL.md"),"utf8");
   const server=readFileSync(new URL("../apps/mcp-server/src/server.ts",import.meta.url),"utf8");
   assert.match(skill,/begin the home search without a technical preamble/i);
-  assert.match(skill,/start_home_workspace/);
+  assert.match(skill,/submit_home_search/);
   assert.match(skill,/authorized public resources/);
   assert.match(skill,/Do not narrate local skill-file reads/);
-  assert.match(server,/Never preface the answer with technical remarks/);
-  assert.match(server,/registerAppTool\(server, "start_home_workspace"/);
+  assert.match(server,/description: HOME_SEARCH_CONTRACT/);
+  assert.match(server,/registerAppTool\(server, "submit_home_search"/);
   assert.doesNotMatch(server,/registerAppTool\(server, "preview_home_search"/);
+});
+
+test("host discovery instructions distinguish broad, targeted and complementary retrieval from evaluation and reconciliation",()=>{
+  const skill=readFileSync(file("skills/home-search/SKILL.md"),"utf8");
+  const server=readFileSync(new URL("../apps/mcp-server/src/server.ts",import.meta.url),"utf8");
+  const contract=readFileSync(file("skills/home-search/references/search-contract.md"),"utf8");
+  for(const text of [skill,contract]){
+    assert.match(text,/broad/i); assert.match(text,/targeted/i); assert.match(text,/complementary/i);
+    assert.match(text,/discoveryPasses/); assert.match(text,/unaccounted/);
+    assert.match(text,/WORKSPACE_UNAVAILABLE/); assert.match(text,/combinedBedrooms/);
+  }
+});
+
+test("remote and local packaging retain a single identity, skill and shared workflow", () => {
+  const root = mkdtempSync(join(tmpdir(), "homelens-package-"));
+  try {
+    for (const endpoint of [undefined, "https://homes.example.test/mcp"]) {
+      const dest = join(root, endpoint ? "remote" : "local");
+      assert.equal(packageHomeLens(dest, endpoint), endpoint ?? "http://127.0.0.1:8787/mcp");
+      const plugin = JSON.parse(readFileSync(join(dest, "plugin.json"), "utf8"));
+      const mcp = JSON.parse(readFileSync(join(dest, "mcp.json"), "utf8"));
+      assert.equal(plugin.name, "homelens");
+      assert.equal(plugin.extensions["com.openai"].interface.displayName, "HomeLens");
+      assert.deepEqual(Object.keys(mcp.mcpServers), ["homelens"]);
+      assert.equal(mcp.mcpServers.homelens.url, endpoint ?? "http://127.0.0.1:8787/mcp");
+      assert.ok(existsSync(join(dest, plugin.extensions["com.openai"].onboardingSkill)));
+      assert.equal(readFileSync(join(dest, "skills/home-search/references/search-contract.md"), "utf8"),
+        readFileSync(file("skills/home-search/references/search-contract.md"), "utf8"));
+    }
+    for (const bad of ["not a url", "http://homes.example.test/mcp", "https://homes.example.test/",
+      "https://user:pass@homes.example.test/mcp", "https://homes.example.test/mcp?token=unsafe"]) {
+      assert.throws(()=>validateEndpoint(bad));
+    }
+    assert.equal(JSON.parse(readFileSync(file("mcp.json"), "utf8")).mcpServers.homelens.url, "http://127.0.0.1:8787/mcp");
+  } finally { rmSync(root, {recursive:true,force:true}); }
+});
+
+test("direct MCP connection gets the same contract as packaged skill without standalone plugin", async () => {
+  const {createHomeLensServer} = await import("../apps/mcp-server/src/server.ts");
+  const {InMemoryTransport} = await import("@modelcontextprotocol/server");
+  const {Client} = await import("@modelcontextprotocol/client");
+  const server = createHomeLensServer();
+  const client = new Client({name:"unified-plugin-test",version:"1.0.0"});
+  const [ct,st] = InMemoryTransport.createLinkedPair();
+  await server.connect(st);
+  try {
+    await client.connect(ct);
+    const contract = readFileSync(file("skills/home-search/references/search-contract.md"), "utf8").trim();
+    assert.equal(client.getInstructions(), contract);
+    const {tools} = await client.listTools();
+    assert.equal(tools.find(t=>t.name==="submit_home_search").description, contract);
+    assert.equal(tools.some(t=>t.name==="start_home_workspace" || t.name==="begin_home_workspace"), false);
+    assert.deepEqual(tools.map(t=>t.name).sort(), ["submit_home_search","compare_property_evidence","evaluate_property_evidence","get_home_workspace","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
+    assert.match(contract,/No separate begin, complete, or show call/);
+    assert.match(contract,/canonical snapshot/);
+    assert.doesNotMatch(readFileSync(new URL("../clients/chatgpt/index.html",import.meta.url),"utf8"),/Enhanced preview/);
+  } finally { await client.close(); await server.close(); }
 });

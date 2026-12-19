@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="./styles.css">
 
 </head><body><main>
-<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <span class="pill">Enhanced preview</span><button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="both" aria-pressed="false">Both</button><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
+<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div><h1>Find a place that fits your life.</h1><p class="sub">Shape your search, keep what matters, and see exactly what we can — and can't — verify.</p></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="both" aria-pressed="false">Both</button><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
 <div class="shell"><section class="panel panel-pad" aria-label="Search criteria">
  <div class="panel-header"><h2>Your criteria</h2><span class="count" id="criteria-count"></span></div>
  <div class="search-row"><label class="form-label" for="city">Where are you looking?</label><input class="field" id="city" maxlength="100" placeholder="Enter a city or region"></div>
@@ -19,7 +19,7 @@
  <section class="panel panel-pad"><div class="panel-header"><h2>Search overview</h2><span class="pill" id="data-indicator">Awaiting sourced results</span></div><div class="summary" id="summary"></div><div id="workspace-refresh" hidden><button class="secondary" id="refresh-results" type="button">Refresh saved results</button> <span id="refresh-status" class="helper" role="status" aria-live="polite"></span></div>
  <div class="tabs" role="tablist" aria-label="Match categories"><button type="button" role="tab" data-tab="exact" aria-selected="true">Confirmed <span class="tab-count">0</span></button><button type="button" role="tab" data-tab="near" aria-selected="false">Near matches <span class="tab-count">0</span></button><button type="button" role="tab" data-tab="verify" aria-selected="false">Verify <span class="tab-count">0</span></button></div>
  <div class="empty" id="results"><div class="empty-art" aria-hidden="true">⌂</div><strong>Waiting for sourced results</strong><p>Results appear when ChatGPT supplies attributed property observations. HomeLens will not invent homes.</p></div>
- <div class="notice">Evidence policy: missing details are unknown, not a match. An unverified sunset view or garage cannot be treated as confirmed.</div>
+ <div class="notice">Missing evidence is unknown, not a match. Listing-reported features are not independently verified.</div>
  </section>
  <section class="panel panel-pad"><div class="section-heading"><h2>Location & surroundings</h2><span class="count">Map</span></div><div class="map"><div><div style="font-size:29px;opacity:.55" aria-hidden="true">⌖</div><strong>Map appears with verified coordinates</strong><p>No fabricated pins or travel times. Source-backed homes will appear here once listings are available.</p></div></div></section>
 </section></div>

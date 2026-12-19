@@ -8,14 +8,14 @@
 
 HomeLens is an interactive, evidence-aware US home finder inside ChatGPT. Users can describe unusual criteria, classify them as Must have / Good to have / Not needed, inspect source-supported versus unresolved facts, and adjust priorities for explainable property rankings. See [product spec](docs/product/SPEC.md) and [baseline research](docs/product/DIFFERENTIATION.md).
 
-**Important:** HomeLens is not yet a complete independent listing search. The current Enhanced MCP path requires ChatGPT or another authorized caller to pass sourced property observations explicitly; a source URL is not independent proof that the service inspected the page.
+**Important:** HomeLens is not yet a complete independent listing search. The current HomeLens MCP path requires ChatGPT or another authorized caller to pass sourced property observations explicitly; a source URL is not independent proof that the service inspected the page.
 
 ## Current capabilities
 
-- **Core (skills-only package)** — `plugins/homelens/` contains the portable behavioral workflow for natural-language home discovery and evidence-aware assessment using the host's authorized tools. No HomeLens server is required for these instructions; availability of host tools varies.
-- **Enhanced (MCP server)** — `apps/mcp-server/` exposes `start_home_workspace`, `get_home_workspace`, `refine_home_workspace`, `rank_sourced_properties`, `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. The primary user-facing search starts with `start_home_workspace`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
+- **HomeLens plugin (skills + MCP)** — `plugins/homelens/` contains the portable behavioral workflow for natural-language home discovery and evidence-aware assessment using the host's authorized tools. Its bundled MCP manifest points at the local development server; the same search contract is delivered by the server for direct tunnel connections.
+- **MCP server** — `apps/mcp-server/` exposes `submit_home_search`, `get_home_workspace`, `refine_home_workspace`, `rank_sourced_properties`, `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. The primary user-facing search starts with `submit_home_search`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
 - **HomeLens widget** — `clients/chatgpt/` presents a source-backed ranked workspace with editable constraints, transparent evidence, Buy/Rent/Both views and expandable source details. The old criteria-only `preview_home_search` entry point was removed from the live MCP registry because it could be selected instead of searching. Do not use the standalone empty widget as a substitute for source-backed results.
-- **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public Enhanced MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
+- **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public HomeLens MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
 
 ## Verified and unverified claims
 
@@ -25,9 +25,9 @@ The HL-008 benchmark ([clean-history PR #28](https://github.com/dNESHGARG/homele
 
 ## Avoiding legacy preview routing
 
-HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `start_home_workspace` and the sourced widget. The widget itself does not crawl property websites; it presents caller-supplied source claims.
+HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `submit_home_search`, which finalizes the initial revision and returns the widget in one call. The widget itself does not crawl property websites; it presents caller-supplied source claims.
 
-The **Core skills-only package** is a separate host instruction bundle, and an installed `~/.codex/plugins/cache/…/0.1.0/…/SKILL.md` can remain stale after GitHub changes. Updating the running MCP server does not reinstall that skill. Use the supported plugin update/reinstall workflow to pick up the newer bundled skill. Check the actual selected tool and observed source handoff; don't treat "plugin installed" as evidence that a property search happened.
+HomeLens is a single user-facing plugin. Direct custom-MCP tunnel registration as HomeLens receives the same shared initial-search contract as the packaged skill, without a second install. Refresh the connection after server changes. The local package bundles the skill and loopback MCP server configuration; a remote package can be generated once a real endpoint exists. See the [installation runbook](docs/delivery/INSTALL-AND-TEST.md).
 
 ## Run locally
 
@@ -44,7 +44,7 @@ The MCP endpoint defaults to `http://127.0.0.1:8787/mcp`. Connect via an appropr
 
 ## Architecture and project references
 
-- [Core plugin and installation notes](plugins/homelens/README.md)
+- [HomeLens plugin and installation notes](plugins/homelens/README.md)
 - [Product spec](docs/product/SPEC.md)
 - [Architecture and evidence boundaries](docs/architecture/OVERVIEW.md)
 - [Delivery roadmap](docs/delivery/ROADMAP.md)

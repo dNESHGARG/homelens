@@ -1,0 +1,144 @@
+import type { RankedDecision } from "./personalized-ranking.ts";
+import { dwellingDescription, type dwellingContext } from "./dwelling-context.ts";
+import type { ResolvedAsk } from "./asking-price.ts";
+export type SortMode = "best-match"|"best-value"|"lowest-price"|"most-space";
+export const SORT_MODES: readonly SortMode[] = ["best-match","best-value","lowest-price","most-space"];
+export type PrimaryGroup = "recommended"|"known-mismatch"|"sold"|"off-market"|"pending"|"unknown-status"|"other-transaction"|"proposed-or-land-only";
+export type GalleryGroup = PrimaryGroup | "eligible" | "needs-verification" | "all";
+/** Prefer meaningful saved alternatives, never promote them to recommendations.
+ * Preserve a user's populated selection; when it becomes empty, fall back. */
+export function chooseGalleryGroup<T extends GalleryGroup>(sections: readonly {id:T; count:number}[], current?:T): T {
+  const populated = (id:GalleryGroup) => sections.find(s=>s.id===id && s.count>0);
+  if(current) { const selected=populated(current); if(selected) return selected.id; }
+  for(const id of ["recommended","unknown-status","known-mismatch","pending","all"] as const) {
+    const section=populated(id); if(section) return section.id;
+  }
+  return sections.find(s=>s.count>0)?.id ?? sections[0]!.id;
+}
+export type Candidate = RankedDecision & {
+  opportunity: {status:string; actionable:boolean;statusRank:number};
+  askingPrice: ResolvedAsk;
+  livingArea: number|null;
+  dwelling?: ReturnType<typeof dwellingContext>;
+};
+export function decisionIdentity(candidate: Pick<RankedDecision,"decision">): string {
+  return JSON.stringify([candidate.decision.property.provider,candidate.decision.property.sourceId]);
+}
+export function primaryGroup(candidate: Candidate): PrimaryGroup {
+  if(candidate.dwelling?.scope==="proposed-or-land-only") return "proposed-or-land-only";
+  const market = candidate.opportunity.status;
+  if (market==="sold" || market==="off-market" || market==="pending") return market;
+  if (!candidate.opportunity.actionable)
+    return market==="sale-reported" || market==="rental-reported" ? "other-transaction" : "unknown-status";
+  return candidate.eligibility==="known-mismatch" || candidate.eligibility==="excluded"
+    ? "known-mismatch" : "recommended";
+}
+const eligibleOrder: Record<RankedDecision["eligibility"],number> = {
+  eligible:0,"needs-verification":1,"known-mismatch":2,excluded:3
+};
+const reportedRequiredSupport = (candidate:Candidate) => candidate.decision.criteria.filter(c=>c.criterion.importance==="must")
+  .reduce((score,c)=>score+(c.reportStatus==="source-reported-support"?1:
+    c.reportStatus==="source-reported-refutation"||c.reportStatus==="conflicting-reports"?-1:0),0);
+const statedFit = (a:Candidate,b:Candidate) =>
+  eligibleOrder[a.eligibility]-eligibleOrder[b.eligibility] ||
+  reportedRequiredSupport(b)-reportedRequiredSupport(a) ||
+  b.decision.assessment.verifiedMusts-a.decision.assessment.verifiedMusts ||
+  (b.preferenceFit.percent??-1)-(a.preferenceFit.percent??-1);
+const stable = (a:Candidate,b:Candidate) =>
+  a.opportunity.statusRank-b.opportunity.statusRank || decisionIdentity(a).localeCompare(decisionIdentity(b));
+export function pricePerSquareFoot(candidate:Candidate): number|null {
+  return candidate.askingPrice.status==="resolved" && candidate.askingPrice.currency==="USD" &&
+    candidate.askingPrice.amount!==null && candidate.livingArea!==null && candidate.livingArea>0
+    ? candidate.askingPrice.amount/candidate.livingArea : null;
+}
+function numericOrder(a:number|null,b:number|null,ascending:boolean):number {
+  if(a===null) return b===null?0:1;
+  if(b===null) return -1;
+  return ascending?a-b:b-a;
+}
+/** Explicit modes act within equal stated fit. No arbitrary weighted size/price score.
+ * Value comparisons are asking-price arithmetic, never a prediction or ownership-cost estimate. */
+export function compareCandidates(a:Candidate,b:Candidate,mode:SortMode):number {
+  const fit=statedFit(a,b);
+  if(fit) return fit;
+  if(mode==="best-value"){
+    const order=numericOrder(pricePerSquareFoot(a),pricePerSquareFoot(b),true);
+    if(order) return order;
+  }
+  if(mode==="lowest-price"){
+    const amount=(c:Candidate)=>c.askingPrice.status==="resolved" && c.askingPrice.currency==="USD"?c.askingPrice.amount:null;
+    const order=numericOrder(amount(a),amount(b),true);
+    if(order) return order;
+  }
+  if(mode==="most-space"){
+    const order=numericOrder(a.livingArea,b.livingArea,false);
+    if(order) return order;
+  }
+  return stable(a,b);
+}
+/** Explicit machine-readable explanations derived from exactly the same
+ * eligibility and opportunity values used by grouping and ranking. */
+function explainCandidate(candidate:Candidate) {
+  const group=primaryGroup(candidate);
+  const reasons: {code:string;message:string}[]=[];
+  if(group==="unknown-status") reasons.push(candidate.opportunity.status==="conflicting"
+    ? {code:"market-status-conflicting",message:"Listing-status reports conflict."}
+    : candidate.opportunity.status==="active-reported" ? {code:"market-transaction-unconfirmed",message:"Active status is source-reported, but sale/rental transaction is not established."}
+    : {code:"market-status-unknown",message:"No qualifying sale/rental status established."});
+  if(group==="other-transaction") reasons.push({code:"other-transaction",message:"Reported listing transaction differs from the selected search."});
+  if(group==="sold" || group==="off-market" || group==="pending") reasons.push({code:"market-"+group,message:
+    group==="sold"?"Reported sold.":group==="off-market"?"Reported off market.":"Reported pending."});
+  if(group==="proposed-or-land-only") reasons.push({code:"project-or-land-only",message:"Source describes a proposed project or land, not an existing-home opportunity."});
+  if(candidate.eligibility==="excluded") reasons.push({code:"excluded-evidence",message:"Property assessment excluded; review its source data warnings."});
+  for(const detail of candidate.decision.criteria.filter(d=>d.criterion.importance==="must" && d.status!=="verified")) {
+    reasons.push({code:detail.status==="contradicted"?"required-mismatch":detail.status==="conflicting"?"required-conflicting":"required-unresolved",
+      message:detail.criterion.userText+": "+(detail.status==="contradicted"?"known mismatch.":detail.status==="conflicting"?"conflicting evidence.":"not established.")});
+  }
+  return {id:decisionIdentity(candidate),address:candidate.decision.property.address,group,eligibility:candidate.eligibility,
+    marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,
+    dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
+    sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
+}
+
+export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
+  const groups:Record<PrimaryGroup,string[]>={recommended:[],"known-mismatch":[],sold:[],"off-market":[],
+    pending:[],"unknown-status":[],"other-transaction":[],"proposed-or-land-only":[]};
+  // Every candidate belongs to exactly one primary group; physical and market
+  // secondary reasons remain on the original record.
+  for(const c of [...candidates].sort((a,b)=>compareCandidates(a,b,"best-match")))
+    groups[primaryGroup(c)].push(decisionIdentity(c));
+  const recommended=candidates.filter(c=>primaryGroup(c)==="recommended");
+  // Purchase asking prices must not sort rental or mixed-transaction results.
+  const modes: readonly SortMode[] = intent==="buy" ? SORT_MODES : ["best-match","most-space"];
+  const orders=Object.fromEntries(modes.map(mode=>[mode,[...recommended].sort((a,b)=>compareCandidates(a,b,mode)).map(decisionIdentity)])) as Partial<Record<SortMode,string[]>>;
+  const top=[...recommended].sort((a,b)=>compareCandidates(a,b,"best-match"))[0];
+  const comparable=intent==="buy" && top ? recommended.filter(c=>statedFit(c,top)===0 && pricePerSquareFoot(c)!==null):[];
+  const orderedComparable=[...comparable].sort((a,b)=>compareCandidates(a,b,"best-value"));
+  // Identical unit prices are a tie, not a unique value recommendation.
+  const valuePick=orderedComparable.length>=2 &&
+    pricePerSquareFoot(orderedComparable[0])!==pricePerSquareFoot(orderedComparable[1])
+    ? decisionIdentity(orderedComparable[0]):null;
+  const ordered=[...candidates].sort((a,b)=>compareCandidates(a,b,"best-match"));
+  const explanations=ordered.map(explainCandidate);
+  const defaultGroup=chooseGalleryGroup<GalleryGroup>([...Object.entries(groups).map(([id,ids])=>({id:id as PrimaryGroup,count:ids.length})),{id:"all",count:candidates.length}]);
+  const recommendedEligible=recommended.filter(c=>c.eligibility==="eligible").length;
+  const headline=recommended.length
+    ? recommended.length+" recommended source-reported "+(recommended.length===1?"opportunity":"opportunities")+"; "+recommendedEligible+" with all mandatory requirements supported, "+(recommended.length-recommendedEligible)+" requiring further evidence."
+    : "No recommended source-reported opportunities yet. "+candidates.length+" saved "+(candidates.length===1?"record remains":"records remain")+" available for review.";
+  const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
+  const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?(x.eligibility==="needs-verification"?"Source-reported candidate requiring verification":"Recommended source-reported opportunity"):"Saved alternative, not recommended")+
+      (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+x.askingPrice.amount+"; currency unknown"):"")+
+      (x.reasons.length?": "+x.reasons.map(r=>r.message).join(" "):"; all mandatory criteria supported by supplied evidence.") +
+      (x.sourceSupportedFeatures.length?" Listing-reported: "+x.sourceSupportedFeatures.join(", ")+"; not independently verified.":"") +
+      (x.dwellingDescription?" "+x.dwellingDescription+".":"") ),
+    "Current listing availability is not independently confirmed."].join("\n");
+  return {
+    groups, orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
+    presentation:{defaultGroup,headline,summary,explanations,recommendedEligible},
+    valueComparableCount:comparable.length,
+    counts:{evaluated:candidates.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
+      needsVerification:candidates.filter(c=>c.eligibility==="needs-verification").length,
+      recommended:recommended.length,rendered:null,visibleAfterFilter:null},
+    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity recency, then stable source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
+  };
+}
