@@ -11,7 +11,7 @@ import { sourceIdentity } from "./workspace-state.ts";
 import { resolveAskingPrice, isAskingPrice } from "./asking-price.ts";
 import { buildDecisionView, decisionIdentity, compareCandidates } from "./decision-view.ts";
 import { discoveryPassesSchema, reconcileDiscovery } from "./discovery-receipt.ts";
-import { evaluatePropertyDecision } from "./property-decision.ts";
+import { evaluatePropertyDecision, normalizePropertyCriterion } from "./property-decision.ts";
 import { compareProperties } from "./property-comparison.ts";
 import { rankPropertyDecisions } from "./personalized-ranking.ts";
 import type { PropertyRecord } from "../../data/src/property-records.ts";
@@ -94,7 +94,7 @@ const decisionCriterionSchema = z.discriminatedUnion("comparison", [
     id: z.string().trim().min(1), userText: z.string(), target: z.string(),
     importance: z.enum(["must", "prefer", "open"]),
     weight: z.number().finite().min(0).max(100).optional(),
-    field: z.enum(["viewDescription", "availability", "qualitative"]),
+    field: z.enum(["viewDescription", "availability", "qualitative"]).describe("Use qualitative for patio, garden, deck, balcony, backyard or other amenities; viewDescription only for actual views; availability only for listing availability."),
     comparison: z.literal("requires-verification")
   })
 ]);
@@ -178,6 +178,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:
     availability: "unknown",
     reportedFeatures: [...(input.dossier?.claims ?? []).filter(c => c.category === "feature").map(c => ({
       key:c.key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
+      ...(typeof c.value==="boolean"&&sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt?{sameRecordStructured:true}:{}),
       source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}
     })),...rawFeatures],
     ...(numericSourceConflicts(input).length ? {quality: {
@@ -196,7 +197,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:
 export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
   const data = sourcedEvidenceInputSchema.parse(input);
   const records = data.properties.map(p=>toRecord(p));
-  const criteria = data.criteria as PropertyCriterion[];
+  const criteria = data.criteria.map(normalizePropertyCriterion) as PropertyCriterion[];
   const reviews = records.map(record => evaluatePropertyDecision(record, criteria, data.reviewedAt));
   const comparison = records.length > 1
     ? compareProperties(records.map(record => ({ record, fetchedAt: data.reviewedAt })), criteria)
@@ -239,7 +240,7 @@ export function buildSourcedEvidenceReview(input: SourcedEvidenceInput) {
     content: [{ type: "text" as const, text: plain }],
     structuredContent: {
       kind: "sourced-property-review",
-      criteria: data.criteria,
+      criteria,
       properties: reviews,
       ...(comparison ? { comparison } : {}),
       rows,
@@ -392,7 +393,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
-  const criteria = data.criteria as PropertyCriterion[];
+  const criteria = data.criteria.map(normalizePropertyCriterion) as PropertyCriterion[];
   const identity=suppliedIdentity??resolvePropertyIdentity(data.properties,[]);
   const guards=suppliedGuards??reconcileEvidence(data,[],identity).guards;
   const decisions = data.properties.map(item => {
@@ -493,7 +494,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     content: [{ type: "text" as const, text }],
     structuredContent: {
       kind: "ranked-sourced-properties" as const,
-      criteria: data.criteria,
+      criteria,
       properties: data.properties,
       reviewedAt: data.reviewedAt,
       discoveryAudit: audit,

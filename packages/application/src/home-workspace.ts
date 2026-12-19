@@ -5,6 +5,7 @@ import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
+import { normalizePropertyCriterion } from "./property-decision.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
@@ -226,7 +227,7 @@ function output(id: string, workspace: Workspace) {
     return match.decision.property.address+" ("+match.eligibility+
       (dwellingDescription(match.dwelling) ? "; "+dwellingDescription(match.dwelling) : "")+
       match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
-      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+match.askingPrice.amount+"; currency unknown, not comparable" : ", asking price unresolved")+")";
+      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+(match.askingPrice.reportedDisplay??match.askingPrice.amount)+"; currency unknown, not comparable" : ", asking price unresolved")+")";
   });
   const value = view.valuePick ? ranked.structuredContent.propertyResults.find(r => decisionIdentity(r)===view.valuePick) : undefined;
   const decisionSummary = { revision:workspace.revision, phase:workspace.phase,
@@ -308,7 +309,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
+  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
     revision: 1, attempts: [], phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
@@ -326,7 +327,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
+  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
     revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);

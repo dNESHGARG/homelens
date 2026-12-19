@@ -660,7 +660,7 @@ function renderRanking(): void {
         content.append(line);
         if(result.livingArea!=null&&result.livingArea>0)
           content.append(element("p","helper","Asking price per sq ft: "+new Intl.NumberFormat("en-US",{style:"currency",currency:ask.currency!,maximumFractionDigits:0}).format(ask.amount!/result.livingArea)));
-      } else if(purchasePrices.length || transactionKind==="sale") content.append(element("p","property-warning",ask.amount!==null ? "Reported amount: "+ask.amount.toLocaleString("en-US")+" · currency unknown, not comparable" : "Asking price "+ask.status+": "+ask.reason));
+      } else if(purchasePrices.length || transactionKind==="sale") content.append(element("p","property-warning",ask.amount!==null ? "Reported asking price: "+(ask.reportedDisplay??ask.amount.toLocaleString("en-US"))+" · currency code not supplied, not comparable" : "Asking price "+ask.status+": "+ask.reason));
       if(purchasePrices.length>1 || (purchasePrices.length&&ask.status!=="resolved")){
         const history=element("details","property-price-history");
         history.append(element("summary","","Reported asking-price history ("+purchasePrices.length+")"));

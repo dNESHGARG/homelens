@@ -15,6 +15,13 @@ export type PropertyCriterion =
   | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number })
   | (DecisionCriterion & { field: "viewDescription" | "availability" | "qualitative"; comparison: "requires-verification" });
 
+/** The host's enum is a routing hint, not the request's meaning. Repair only
+ * unambiguous ordinary presence criteria; never infer compound features. */
+export function normalizePropertyCriterion<T extends PropertyCriterion>(criterion:T):T {
+  return criterion.comparison==="requires-verification"&&criterion.field!=="qualitative"&&simpleFeatureCriterion(criterion)
+    ? {...criterion,field:"qualitative"} : criterion;
+}
+
 export interface PropertyCriterionResult {
   criterion: PropertyCriterion;
   status: "verified" | "contradicted" | "conflicting" | "unknown";
@@ -77,6 +84,7 @@ export function evaluatePropertyDecision(
   reconciledConflicts: readonly string[] = [],
   thresholdReports: Readonly<Record<string,ThresholdReport[]>> = {}
 ): PropertyDecision {
+  criteria=criteria.map(normalizePropertyCriterion);
   for (const criterion of criteria) validCriterion(criterion);
   const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
   if (!sourceFetchTime) throw new Error("Property must have an explicit fetchedAt timestamp");
@@ -137,18 +145,19 @@ export function evaluatePropertyDecision(
         reports.length ? "descriptive-report" as const : undefined;
       // Only explicit, attributable presence of ordinary physical features can
       // establish discovery fit. Subjective, compound and availability checks cannot.
+      const directReport=(r:typeof current[number])=>!!r.sourceText?.trim()||(r.sameRecordStructured===true&&typeof r.value==="boolean");
       const direct = !conflicting && isOrdinaryFeature(key)
-        && exactPresence && current.some(r=>polarity(r)!==undefined && r.qualifier==="reported" && r.sourceText?.trim());
+        && exactPresence && current.some(r=>polarity(r)!==undefined && r.qualifier==="reported" && directReport(r));
       const observations: ClaimObservation[] = current
         .filter(r=>exactPresence && polarity(r)!==undefined && r.qualifier === "reported")
         .map(r=>({criterionId:criterion.id, polarity:polarity(r) === true ? "supports" : "refutes",
-          strength:direct && r.sourceText?.trim() ? "direct" : "inferred", source:{provider:r.source.provider, reference:r.source.recordId, observedAt:r.source.observedAt},
+          strength:direct && directReport(r) ? "direct" : "inferred", source:{provider:r.source.provider, reference:r.source.recordId, observedAt:r.source.observedAt},
           explanation:r.label + ": source reports " + String(r.value) + "; independent verification outstanding"}));
       evidence.push(...observations);
       if (reports.length||conflicting) {
         details.push({criterion, status:conflicting ? "conflicting" : direct && supports ? "verified" : direct && refutes ? "contradicted" : "unknown", reportStatus, featureReports:reports,
           evidence:observations, explanation:conflicting ? "Conflicting attributed feature reports; independent verification outstanding" :
-            reportStatus === "source-reported-support" ? "Source reports this feature; independent verification outstanding" :
+            reportStatus === "source-reported-support" ? (current.some(r=>polarity(r)===true&&r.qualifier==="reported"&&r.sourceText?.trim())?"Source reports this feature; independent verification outstanding":"Structured source report; original wording not supplied; independent verification outstanding") :
             reportStatus === "source-reported-refutation" ? "Source reports feature absent; independent verification outstanding" :
             "Attributed descriptive evidence retained; independent verification outstanding",
           ...(direct ? {} : {nextAction:"Reconcile attributed evidence for " + criterion.userText})});

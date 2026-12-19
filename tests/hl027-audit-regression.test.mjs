@@ -111,3 +111,39 @@ test("unknown same-address scope stays unresolved but incompatible bath reports 
  const rental=property("rent");rental.dossier.claims[0].value="House for rent";
  const r=submit([rental]);assert.equal(r.results[0].opportunity.status,"rental-reported");assert.equal(r.handoffWarnings.length,0);
 });
+
+test("misrouted ordinary amenity is normalized at canonical boundary; real views and compound amenities stay conservative",()=>{
+ const p=property("wrong-field");
+ p.dossier.claims.push(claim(p.source,"patio",true,"feature",{sourceText:"Patio & porch: Patio"}));
+ const criteriaWithView=[...criteria.map(c=>c.id==="requirement-4"?{...c,field:"viewDescription"}:c),
+ {id:"view",userText:"Bay view",target:"Bay view",importance:"prefer",field:"viewDescription",comparison:"requires-verification"},
+ {id:"compound",userText:"Covered patio with a garden",target:"Covered patio with a garden",importance:"prefer",field:"viewDescription",comparison:"requires-verification"}];
+ const s=submitHomeSearch({...data([p]),criteria:criteriaWithView}).structuredContent;
+ const r=s.results[0];
+ assert.equal(s.criteria.find(c=>c.id==="requirement-4").field,"qualitative");
+ assert.equal(detail(r,"requirement-4").status,"verified");
+ assert.equal(detail(r,"view").status,"unknown");
+ assert.equal(detail(r,"compound").status,"unknown");
+ assert.equal(s.decisionView.counts.recommended,1);
+ assert.equal(revise(s,[{type:"restore-original-criteria"}]).criteria.find(c=>c.id==="requirement-4").field,"qualitative");
+ p.dossier.claims.at(-1).sourceText=undefined;
+ const missing=submitHomeSearch({...data([p]),criteria:criteriaWithView}).structuredContent;
+ const gap=detail(missing.results[0],"requirement-4");
+ assert.equal(gap.status,"verified");assert.match(gap.explanation,/original wording not supplied/);
+ p.dossier.claims.at(-1).value="Patio";
+ const ambiguous=submitHomeSearch({...data([p]),criteria:criteriaWithView}).structuredContent;
+ assert.equal(detail(ambiguous.results[0],"requirement-4").status,"unknown");
+ p.dossier.claims.at(-1).value=true;p.dossier.claims.at(-1).source=source("different","Another publisher");
+ const foreign=submitHomeSearch({...data([p]),criteria:criteriaWithView}).structuredContent;
+ assert.equal(detail(foreign.results[0],"requirement-4").status,"unknown");
+});
+test("preserve exact dollar display when source currency code missing, without comparison or currency inference",()=>{
+ const p=property("symbol");const price=p.dossier.claims.find(c=>c.key==="askingPrice");
+ delete price.units;price.sourceText="$1,250,000";
+ const s=submit([p]);
+ const ask=s.results[0].askingPrice;
+ assert.equal(ask.reportedDisplay,"$1,250,000");assert.equal(ask.amount,1250000);
+ assert.equal(ask.currency,null);assert.equal(ask.status,"unknown");assert.equal(s.decisionView.valuePick,null);
+ price.sourceText="$2,000,000";
+ assert.equal(submit([p]).results[0].askingPrice.reportedDisplay,undefined);
+});

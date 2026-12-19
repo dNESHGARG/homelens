@@ -68,8 +68,8 @@ export function explicitPropertyScope(value:unknown):string|undefined {
 }
 export function simpleFeatureCriterion(criterion:{id:string;userText:string;target:string}):string|undefined {
   const normalized=(s:string)=>s.toLowerCase().trim().replace(/[.!?]+$/,"").replace(/\s+/g," ");
-  const generic=(s:string)=>["requires verification","required"].includes(normalized(s));
-  const supports=(s:string,key:string)=>[key,"a "+key,"has "+key,"has a "+key,key+" required",key+" exists",key+" must be present"].includes(normalized(s));
+  const generic=(s:string)=>["requires verification","required","present","presence","yes","true"].includes(normalized(s));
+  const supports=(s:string,key:string)=>[key,"a "+key,"has "+key,"has a "+key,key+" required",key+" exists",key+" must be present",key+" present","verify "+key,"verify a "+key].includes(normalized(s));
   return ordinaryFeatureKeys.find(key=>(supports(criterion.userText,key)||supports(criterion.target,key))&&
     [criterion.userText,criterion.target].every(s=>supports(s,key)||generic(s)));
 }

@@ -296,10 +296,10 @@ test("generic price is not guessed, combined area units and disagreement remain 
  assert.equal(dwellingContext([area,{...area,value:2900}]).combinedArea.value,null);
 });
 
-test("unattributed wording and non-allowlisted features cannot establish discovery fit",()=>{
+test("exact same-record structured Boolean supports ordinary features; subjective features cannot establish fit",()=>{
  const p=property(1);p.dossier.claims.push(claim("1","patio",true),{...claim("1","sunset view",true),sourceText:"Sunset view"});
  const s=payload(submitHomeSearch({...input([p]),criteria:[criteria[1],{...criteria[1],id:"sunset view",userText:"sunset view",target:"sunset view"}]}));
- assert.deepEqual(s.results[0].decision.criteria.map(c=>c.status),["unknown","unknown"]);
+ assert.deepEqual(s.results[0].decision.criteria.map(c=>c.status),["verified","unknown"]);
 });
 
 test("44-record live audit regression: statusConflict is consumed, unknown inventory is audited, value pick excludes conflict",()=>{
