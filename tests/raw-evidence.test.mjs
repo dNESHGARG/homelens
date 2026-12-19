@@ -105,6 +105,7 @@ test("MCP advertises and accepts additive raw evidence and atomic refinement",as
   assert.equal(started.structuredContent.identityResolution.sourceRecordCount,1);
   assert.equal(started.structuredContent.identityResolution.unresolvedRecordCount,1);
   assert.equal(started.structuredContent.identityResolution.uniqueHomeCount,null);
+  assert.equal(started.structuredContent.reconciliation.rankingEffect,"negative-guards-only");
   assert.equal(started.structuredContent.evidenceExtraction.observationCount,1);
   assert.equal(started.structuredContent.evidenceExtraction.entries[0].observations[0].value,true);
   assert.equal(started.structuredContent.results[0].decision.criteria.find(c=>c.criterion.id==="patio").status,"unknown");
@@ -112,6 +113,7 @@ test("MCP advertises and accepts additive raw evidence and atomic refinement",as
   assert.ok(!saved.isError,JSON.stringify(saved));
   assert.equal(saved.structuredContent.rawEvidenceReceipt.omitted,1);
   assert.equal(saved.structuredContent.identityResolution.sourceRecordCount,1);
+  assert.ok(saved.structuredContent.reconciliation.observations.some(o=>o.key==="feature:patio"&&o.value===true));
   assert.equal(saved.structuredContent.evidenceExtraction.observationCount,1);
   assert.deepEqual(saved.structuredContent.evidenceExtraction.entries[1].diagnostics,["omitted"]);
   assert.ok(!JSON.stringify(saved).includes("raw-only patio report"));

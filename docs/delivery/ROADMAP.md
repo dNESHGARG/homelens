@@ -403,3 +403,5 @@ No additional provider integrations or paid server model calls until separately 
 HL-018–020 merged in #45; #41/#43 superseded. HL-021 merged in #54, HL-022 candidate under development. Ordinary-search raw handoff is tracked separately in [#55](https://github.com/dNESHGARG/homelens/issues/55); it remains a live acceptance gap, not a blocker for bounded extraction.
 
 HL-022 merged in #56 after explicit synthetic live extraction passed; HL-023 candidate introduces conservative property and listing identity diagnostics before reconciliation. #55 remains separate; pricing narrative divergence recorded on #52.
+
+HL-023 merged in #57. HL-024 candidate applies conservative reconciliation and negative guards. #55 ordinary raw/identity handoff is now an explicit P0 end-to-end acceptance blocker; remains open independently of #51–52 development.

@@ -1,3 +1,4 @@
+import { reconcileEvidence } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
@@ -43,8 +44,10 @@ function enrichesFeatureWording(older:DossierClaim,newer:DossierClaim):boolean {
 function clone<T>(value: T): T { return structuredClone(value); }
 function output(id: string, workspace: Workspace) {
   const input = selectWorkspaceInput(workspace.state);
-  const ranked = buildRankedSourcedProperties(input);
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
+  const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
+  const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -256,7 +259,8 @@ function output(id: string, workspace: Workspace) {
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
         extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied" },
       evidenceExtraction,
-      identityResolution: { ...resolvePropertyIdentity(input.properties, evidenceExtraction.entries),
+      reconciliation,
+      identityResolution: { ...identityResolution,
         metadataOnlySourceIds: (input.discoveryAudit?.candidates??[]).filter(c=>!workspace.state.records[sourceIdentity(c)]).map(sourceIdentity).sort() },
       evidenceGaps,
       handoffWarnings,

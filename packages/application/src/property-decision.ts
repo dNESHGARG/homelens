@@ -71,7 +71,8 @@ function validCriterion(c: PropertyCriterion): void {
 export function evaluatePropertyDecision(
   input: PropertyRecord,
   criteria: readonly PropertyCriterion[],
-  fetchedAt?: string
+  fetchedAt?: string,
+  reconciledConflicts: readonly string[] = []
 ): PropertyDecision {
   for (const criterion of criteria) validCriterion(criterion);
   const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
@@ -90,6 +91,12 @@ export function evaluatePropertyDecision(
     if (quarantined) {
       details.push({ criterion, status: "unknown", explanation: "Property identity failed data validation",
         evidence: [], nextAction: "Verify property identity" });
+      continue;
+    }
+    const conflictKey=field==="qualitative"?"feature:"+featureKey(criterion.id):field;
+    if(reconciledConflicts.includes(conflictKey)){
+      details.push({criterion,status:"conflicting",explanation:"Conflicting or incompatible attributed observations in the resolved property group",
+        evidence:[],...(field==="qualitative"?{reportStatus:"conflicting-reports" as const}:{}),nextAction:"Reconcile cross-source observations"});
       continue;
     }
     if (criterion.comparison === "requires-verification") {
@@ -197,6 +204,6 @@ export function evaluatePropertyDecision(
     property: { provider: record.provider, sourceId: record.sourceId, address: record.address },
     classification, availability: "unknown", assessment, criteria: details,
     dataWarnings: [...invalidFields.map(field => field + " failed validation"),
-      ...conflicts, ...(upstream?.missingFields ?? [] ).map(field => field + " not reported")]
+      ...conflicts, ...reconciledConflicts.map(field=>field+" has conflicting cross-source observations"), ...(upstream?.missingFields ?? [] ).map(field => field + " not reported")]
   };
 }

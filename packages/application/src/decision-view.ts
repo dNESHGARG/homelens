@@ -1,3 +1,4 @@
+import type { ReconciliationGuard } from "./evidence-reconciliation.ts";
 import type { RankedDecision } from "./personalized-ranking.ts";
 import { dwellingDescription, type dwellingContext } from "./dwelling-context.ts";
 import type { ResolvedAsk } from "./asking-price.ts";
@@ -20,6 +21,7 @@ export type Candidate = RankedDecision & {
   askingPrice: ResolvedAsk;
   livingArea: number|null;
   dwelling?: ReturnType<typeof dwellingContext>;
+  reconciliationGuard?: ReconciliationGuard;
 };
 export function decisionIdentity(candidate: Pick<RankedDecision,"decision">): string {
   return JSON.stringify([candidate.decision.property.provider,candidate.decision.property.sourceId]);
@@ -85,6 +87,8 @@ function explainCandidate(candidate:Candidate) {
     ? {code:"market-status-conflicting",message:"Listing-status reports conflict."}
     : candidate.opportunity.status==="active-reported" ? {code:"market-transaction-unconfirmed",message:"Active status is source-reported, but sale/rental transaction is not established."}
     : {code:"market-status-unknown",message:"No qualifying sale/rental status established."});
+  if(candidate.reconciliationGuard?.reasons.some(r=>r.startsWith("possibly-related-identity-status"))) reasons.push({code:"possible-identity-status-conflict",message:"Possibly related property records have unresolved or contradictory market reports; identity not established."});
+  if(candidate.reconciliationGuard?.priceBlocked) reasons.push({code:"reconciled-price-unresolved",message:"Price evidence is unresolved or superseded; not comparable."});
   if(group==="other-transaction") reasons.push({code:"other-transaction",message:"Reported listing transaction differs from the selected search."});
   if(group==="sold" || group==="off-market" || group==="pending") reasons.push({code:"market-"+group,message:
     group==="sold"?"Reported sold.":group==="off-market"?"Reported off market.":"Reported pending."});

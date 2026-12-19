@@ -44,3 +44,7 @@ Owner approved proceeding; #54 merged at be9806b. Explicit synthetic live handof
 ## HL-023 development handoff (2026-12-18 PT)
 
 Owner approved #56 after exact 195-byte SHA-256 match, ten observations and unknown patio. Merged at abf3e9f; #55 ordinary raw handoff and #52 pricing narrative divergence remain separate. HL-023 #50 adds bounded conservative property/unit and listing-event groups with ambiguity diagnostics, without changing legacy source-ranked cards. Next #51 reconciliation, then #52 canonical explorer; no live HL-023 acceptance yet.
+
+## HL-024 development handoff (2026-12-18 PT)
+
+Owner approved #57 merge at 6254e43 after 51/51 source membership audit; #55 promoted P0 for end-to-end ordinary raw/identity handoff, positive live grouping still untested. HL-024 #51 adds scope-aware attributed reconciliation and negative guards on existing recommendations, criteria and value; canonical grouped projection/UI follows #52. No provider or paid model. Live HL-024 acceptance pending.
