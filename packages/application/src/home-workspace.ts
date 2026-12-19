@@ -1,3 +1,4 @@
+import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
@@ -249,7 +250,10 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
-      rawEvidenceReceipt: rawEvidenceReceipt(workspace.state.rawEvidence),
+      rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
+        status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
+        extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied" },
+      evidenceExtraction: extractEvidence(workspace.state.rawEvidence),
       evidenceGaps,
       handoffWarnings,
       marketStatusAudit,

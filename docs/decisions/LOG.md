@@ -92,3 +92,6 @@ The read-only user audit reported 44 retained full source identities, four physi
 
 ### HL-021–026 — owner-approved Data → HomeLens → Result (2026-12-18)
 HomeLens-only live audit (other property plugins uninstalled) retained 67 source identities; nine for one address, with separately evaluated contradictory statuses and omitted shared listing-event metadata, historical timing and full/half bath counts. Source-level identity, not lack of a provider plugin, was the disconnect. Owner approved source-neutral raw evidence ingestion and explicit extraction/normalization/identity/reconciliation/decision stages. Existing canonical infrastructure and source provenance remain; no new external provider, required DB or autonomous model inference approved. Scope is bounded rights-cleared explicitly supplied raw input; host discovery omissions and market coverage unknown. Six linked P0 issues #48–53 created; design at [INGESTION](../architecture/INGESTION.md). No runtime implementation or live workspace change in this documentation increment.
+
+### HL-021 acceptance split / HL-022 increment
+Owner approved separating ordinary-search handoff (#55) from validated ingestion; #54 merged. HL-022 extracts bounded reported observations without promoting them to ranking inputs before identity/reconciliation. No arbitrary narrative inference or paid inference.
