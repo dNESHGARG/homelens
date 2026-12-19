@@ -4,7 +4,7 @@ import type { RawEvidenceLedger } from "./raw-evidence.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedFeatureKey } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedFeatureKey, isViewClaim, viewAssertions } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -172,6 +172,12 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
   const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
+  const viewFeatures:NonNullable<PropertyRecord["reportedFeatures"]>=[
+    ...(input.viewClaim?[{value:input.viewClaim,source:input.source,qualifier:"reported" as const,sourceText:undefined}]:[]),
+    ...(input.dossier?.claims??[]).filter(c=>isViewClaim(c)&&sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt)
+  ].flatMap(c=>viewAssertions(c.value,c.sourceText).map(v=>({key:"view:"+v.key,label:"Listing-reported view",value:v.value,qualifier:c.qualifier==="reported"&&v.conflicting?"conflicting":c.qualifier,
+    sourceText:c.sourceText??(typeof c.value==="string"?c.value:undefined),sameRecordStructured:true,
+    source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}})));
   return {
     provider: input.source.publisher,
     sourceId: input.source.recordId,
@@ -183,7 +189,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:
       return key?[{key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
         ...(sameRecord?{sameRecordStructured:true}:{}),
         source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}}]:[];
-    }),...rawFeatures],
+    }),...rawFeatures,...viewFeatures],
     ...(numericSourceConflicts(input).length ? {quality: {
       status: "partial" as const, availabilityConfidence: "unknown" as const,
       fetchedAt: input.source.observedAt, missingFields: [],
@@ -294,7 +300,7 @@ function summarizeDiscovery(
     const retainedFields = p ? [
       "source",
       ...(p.dossier ? ["dossier"] : []),
-      ...["address", "city", "state", "bedrooms", "bathrooms", "squareFeet",
+      ...["address", "city", "state", "country", "bedrooms", "bathrooms", "squareFeet",
         "garageSpaces", "viewClaim", "identity", "photo", "dossier.summary", "dossier.coordinates"]
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :

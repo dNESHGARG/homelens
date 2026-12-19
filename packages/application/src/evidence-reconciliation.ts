@@ -1,7 +1,7 @@
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown } from "./bathroom-counts.ts";
 import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey } from "./claim-semantics.ts";
+import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey, isViewClaim, viewAssertions } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -100,9 +100,11 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     for(const field of ["bedrooms","bathrooms","squareFeet","garageSpaces"] as const){
       if(p[field]!==undefined)add({key:keyMap[field]??field,value:p[field]!,unit:field==="squareFeet"?"sqft":"count",scope:"primary-dwelling",qualifier:"reported",source:p.source,locator:{kind:"structured-field",field}});
     }
+    if(p.viewClaim)for(const v of viewAssertions(p.viewClaim))add({key:"feature:view:"+v.key,value:v.value,qualifier:v.conflicting?"conflicting":"reported",scope:"primary-dwelling",source:p.source,locator:{kind:"structured-field",field:"viewClaim"}});
     (p.dossier?.claims??[]).forEach((claim,index)=>{
       let key=claimSemantic(claim)??"";
       const sameRecord=sourceIdentity(claim.source)===sourceRecordId&&claim.source.url===p.source.url&&claim.source.observedAt===p.source.observedAt;
+      if(sameRecord&&isViewClaim(claim))for(const v of viewAssertions(claim.value,claim.sourceText))add({key:"feature:view:"+v.key,value:v.value,qualifier:claim.qualifier==="reported"&&v.conflicting?"conflicting":claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim",index}});
       const feature=reportedFeatureKey(claim,sameRecord);
       if(isMarketStatusClaim(claim)||isUnknownMarketStatusKey(claim))key="listingStatus";
       else if(feature&&(typeof claim.value==="boolean"||feature==="patio"&&reportedPatio(claim.value)!==undefined))key="feature:"+feature;

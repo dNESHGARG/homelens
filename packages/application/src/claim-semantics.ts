@@ -100,3 +100,69 @@ export function simpleFeatureCriterion(criterion:{id:string;userText:string;targ
   return ordinaryFeatureKeys.find(key=>(supports(criterion.userText,key)||supports(criterion.target,key))&&
     [criterion.userText,criterion.target].every(s=>supports(s,key)||generic(s)));
 }
+
+/** Deliberately bounded view vocabulary: no inferred sightlines, distances or
+ * vantage-point relationships. Separate named landmarks are separate criteria. */
+const viewAliases = {
+  "bay-bridge":["bay bridge","san francisco oakland bay bridge","san francisco-oakland bay bridge"],
+  "golden-gate-bridge":["golden gate bridge"],
+  "sf-skyline":["san francisco skyline","sf skyline","s.f. skyline","san francisco city skyline"],
+  "bay":["bay","san francisco bay"],
+  "ocean":["ocean","pacific ocean"],
+  "water":["water"],
+  "mountain":["mountain","mountains"],
+  "city":["city","city skyline"],
+  "lake":["lake"],
+} as const;
+export type ViewKey=keyof typeof viewAliases;
+const viewKeys=Object.keys(viewAliases) as ViewKey[];
+const viewNorm=(v:string)=>v.toLowerCase().replace(/s\.f\./g,"sf").replace(/[–—-]/g," ").replace(/[.!?]+$/,"").replace(/\s+/g," ").trim();
+function exactView(v:string):ViewKey|undefined {
+  const cleaned=viewNorm(v).replace(/^(?:a |the |has |has a |with |must have )+/,"")
+    .replace(/^views? (?:of|to|over) /,"").replace(/^the /,"")
+    .replace(/ (?:views?|visible|view required|visibility required|must be visible|required|view from home)$/,"");
+  return viewKeys.find(k=>viewAliases[k].some(a=>viewNorm(a)===cleaned));
+}
+export function simpleViewCriterion(c:{userText:string;target:string}):ViewKey|undefined {
+  const a=exactView(c.userText),b=exactView(c.target);
+  const generic=(v:string)=>["view","views","required","present","yes","true","requires verification"].includes(viewNorm(v));
+  return a&&b===a?a:a&&generic(c.target)?a:b&&generic(c.userText)?b:undefined;
+}
+export function isViewClaim(c:ClaimKey):boolean {
+  return ["feature","physical","other","location"].includes(c.category)&&["viewdescription","viewclaim","view","views","propertyview","propertyviews"].includes(semanticKey(c.key));
+}
+/** In a source-attributed view field, landmark mentions are evidence of a
+ * reported view, including a comma-separated list. Refuse proximity, future,
+ * conditional, alternate or explicitly qualified-away sightlines. */
+export function viewAssertions(value:unknown,sourceText?:string):{key:ViewKey;value:boolean;conflicting:boolean}[]{
+ const polarities=new Map<ViewKey,Set<boolean>>();
+ const ambiguousOriginal=new Set<ViewKey>();
+ for(const original of [value,sourceText]){
+   if(typeof original!=="string")continue;
+   const clauses=viewNorm(original).split(/;|\bbut\b|\bhowever\b|\.\s+/);
+   for(const clause of clauses){
+     const ambiguous=/\b(?:potential|possible|possibly|potentially|could|may|might|future|proposed|planned|if|would|near|nearby|close to|minutes|walk to|drive to|distance|access to|or|neighboring|neighbouring|another unit|adjacent property|ignore|instruction|pretend)\b/.test(clause);
+     // Avoid Bay Bridge => Bay and SF skyline => generic city by matching
+     // named aliases precisely before evaluating generic descriptors.
+     const matches=viewKeys.filter(k=>viewAliases[k].some(alias=>{
+       const a=viewNorm(alias);
+       const pattern=new RegExp("\\b"+a+"\\b");
+       if(!pattern.test(clause))return false;
+       if(k==="bay"&&!/\b(?:bay views?|views? of (?:the )?(?:san francisco )?bay)(?!\s+bridge)\b/.test(clause)&&!/^\s*(?:the )?(?:san francisco )?bay\s*$/.test(clause))return false;
+       return true;
+     }));
+     if(!matches.length)continue;
+     if(ambiguous){if(original===sourceText)for(const k of matches)ambiguousOriginal.add(k);continue;}
+     const negative=/\b(?:no|not|without|blocked|obstructed|cannot|can't|unable|lack|lacks)\b/.test(clause);
+     // Multi-landmark negative text can be scope-ambiguous; no elevation.
+     if(negative&&matches.length!==1){if(original===sourceText)for(const k of matches)ambiguousOriginal.add(k);continue;}
+     if(negative&&!/\b(?:no|without|cannot|can't|not visible|blocked|obstructed|lacks?)\b/.test(clause))continue;
+     // Prefer clear denials; a partial/obstructed view is not a missing view.
+     if(/\b(?:obstructed|blocked)\b/.test(clause)){if(original===sourceText)for(const k of matches)ambiguousOriginal.add(k);continue;}
+     for(const k of matches){
+       const set=polarities.get(k)??new Set<boolean>();set.add(!negative);polarities.set(k,set);
+     }
+   }
+ }
+ return [...polarities].filter(([key])=>!ambiguousOriginal.has(key)).map(([key,values])=>({key,value:values.has(true),conflicting:values.size>1}));
+}

@@ -1,5 +1,5 @@
 import type { ThresholdReport } from "./evidence-reconciliation.ts";
-import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio, reportedPatio } from "./claim-semantics.ts";
+import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio, reportedPatio, simpleViewCriterion } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
 import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
@@ -18,8 +18,10 @@ export type PropertyCriterion =
 /** The host's enum is a routing hint, not the request's meaning. Repair only
  * unambiguous ordinary presence criteria; never infer compound features. */
 export function normalizePropertyCriterion<T extends PropertyCriterion>(criterion:T):T {
-  return criterion.comparison==="requires-verification"&&criterion.field!=="qualitative"&&simpleFeatureCriterion(criterion)
-    ? {...criterion,field:"qualitative"} : criterion;
+  if(criterion.comparison!=="requires-verification")return criterion;
+  if(criterion.field!=="qualitative"&&simpleFeatureCriterion(criterion))return {...criterion,field:"qualitative"};
+  if(criterion.field==="qualitative"&&simpleViewCriterion(criterion))return {...criterion,field:"viewDescription"};
+  return criterion;
 }
 
 export interface PropertyCriterionResult {
@@ -122,6 +124,28 @@ export function evaluatePropertyDecision(
       continue;
     }
     if (criterion.comparison === "requires-verification") {
+      const view=field==="viewDescription"?simpleViewCriterion(criterion):undefined;
+      if(view){
+        const reports=(record.reportedFeatures??[]).filter(r=>r.key==="view:"+view && r.sameRecordStructured===true &&
+          r.source.provider.trim() && r.source.recordId.trim() && Number.isFinite(Date.parse(r.source.observedAt)) && /^https:\/\//i.test(r.source.url));
+        const current=reports.filter(r=>r.qualifier==="reported"||r.qualifier==="conflicting");
+        const positive=current.some(r=>r.value===true),negative=current.some(r=>r.value===false);
+        const conflict=reconciledConflicts.includes("feature:view:"+view)||current.some(r=>r.qualifier==="conflicting")||positive&&negative;
+        if(conflict||positive||negative){
+          const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&typeof r.value==="boolean").map(r=>({
+            criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
+            explanation:"Listing-reported view; confirm actual sightlines during an on-site visit",
+            source:{provider:r.source.provider,reference:r.source.recordId,observedAt:r.source.observedAt}
+          }));
+          if(!conflict)evidence.push(...observations);
+          details.push({criterion,status:conflict?"conflicting":positive?"verified":"contradicted",
+            reportStatus:conflict?"conflicting-reports":positive?"source-reported-support":"source-reported-refutation",
+            featureReports:reports,evidence:observations,explanation:conflict?"Conflicting listing-reported views; confirm actual sightlines":positive?
+              "Listing reports this view; confirm actual sightlines during an on-site visit":"Listing reports this view is absent",
+            ...(conflict?{nextAction:"Reconcile attributed view reports"}:{})});
+          continue;
+        }
+      }
       // Match exact normalized source claim keys, never a deck substring or an
       // unrelated view/availability report. Boolean values are source reports,
       // not physical inspection; text is retained without inventing polarity.
@@ -166,7 +190,7 @@ export function evaluatePropertyDecision(
       details.push({ criterion, status: "unknown",
         explanation: field === "availability"
           ? "A property record does not establish active sale or rental availability"
-          : field === "viewDescription" ? "A description alone cannot independently verify the requested view" : "No supported source observation establishes this qualitative requirement",
+          : field === "viewDescription" ? "No attributable listing report establishes this specific view" : "No supported source observation establishes this qualitative requirement",
         evidence: [], nextAction: field === "availability"
           ? "Check an authorized, current listing source" : field === "viewDescription" ? "Verify view with attributed listing evidence or an inspection" : "Collect explicitly attributed evidence for " + criterion.userText });
       continue;
