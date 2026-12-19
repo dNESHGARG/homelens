@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
-import { resolveAskingPrice } from "./asking-price.ts";
+import { resolveAskingPrice, isAskingPrice } from "./asking-price.ts";
 import { buildDecisionView, decisionIdentity, compareCandidates } from "./decision-view.ts";
 import { discoveryPassesSchema, reconcileDiscovery } from "./discovery-receipt.ts";
 import { evaluatePropertyDecision } from "./property-decision.ts";
@@ -254,7 +254,7 @@ function summarizeDiscovery(
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),
-      ...(p.dossier?.claims.map(x => x.key) ?? [])
+      ...(p.dossier?.claims.flatMap(x => isAskingPrice(x)?[x.key,"askingPrice"]:[x.key]) ?? [])
     ] : [];
     const missingFields = c.discoveredFields.filter(key => !retainedFields.includes(key));
     return { address: c.address, identity, disposition: p ? "retained" : "omitted",
@@ -404,7 +404,11 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
     const key = decisionIdentity(result);
     const property = byIdentity.get(key)!;
     const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "));
-    const dwelling=dwellingContext(property.dossier?.claims ?? []);
+    const conflicts=numericSourceConflicts(property);
+    const primary=Object.fromEntries((["bedrooms","bathrooms","squareFeet"] as const).map(field=>[
+      field, result.decision.classification==="excluded" || conflicts.some(c=>c.startsWith(field+" ")) ||
+      result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : property[field]??null]));
+    const dwelling=dwellingContext(property.dossier?.claims ?? [],primary);
     return {...result, dwelling, opportunity: opportunities.get(key)!,
       askingPrice:resolveAskingPrice(property.dossier?.claims ?? []),
       livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : property.squareFeet ?? null};

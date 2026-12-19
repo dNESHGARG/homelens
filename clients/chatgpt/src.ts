@@ -1,7 +1,8 @@
+import { isAskingPrice } from "../../packages/application/src/asking-price.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
-import type { dwellingContext } from "../../packages/application/src/dwelling-context.ts";
+import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
 import { chooseGalleryGroup, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
 
@@ -352,7 +353,7 @@ function renderRanking(): void {
       .filter(c => c.category === "market" && c.key === "listingStatus")
       .map(c => String(c.value).toLowerCase()).join(" ");
     const dualListing = /for sale (?:or|and) rent|for rent (?:or|and) sale/.test(statusText);
-    const sale = dualListing || claims.some(c => c.key === "askingPrice") ||
+    const sale = dualListing || claims.some(c => isAskingPrice(c) && c.qualifier!=="historical" && c.qualifier!=="unverified") ||
       /for sale|pending sale|sale pending/.test(statusText);
     const rental = dualListing ||
       claims.some(c => c.key === "monthlyRent" || c.key === "advertisedRent") ||
@@ -397,12 +398,12 @@ function renderRanking(): void {
       {id:"recommended",label:groupLabels.recommended,items:recommended},
       ...(["known-mismatch","sold","off-market","pending","unknown-status","other-transaction","proposed-or-land-only"] as const)
         .map(id=>({id,label:groupLabels[id],items:fromIds(view.groups[id]??[])})),
-      {id:"eligible",label:"Physical matches",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
+      {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
       {id:"all",label:"All saved",items:ranking.results}
     ] : [
       {id:"recommended",label:"Recommended",items:recommended},
-      {id:"eligible",label:"Physical matches",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
+      {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
       {id:"known-mismatch",label:"Falls short",items:transactionVisible.filter(r=>r.eligibility==="known-mismatch"||r.eligibility==="excluded")},
       {id:"all",label:"All saved",items:ranking.results}
@@ -464,9 +465,8 @@ function renderRanking(): void {
     const candidate = element("div", "decision-candidate");
     candidate.append(element("strong", "", item.decision.property.address));
     if (facts.length) candidate.append(element("p", "helper", facts.join(" · ")));
-    if (item.dwelling?.combinedBedrooms.value!=null || item.dwelling?.combinedBathrooms.value!=null) candidate.append(element("p","helper",
-      [item.dwelling?.combinedBedrooms.value!=null ? item.dwelling.combinedBedrooms.value+" combined bedrooms":null,
-      item.dwelling?.combinedBathrooms.value!=null ? item.dwelling.combinedBathrooms.value+" combined bathrooms":null].filter(Boolean).join(" · ")+"; main-residence counts not established"));
+    const scopeDescription=item.dwelling&&dwellingDescription(item.dwelling);
+    if(scopeDescription) candidate.append(element("p","helper",scopeDescription));
     if(item.askingPrice?.status==="resolved") candidate.append(element("p","property-price",fmtAsk(item.askingPrice)+" reported ask"));
     else if(item.askingPrice) candidate.append(element("p","helper",item.askingPrice.amount!==null ? item.askingPrice.amount.toLocaleString("en-US")+" reported · currency unknown" : "Asking price "+item.askingPrice.status));
     const preferred=item.decision.criteria.filter(d=>d.criterion.importance==="prefer");
@@ -602,10 +602,8 @@ function renderRanking(): void {
     content.append(element("p", "property-market", transactionLabel));
     if (result.dwelling?.scope==="proposed-or-land-only")
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
-    if (result.dwelling?.combinedBedrooms.value!=null || result.dwelling?.combinedBathrooms.value!=null)
-      content.append(element("p","property-facts",
-        [result.dwelling?.combinedBedrooms.value!=null ? result.dwelling.combinedBedrooms.value+" combined bedrooms":null,
-        result.dwelling?.combinedBathrooms.value!=null ? result.dwelling.combinedBathrooms.value+" combined bathrooms":null].filter(Boolean).join(" · ")+"; main-residence counts not established"));
+    const scopeDescription=result.dwelling&&dwellingDescription(result.dwelling);
+    if(scopeDescription) content.append(element("p","property-facts",scopeDescription));
     if (result.opportunity) {
       const o = result.opportunity;
       const description = o.status === "active-reported" ? "Active listing reported (sale/rent unconfirmed)" :
@@ -1155,7 +1153,7 @@ function renderRanking(): void {
   if(view) provenanceDisclosure.append(element("p","helper",
     "Discovery count: "+(view.counts.discovered??"unknown")+" · full records handed off: "+
     (view.counts.handedOff??ranking.results.length)+" · evaluated: "+view.counts.evaluated+
-    " · physical matches: "+view.counts.eligible+" · needs verification: "+view.counts.needsVerification+
+    " · all requirements supported: "+view.counts.eligible+" · needs verification: "+view.counts.needsVerification+
     " · recommended source records: "+view.counts.recommended+" · cards in current filter: "+list.children.length+
     " · cross-publisher unique-home count and actual viewport exposure: unknown."));
   // Research is important, but three full technical panels are not the

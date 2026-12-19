@@ -1,4 +1,5 @@
 import type { RankedDecision } from "./personalized-ranking.ts";
+import { dwellingDescription, type dwellingContext } from "./dwelling-context.ts";
 import type { ResolvedAsk } from "./asking-price.ts";
 export type SortMode = "best-match"|"best-value"|"lowest-price"|"most-space";
 export const SORT_MODES: readonly SortMode[] = ["best-match","best-value","lowest-price","most-space"];
@@ -18,7 +19,7 @@ export type Candidate = RankedDecision & {
   opportunity: {status:string; actionable:boolean;statusRank:number};
   askingPrice: ResolvedAsk;
   livingArea: number|null;
-  dwelling?: {scope:string};
+  dwelling?: ReturnType<typeof dwellingContext>;
 };
 export function decisionIdentity(candidate: Pick<RankedDecision,"decision">): string {
   return JSON.stringify([candidate.decision.property.provider,candidate.decision.property.sourceId]);
@@ -94,7 +95,9 @@ function explainCandidate(candidate:Candidate) {
       message:detail.criterion.userText+": "+(detail.status==="contradicted"?"known mismatch.":detail.status==="conflicting"?"conflicting evidence.":"not established.")});
   }
   return {id:decisionIdentity(candidate),address:candidate.decision.property.address,group,eligibility:candidate.eligibility,
-    marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons};
+    marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,
+    dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
+    sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
 }
 
 export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
@@ -125,7 +128,9 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
   const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
   const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?(x.eligibility==="needs-verification"?"Source-reported candidate requiring verification":"Recommended source-reported opportunity"):"Saved alternative, not recommended")+
       (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+x.askingPrice.amount+"; currency unknown"):"")+
-      (x.reasons.length?": "+x.reasons.map(r=>r.message).join(" "):"; all mandatory criteria supported by supplied evidence.") ),
+      (x.reasons.length?": "+x.reasons.map(r=>r.message).join(" "):"; all mandatory criteria supported by supplied evidence.") +
+      (x.sourceSupportedFeatures.length?" Listing-reported: "+x.sourceSupportedFeatures.join(", ")+"; not independently verified.":"") +
+      (x.dwellingDescription?" "+x.dwellingDescription+".":"") ),
     "Current listing availability is not independently confirmed."].join("\n");
   return {
     groups, orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,

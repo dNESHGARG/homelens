@@ -1,3 +1,4 @@
+import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
 import { enrichesAskingCurrency, isAskingPrice } from "./asking-price.ts";
@@ -162,23 +163,28 @@ function output(id: string, workspace: Workspace) {
   // the caller what to repair from original context, or disclose as partial.
   const handoffWarnings = input.properties.flatMap(p => {
     const claims=p.dossier?.claims ?? [];
-    return claims.filter(c=>c.qualifier==="reported" &&
-      ((isAskingPrice(c) && typeof c.value==="number" && !c.units &&
-         !claims.some(other=>enrichesAskingCurrency(c,other))) ||
-       (c.category==="feature" && !c.sourceText &&
+    return claims.flatMap(c=>{
+      if(c.qualifier!=="reported") return [];
+      let code:string,reason:string;
+      if(isAskingPrice(c) && typeof c.value==="number" && !c.units &&
+        !claims.some(other=>enrichesAskingCurrency(c,other))){
+        code="missing-currency";reason="Missing reported currency; numeric amount retained, not comparable";
+      } else if(c.category==="price" && c.key.trim().toLowerCase()==="price" && !isAskingPrice(c)){
+        code="unrecognized-price-semantics";reason="Generic price has no explicit asking-price meaning; retain original observation, clarify source label";
+      } else if(c.category==="feature" && !c.sourceText &&
         typeof c.value==="string" && c.value.trim().toLowerCase()===c.key.trim().toLowerCase() &&
-        !claims.some(other=>enrichesFeatureWording(c,other)))))
-      .map(c=>({propertyAddress:p.address,propertyPublisher:p.source.publisher,propertySourceId:p.source.recordId,
-        claimKey:c.key,source:c.source,code:isAskingPrice(c)?"missing-currency":"missing-feature-wording",
-        observedValue:c.value,units:c.units??null,sourceText:c.sourceText??null,reason:isAskingPrice(c)?"Missing reported currency; numeric amount retained, not comparable":
-          "Generic feature text; original source wording unavailable. Preserve it if already known; do not infer Boolean support."}));
+        !claims.some(other=>enrichesFeatureWording(c,other))){
+        code="missing-feature-wording";reason="Generic feature text; original source wording unavailable. Preserve it if already known; do not infer Boolean support.";
+      } else return [];
+      return [{propertyAddress:p.address,propertyPublisher:p.source.publisher,propertySourceId:p.source.recordId,
+        claimKey:c.key,source:c.source,code,observedValue:c.value,units:c.units??null,sourceText:c.sourceText??null,reason}];
+    });
   });
   const recommended = (view.orders["best-match"] ?? []).map(id => {
     const match = ranked.structuredContent.results.find(r =>
       JSON.stringify([r.decision.property.provider,r.decision.property.sourceId])===id)!;
     return match.decision.property.address+" ("+match.eligibility+
-      (match.dwelling.combinedBedrooms.value!==null ? "; "+match.dwelling.combinedBedrooms.value+" advertised combined bedrooms; main residence not established" : "")+
-      (match.dwelling.combinedBathrooms.value!==null ? "; "+match.dwelling.combinedBathrooms.value+" advertised combined bathrooms; main residence not established" : "")+
+      (dwellingDescription(match.dwelling) ? "; "+dwellingDescription(match.dwelling) : "")+
       match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
       (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+match.askingPrice.amount+"; currency unknown, not comparable" : ", asking price unresolved")+")";
   });
@@ -194,7 +200,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " sourced properties retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Qualitative reports are not verified physical matches. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
+      ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +

@@ -60,24 +60,26 @@ test("staged 29 discovered / 25 full / 4 metadata: no early widget or false comp
  assert.deepEqual(payload(shown),s);
  assert.equal(s.workspace.phase,"partial");
  assert.equal(s.decisionView.counts.evaluated,25);
- assert.equal(s.decisionView.counts.eligible,0);
+ assert.equal(s.decisionView.counts.eligible,1);
  assert.equal(s.decisionView.orders["best-match"][0],sourceIdentity(all[2].source));
  assert.match(shown.content[0].text,/source-reported-support/);
  const detail=s.results.find(r=>r.decision.property.sourceId==="3").decision.criteria.find(c=>c.criterion.id==="patio");
- assert.equal(detail.status,"unknown");
+ assert.equal(detail.status,"verified");
  assert.equal(detail.reportStatus,"source-reported-support");
  assert.equal(detail.evidence[0].source.reference,"3");
  assert.equal(detail.featureReports[0].sourceText,"Explicit source patio observation");
 });
 
-test("deck-only, negative and conflicting reports never become verified patios; atomic snapshots agree",()=>{
+test("deck-only, negative and conflicting reports never become supported patios; atomic snapshots agree",()=>{
  const deck=property(1);deck.dossier.claims.push(claim("1","deck",true));
  const negative=property(2,false);const positive=property(3,true);
  let s=payload(startHomeWorkspace(input([deck,negative,positive])));
  const detail=id=>s.results.find(r=>r.decision.property.sourceId===id).decision.criteria.find(c=>c.criterion.id==="patio");
  assert.equal(detail("1").reportStatus,undefined);
  assert.equal(detail("2").reportStatus,"source-reported-refutation");
+ assert.equal(detail("2").status,"contradicted");
  assert.equal(detail("3").reportStatus,"source-reported-support");
+ assert.equal(detail("3").status,"verified");
  s=revise(s,[{type:"attach-evidence",propertySourceId:"3",propertyPublisher:"Fixture",claim:claim("3","patio",false,"feature","Other source")}]);
  assert.equal(detail("3").status,"conflicting");assert.equal(detail("3").reportStatus,"conflicting-reports");
  assert.equal(detail("3").evidence.length,2);
@@ -143,7 +145,7 @@ test("audit regression: generic text is not Boolean verification; preserve origi
  assert.equal(s.handoffWarnings[0].claimKey,"patio");
  s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,value:true,sourceText:"Patio & porch: Patio"}}]);
  assert.equal(s.results[0].decision.criteria[1].reportStatus,"source-reported-support");
- assert.equal(s.results[0].decision.criteria[1].status,"unknown");
+ assert.equal(s.results[0].decision.criteria[1].status,"verified");
  assert.equal(s.properties[0].dossier.claims.filter(c=>c.key==="patio").length,2);
  assert.equal(s.handoffWarnings.length,0);
 });
@@ -166,7 +168,7 @@ test("HL-020 single call retains all 30 full records and publishes only the fina
   assert.equal(s.workspace.revision,1);
   assert.equal(s.discoveryReceipt.fullRecords,30);
   assert.equal(s.discoveryReceipt.marketCoverage,"unknown");
-  assert.equal(s.decisionView.counts.eligible,0);
+  assert.equal(s.decisionView.counts.eligible,1);
   assert.deepEqual(payload(getHomeWorkspace({sessionId:s.workspace.sessionId})),s);
   assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
 });
@@ -243,8 +245,57 @@ test("HL-020 live regression: nonempty default gallery, canonical prose and exac
 test("canonical summary distinguishes recommended opportunities from fully supported requirements",()=>{
  const r=submitHomeSearch(input([property(1,true),property(2)]));const s=payload(r);
  assert.equal(s.decisionView.presentation.defaultGroup,"recommended");
- assert.equal(s.decisionView.presentation.recommendedEligible,0);
- assert.match(s.decisionSummary.text,/2 requiring further evidence/);
+ assert.equal(s.decisionView.presentation.recommendedEligible,1);
+ assert.match(s.decisionSummary.text,/1 requiring further evidence/);
  assert.match(s.decisionSummary.text,/candidate requiring verification/);
  assert.doesNotMatch(s.decisionSummary.text,/meets all requirements/);
+});
+
+
+test("HL-020 latest audit: listed price alias preserved, combined floor area separate, explicit patio source-supported", async()=>{
+ const {groupReportedPrices}=await import("../clients/chatgpt/property-evidence.ts");
+ const {dwellingDescription}=await import("../packages/application/src/dwelling-context.ts");
+ const a=property(1,true), b=property(2,true);
+ const ask={...claim("1","price",900000,"price"),label:"Listed price",units:"USD",sourceText:"$900,000"};
+ a.dossier.claims.push(ask);
+ b.dossier.claims.push({...claim("2","price",899000,"price"),label:"Listed price",units:"USD",sourceText:"$899,000"});
+ b.bedrooms=3; b.bathrooms=3; delete b.squareFeet;
+ b.dossier.claims.push(claim("2","combinedBedrooms",5,"physical"),claim("2","combinedBathrooms",5,"physical"),
+   {...claim("2","combinedArea",2802,"physical"),units:"sq ft"},
+   claim("2","condition","Separate guest unit","condition"));
+ const area={id:"area",field:"squareFeet",comparison:"at-least",threshold:2000,userText:"Living area",target:"2000",importance:"must"};
+ const r=submitHomeSearch({...input([a,b]),criteria:[...criteria,area]}); const s=payload(r);
+ const [first,second]=["1","2"].map(id=>s.results.find(x=>x.decision.property.sourceId===id));
+ assert.equal(first.askingPrice.amount,900000); assert.equal(first.askingPrice.currency,"USD"); assert.equal(first.askingPrice.effectiveDate,null);
+ assert.equal(second.askingPrice.amount,899000);
+ assert.deepEqual(s.properties[0].dossier.claims.find(c=>c.key==="price"),ask);
+ assert.equal(groupReportedPrices([ask]).purchase.length,1);
+ assert.equal(first.eligibility,"eligible"); assert.equal(second.eligibility,"needs-verification");
+ assert.equal(second.dwelling.combinedArea.value,2802); assert.equal(second.livingArea,null);
+ assert.match(dwellingDescription(second.dwelling),/2,802 sq ft; main residence: 3 bedrooms · 3 bathrooms · living area unknown/);
+ assert.match(r.content[0].text,/USD 900000/); assert.match(r.content[0].text,/2,802 sq ft/);
+ assert.equal(s.handoffWarnings.length,0);
+ assert.deepEqual(payload(showHomeWorkspace({sessionId:s.workspace.sessionId})),s);
+});
+
+test("generic price is not guessed, combined area units and disagreement remain unresolved",async()=>{
+ const {resolveAskingPrice}=await import("../packages/application/src/asking-price.ts");
+ const {dwellingContext}=await import("../packages/application/src/dwelling-context.ts");
+ const p=property(1); const generic={...claim("1","price",900000,"price"),units:"USD",label:"Price"};
+ p.dossier.claims.push(generic);
+ const s=payload(submitHomeSearch(input([p])));
+ assert.equal(s.results[0].askingPrice.status,"unknown");
+ assert.equal(s.handoffWarnings[0].code,"unrecognized-price-semantics");
+ for(const label of ["Sold price","Estimated value","Monthly fee","Previous list price"])
+   assert.equal(resolveAskingPrice([{...generic,label}]).status,"unknown");
+ assert.equal(resolveAskingPrice([{...generic,label:"Listed price",qualifier:"historical"}]).status,"unknown");
+ const area={...claim("1","combinedArea",2802,"physical"),units:"sq ft"};
+ assert.equal(dwellingContext([{...area,units:undefined}]).combinedArea.value,null);
+ assert.equal(dwellingContext([area,{...area,value:2900}]).combinedArea.value,null);
+});
+
+test("unattributed wording and non-allowlisted features cannot establish discovery fit",()=>{
+ const p=property(1);p.dossier.claims.push(claim("1","patio",true),{...claim("1","sunset view",true),sourceText:"Sunset view"});
+ const s=payload(submitHomeSearch({...input([p]),criteria:[criteria[1],{...criteria[1],id:"sunset view",userText:"sunset view",target:"sunset view"}]}));
+ assert.deepEqual(s.results[0].decision.criteria.map(c=>c.status),["unknown","unknown"]);
 });

@@ -115,19 +115,23 @@ export function evaluatePropertyDecision(
       const reportStatus = conflicting ? "conflicting-reports" as const :
         supports ? "source-reported-support" as const : refutes ? "source-reported-refutation" as const :
         reports.length ? "descriptive-report" as const : undefined;
+      // Only explicit, attributable presence of ordinary physical features can
+      // establish discovery fit. Subjective, compound and availability checks cannot.
+      const direct = !conflicting && ["patio","garden","deck","balcony","backyard"].includes(key)
+        && exactPresence && current.some(r=>typeof r.value==="boolean" && r.qualifier==="reported" && r.sourceText?.trim());
       const observations: ClaimObservation[] = current
         .filter(r=>exactPresence && typeof r.value === "boolean" && r.qualifier === "reported")
         .map(r=>({criterionId:criterion.id, polarity:r.value === true ? "supports" : "refutes",
-          strength:"inferred", source:{provider:r.source.provider, reference:r.source.recordId, observedAt:r.source.observedAt},
+          strength:direct && r.sourceText?.trim() ? "direct" : "inferred", source:{provider:r.source.provider, reference:r.source.recordId, observedAt:r.source.observedAt},
           explanation:r.label + ": source reports " + String(r.value) + "; independent verification outstanding"}));
       evidence.push(...observations);
       if (reports.length) {
-        details.push({criterion, status:conflicting ? "conflicting" : "unknown", reportStatus, featureReports:reports,
+        details.push({criterion, status:conflicting ? "conflicting" : direct && supports ? "verified" : direct && refutes ? "contradicted" : "unknown", reportStatus, featureReports:reports,
           evidence:observations, explanation:conflicting ? "Conflicting attributed feature reports; independent verification outstanding" :
             reportStatus === "source-reported-support" ? "Source reports this feature; independent verification outstanding" :
             reportStatus === "source-reported-refutation" ? "Source reports feature absent; independent verification outstanding" :
             "Attributed descriptive evidence retained; independent verification outstanding",
-          nextAction:"Reconcile attributed evidence for " + criterion.userText});
+          ...(direct ? {} : {nextAction:"Reconcile attributed evidence for " + criterion.userText})});
         continue;
       }
       details.push({ criterion, status: "unknown",

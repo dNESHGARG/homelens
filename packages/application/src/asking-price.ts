@@ -1,7 +1,7 @@
 /** Resolve explicitly sourced asking-price observations, not sale prices, fees,
  * tax estimates or undated crawling order. No independent verification. */
 export type PriceClaim = {
-  key: string; category: string; value: string | number | boolean; units?: string;
+  key: string; label?: string; category: string; value: string | number | boolean; units?: string;
   qualifier: string; sourceText?: string; effectiveDate?: string; listingEventId?: string;
   source: { publisher: string; recordId: string; url: string; observedAt: string };
 };
@@ -11,9 +11,13 @@ export type ResolvedAsk = {
   effectiveDate: string | null; source: PriceClaim["source"] | null;
   reason: string;
 };
-export function isAskingPrice(claim: PriceClaim): boolean {
-  return claim.category === "price" &&
-    ["askingprice","listprice","listingprice"].includes(claim.key.toLowerCase().replace(/[^a-z0-9]/g,""));
+const semanticKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g,"");
+export function isAskingPrice(claim: Pick<PriceClaim,"category"|"key"|"label">): boolean {
+  const key = semanticKey(claim.key);
+  return claim.category === "price" && (
+    ["askingprice","listprice","listingprice"].includes(key) ||
+    (key === "price" && ["listedprice","askingprice","listprice","listingprice"].includes(semanticKey(claim.label ?? "")))
+  );
 }
 /** An explicit currency enrichment of the exact prior observation, not a
  * later price or a guess. The earlier incomplete observation remains saved. */
