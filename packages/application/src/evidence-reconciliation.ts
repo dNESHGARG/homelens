@@ -1,7 +1,8 @@
+import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown } from "./bathroom-counts.ts";
 import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey, isViewClaim, viewAssertions } from "./claim-semantics.ts";
+import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey, isViewClaim, viewAssertions, simpleFeatureCriterion, simpleViewCriterion } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -102,6 +103,18 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     }
     if(p.viewClaim)for(const v of viewAssertions(p.viewClaim))add({key:"feature:view:"+v.key,value:v.value,qualifier:v.conflicting?"conflicting":"reported",scope:"primary-dwelling",source:p.source,locator:{kind:"structured-field",field:"viewClaim"}});
     (p.dossier?.claims??[]).forEach((claim,index)=>{
+      if(claim.assessment){
+        if(sameAssessmentRecord(claim.source,p.source)&&(claim.assessment.polarity!=="unknown"||claim.qualifier==="conflicting")){
+          const observation={value:claim.assessment.polarity==="unknown"?"unknown":claim.assessment.polarity==="supports",
+            qualifier:claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim" as const,index}};
+          add({key:"feature:"+assessmentKey(claim.assessment),...observation});
+          // Compare exact simple legacy assertions only for conflict detection.
+          // Never translate a compound assessment into independent features.
+          const feature=simpleFeatureCriterion({...claim.assessment,id:claim.assessment.criterionId}),view=simpleViewCriterion(claim.assessment);
+          if(feature||view)add({key:"feature:"+(feature??"view:"+view),...observation});
+        }
+        return;
+      }
       let key=claimSemantic(claim)??"";
       const sameRecord=sourceIdentity(claim.source)===sourceRecordId&&claim.source.url===p.source.url&&claim.source.observedAt===p.source.observedAt;
       if(sameRecord&&isViewClaim(claim))for(const v of viewAssertions(claim.value,claim.sourceText))add({key:"feature:view:"+v.key,value:v.value,qualifier:claim.qualifier==="reported"&&v.conflicting?"conflicting":claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim",index}});

@@ -128,3 +128,6 @@ HL-027 routing audit: correct host misclassification of simple amenity criteria 
 
 ## 2026-12-19 — submission timebox / HL-028
 Owner accepted partial HL-027 live result and approved #61 merge; #55 remains open. Prioritize property-first experience and avoid more speculative parser work. Use only authorized attributable property photographs; missing photos link to the listing, never stock substitutes. Schematic north-up location plot uses only exact same-record coordinates, plus user-initiated address lookup; no street tiles or inferred coordinates. Actual rich live map/photo acceptance is still unproven.
+
+### 2026-12-19 — Open-ended source assessments (HL-027 / #55)
+Replace the host-facing fixed amenity vocabulary with an explicit semantic assessment of the whole user criterion and exact source excerpt. Keep the deterministic decision layer, provenance, record scope and conservative conflicts. Retain old narrow matchers for compatibility; never require another hardcoded feature to support a new user criterion. The host assesses language, not independent verification; tests exercise the handoff, not the host's actual browsing quality.

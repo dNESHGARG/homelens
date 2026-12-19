@@ -1,3 +1,4 @@
+import { criterionAssessmentKey } from "./qualitative-assessment.ts";
 import type { ThresholdReport } from "./evidence-reconciliation.ts";
 import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio, reportedPatio, simpleViewCriterion } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
@@ -125,6 +126,33 @@ export function evaluatePropertyDecision(
     }
     if (criterion.comparison === "requires-verification") {
       const view=field==="viewDescription"?simpleViewCriterion(criterion):undefined;
+      if(field==="qualitative"||field==="viewDescription"){
+        const binding=criterionAssessmentKey(criterion);
+        const reports=(record.reportedFeatures??[]).filter(r=>r.key===binding&&r.sameRecordStructured&&r.sourceText);
+        const current=reports.filter(r=>r.qualifier==="reported"||r.qualifier==="conflicting");
+        const positive=current.some(r=>r.value===true),negative=current.some(r=>r.value===false);
+        const groupConflict=reconciledConflicts.includes("feature:"+binding);
+        if(reports.length||groupConflict){
+          // Compatibility evidence can veto, but never override an explicit
+          // assessment of the complete criterion (e.g. a patio WITH a view).
+          const legacyKey=view?"view:"+view:exactFeature;
+          const legacy=legacyKey?evaluatePropertyDecision({...record,reportedFeatures:(record.reportedFeatures??[]).filter(r=>!r.key.startsWith("criterion-assessment:"))},[criterion],sourceFetchTime,reconciledConflicts.filter(k=>k!=="feature:"+binding),thresholdReports).criteria[0]:undefined;
+          const conflict=groupConflict||current.some(r=>r.qualifier==="conflicting")||positive&&negative||
+            legacy?.status==="conflicting"||positive&&legacy?.status==="contradicted"||negative&&legacy?.status==="verified";
+          const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&typeof r.value==="boolean").map(r=>({
+            criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
+            explanation:"Listing-reported evidence: "+r.sourceText,
+            source:{provider:r.source.provider,reference:r.source.recordId,observedAt:r.source.observedAt}
+          }));
+          if(!conflict)evidence.push(...observations);
+          details.push({criterion,status:conflict?"conflicting":positive?"verified":negative?"contradicted":"unknown",
+            reportStatus:conflict?"conflicting-reports":positive?"source-reported-support":negative?"source-reported-refutation":"descriptive-report",
+            featureReports:reports,evidence:observations,explanation:conflict?"Conflicting attributed criterion assessments":positive?
+              "Listing reports this requirement; confirm during an on-site visit":negative?"Listing evidence contradicts this requirement":"Source evidence does not establish the entire requirement",
+            ...(conflict||!positive&&!negative?{nextAction:conflict?"Reconcile attributed evidence":"Collect evidence for the complete requirement"}:{})});
+          continue;
+        }
+      }
       if(view){
         const reports=(record.reportedFeatures??[]).filter(r=>r.key==="view:"+view && r.sameRecordStructured===true &&
           r.source.provider.trim() && r.source.recordId.trim() && Number.isFinite(Date.parse(r.source.observedAt)) && /^https:\/\//i.test(r.source.url));

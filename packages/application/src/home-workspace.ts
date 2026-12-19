@@ -1,3 +1,4 @@
+import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { reconcileEvidence } from "./evidence-reconciliation.ts";
@@ -84,7 +85,7 @@ function output(id: string, workspace: Workspace) {
         propertyPublisher: property.source.publisher,
         criterionId: detail.criterion.id,
         evidenceCollected: (property.dossier?.claims ?? [])
-          .filter(claim => claim.key === detail.criterion.id || detail.featureReports?.some(report=>report.key===claim.key && report.source.provider===claim.source.publisher && report.source.recordId===claim.source.recordId))
+          .filter(claim => claim.assessment ? assessmentKey(claim.assessment)===criterionAssessmentKey(detail.criterion) : claim.key === detail.criterion.id || detail.featureReports?.some(report=>report.key===claim.key && report.source.provider===claim.source.publisher && report.source.recordId===claim.source.recordId))
           .map(claim => ({
             value: claim.value,
             qualifier: claim.qualifier,
@@ -530,6 +531,10 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       if (!property) throw new Error("Unknown property for investigation evidence");
       const existing = property.dossier?.claims ?? [];
       if (existing.some(c => c.key === operation.claim.key &&
+          (!c.assessment || !operation.claim.assessment ||
+            (assessmentKey(c.assessment)===assessmentKey(operation.claim.assessment) &&
+              c.assessment.polarity===operation.claim.assessment.polarity &&
+              c.sourceText===operation.claim.sourceText && c.qualifier===operation.claim.qualifier)) &&
           c.source.publisher === operation.claim.source.publisher &&
           c.source.recordId === operation.claim.source.recordId &&
           c.source.url === operation.claim.source.url &&

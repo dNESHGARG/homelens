@@ -35,6 +35,7 @@ export const isOrdinaryFeature=(key:string)=>ordinaryFeatureKeys.some(feature=>f
  * invent a feature from a generic category, keyword or foreign report. */
 export function reportedFeatureKey(claim:ClaimKey & {value:unknown;sourceText?:string},sameRecord:boolean):string|undefined {
   const key=featureKey(claim.key);
+  if(key.startsWith("criterion-assessment:")||key==="criterionassessment")return undefined;
   if(claim.category==="feature")return key;
   if(!sameRecord||!["physical","other"].includes(claim.category)||key!=="patio"||!(typeof claim.value==="boolean"||typeof claim.value==="string"&&reportedPatio(claim.value)!==undefined))return;
   if(reportedPatio(claim.sourceText)!==undefined || typeof claim.value==="string"&&reportedPatio(claim.value)!==undefined)return key;

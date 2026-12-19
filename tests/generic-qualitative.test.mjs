@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
+import {InMemoryTransport} from "@modelcontextprotocol/server";
+import {Client} from "@modelcontextprotocol/client";
+
+const time="2026-12-19T11:00:00Z";
+const criterion=(id,userText)=>({id,userText,target:userText,field:"qualitative",comparison:"requires-verification",importance:"must"});
+const c=criterion("studio","A sound-insulated music practice room");
+const d=criterion("garden","A Japanese-style garden with a koi pond");
+const property=(id="a",publisher="Fixture A")=>{const source={publisher,recordId:id,url:"https://example.org/"+id,observedAt:time};
+return {source,address:"123 Fixture St, Oakland, CA 94602",city:"Oakland",state:"CA",country:"US",identity:{propertyScope:"single-home"},bedrooms:4,dossier:{claims:[{key:"listingStatus",label:"Status",value:"For sale",category:"market",source,qualifier:"reported"}]}};};
+const claim=(p,c,polarity,sourceText,extra={})=>({key:"criterionAssessment",label:c.userText,category:"feature",value:sourceText,sourceText,source:p.source,qualifier:"reported",assessment:{criterionId:c.id,userText:c.userText,target:c.target,polarity},...extra});
+const detail=(s,id)=>s.results[0].decision.criteria.find(r=>r.criterion.id===id);
+test("real MCP: arbitrary distinct requirements, attributed assertions, unknown and refutation, binding, history, conflict, refinement",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"generic-assessment",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try {
+  await client.connect(ct);
+  const call=async(name,options)=>{const r=await client.callTool({name,arguments:options});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const submit=(properties,criteria)=>call("submit_home_search",{properties,criteria,reviewedAt:time});
+  const p=property();const first=claim(p,c,"supports","Soundproofed rehearsal studio with acoustic insulation.");
+  p.dossier.claims.push(first,claim(p,d,"supports","Japanese garden surrounds the koi pond."));
+  let s=await submit([p],[c,d]);assert.equal(s.decisionView.counts.recommended,1);assert.equal(detail(s,c.id).status,"verified");assert.equal(detail(s,d.id).status,"verified");assert.equal(detail(s,c.id).featureReports[0].sourceText,first.sourceText);
+  assert.equal(s.properties[0].dossier.claims[1].assessment.criterionId,c.id);
+  const refine=operations=>call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations});
+  s=await refine([{type:"set-importance",criterionId:c.id,importance:"prefer"}]);assert.equal(detail(s,c.id).status,"verified");
+  const changed={...c,userText:"Sound-insulated room with a grand piano",target:"Sound-insulated room with a grand piano"};
+  s=await submit([p],[changed]);assert.equal(detail(s,c.id).status,"unknown");
+  const reviseClaim=claim(p,changed,"unknown","Soundproofed rehearsal studio with acoustic insulation.");
+  s=await refine([{type:"attach-evidence",propertySourceId:p.source.recordId,propertyPublisher:p.source.publisher,claim:reviseClaim}]);assert.equal(detail(s,c.id).status,"unknown");
+  s=await refine([{type:"attach-evidence",propertySourceId:p.source.recordId,propertyPublisher:p.source.publisher,claim:claim(p,changed,"supports","Acoustically insulated rehearsal room includes a grand piano.")}]);assert.equal(detail(s,c.id).status,"verified");
+  s=await refine([{type:"attach-evidence",propertySourceId:p.source.recordId,propertyPublisher:p.source.publisher,claim:claim(p,changed,"refutes","No piano is included.")}]);assert.equal(detail(s,c.id).status,"conflicting");assert.equal(s.decisionView.counts.recommended,0);
+  const q=property("b","Fixture B");q.dossier.claims.push(claim(q,c,"refutes","Music room is not soundproofed."));
+  s=await submit([p,q],[c]);assert.ok(s.results.every(r=>r.decision.criteria[0].status==="conflicting"));assert.equal(s.decisionView.counts.recommended,0);
+  const r=property("c");r.dossier.claims.push(claim(r,c,"supports","Former soundproofed studio.",{qualifier:"historical"}),claim(p,c,"supports","Another listing has a soundproofed studio."));
+  s=await submit([r],[c]);assert.equal(detail(s,c.id).status,"unknown");
+  const only=property("d");only.dossier.claims.push(claim(only,c,"refutes","No sound insulation."));s=await submit([only],[c]);assert.equal(detail(s,c.id).status,"contradicted");
+  const numeric={...c,field:"bedrooms",comparison:"at-least",threshold:5};s=await submit([p],[numeric]);assert.equal(detail(s,c.id).status,"contradicted");
+  const availability={...c,field:"availability"};s=await submit([p],[availability]);assert.equal(detail(s,c.id).status,"unknown");
+  const compound=criterion("compound","Bay Bridge view from the patio");
+  const partial=property("partial");partial.dossier.claims.push({key:"patio",label:"Patio",category:"feature",value:true,source:partial.source,qualifier:"reported",sourceText:"Private patio."},claim(partial,compound,"unknown","Views from the upper deck; private patio downstairs."));
+  s=await submit([partial],[compound]);assert.equal(detail(s,compound.id).status,"unknown");
+  const patio=criterion("patio","Patio");
+  const legacy=property("legacy","Legacy publisher"),modern=property("modern","Modern publisher");
+  legacy.dossier.claims.push({key:"patio",label:"Patio",category:"feature",value:false,source:legacy.source,qualifier:"reported",sourceText:"No patio."});
+  modern.dossier.claims.push(claim(modern,patio,"supports","Private patio."));
+  s=await submit([modern,legacy],[patio]);assert.ok(s.results.every(r=>r.decision.criteria[0].status==="conflicting"));
+  const bad=property("e");bad.dossier.claims.push({...claim(bad,c,"supports","Source quote"),sourceText:undefined});
+  const error=await client.callTool({name:"submit_home_search",arguments:{properties:[bad],criteria:[c],reviewedAt:time}});assert.ok(error.isError);
+ } finally {await client.close();await server.close();}
+});
