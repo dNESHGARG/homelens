@@ -143,3 +143,6 @@ Default numeric bedroom, bathroom and area requirements refer to the whole prope
 
 ### Listing headline retention and synthesis
 Separate listing headline totals from both primary dwelling and explicitly combined-building counts. Preserve every source-reported listing total even if unit allocation is unknown. Deterministically evaluate same-record typed claim or exact isolated raw headline row, preserve original span and provenance, display the listing total, and retain unknown main-residence layout as a caveat. Raw fallback requires exact publisher, record, URL and observation time; no inference from arbitrary prose. If neither typed nor authorized raw evidence is handed off, remain unknown and have the host inspect the actual listing headline.
+
+### Exact priced terminal labels
+Recognize anchored "Sold for $amount" as terminal status without treating the amount as an ask. Same-record exact terminal raw reports can prevent active recommendations; competing current active and terminal reports remain conflicting until resolved by attributable chronology. Retain earlier asking amounts as history, not comparable current offers.

@@ -364,8 +364,12 @@ function summarizeDiscovery(
  * This ranks SOURCE-REPORTED status only and never asserts current availability.
  */
 export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourcePropertySchema>,
-  intent: "buy" | "rent" | "both", reviewedAt: string) {
-  const all=property.dossier?.claims ?? [];
+  intent: "buy" | "rent" | "both", reviewedAt: string, raw:readonly ExtractedObservation[] = []) {
+  const terminal=raw.filter(o=>o.key==="listingStatus"&&(marketValue(o.value)==="sold"||marketValue(o.value)==="off-market")&&
+    o.source.publisher===property.source.publisher&&o.source.recordId===property.source.recordId&&o.source.url===property.source.url&&o.source.observedAt===property.source.observedAt);
+  // Admit exact same-record terminal observations only as a safety signal;
+  // never infer an actionable listing from a raw excerpt.
+  const all=[...(property.dossier?.claims??[]),...terminal.map(o=>({key:"listingStatus",label:"Listing status",category:"market" as const,value:o.value,qualifier:"reported" as const,source:property.source,sourceText:String(o.value),effectiveDate:undefined,listingEventId:undefined}))];
   const claims=all.filter(isMarketStatusClaim);
   const relevant=claims.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
   const unknownKeys=all.filter(c=>isUnknownMarketStatusKey(c) && (c.qualifier==="reported" || c.qualifier==="conflicting"));
@@ -439,10 +443,20 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   const guards=suppliedGuards??reconcileEvidence(data,[...extraction],identity).guards;
   const raw=extraction.flatMap(e=>e.observations);
   const scoped=new Map(data.properties.map(p=>[sourceIdentity(p.source),scopedEvidence(p,raw)]));
+  const opportunities = new Map(data.properties.map(p => {
+    const id=sourceIdentity(p.source), opportunity=sourceReportedOpportunity(p,data.transactionIntent,data.reviewedAt,raw), guard=guards[id];
+    if(guard?.marketBlock){
+      const conflict=guard.marketBlock==="conflicting"||opportunity.status==="conflicting";
+      return [id,{...opportunity,status:conflict?"conflicting" as const:"unknown" as const,actionable:false,
+        diagnostic:conflict?"conflicting" as const:"unknown-value" as const,statusRank:3}] as const;
+    }
+    return [id,opportunity] as const;
+  }));
   // One resolved amount for both price-fit evaluation and card presentation.
   const asks=new Map<string,ResolvedAsk>(data.properties.map(property=>{
-    const key=sourceIdentity(property.source),guard=guards[key];
-    const ask:ResolvedAsk=guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown",amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims??[],true);
+    const key=sourceIdentity(property.source),guard=guards[key],opportunity=opportunities.get(key);
+    const terminal=opportunity?.status==="sold"||opportunity?.status==="off-market"||opportunity?.statusReports.some(r=>r.normalized==="sold"||r.normalized==="off-market");
+    const ask:ResolvedAsk=terminal?{status:"unknown",amount:null,currency:null,effectiveDate:null,source:null,reason:"Reported terminal listing status; earlier asking amount is retained in history, not a current offer"}:guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown",amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims??[],true);
     return [key,ask];
   }));
   const decisions = data.properties.map(item => {
@@ -477,15 +491,6 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   const eligibilityRank: Record<string,number> = {
     eligible: 0, "needs-verification": 1, "known-mismatch": 2, excluded: 3
   };
-  const opportunities = new Map(data.properties.map(p => {
-    const id=sourceIdentity(p.source), opportunity=sourceReportedOpportunity(p,data.transactionIntent,data.reviewedAt), guard=guards[id];
-    if(guard?.marketBlock){
-      const conflict=guard.marketBlock==="conflicting"||opportunity.status==="conflicting";
-      return [id,{...opportunity,status:conflict?"conflicting" as const:"unknown" as const,actionable:false,
-        diagnostic:conflict?"conflicting" as const:"unknown-value" as const,statusRank:3}] as const;
-    }
-    return [id,opportunity] as const;
-  }));
   results.sort((a,b) => {
     const base = eligibilityRank[a.eligibility] - eligibilityRank[b.eligibility] ||
       (b.preferenceFit.percent ?? -1) - (a.preferenceFit.percent ?? -1);

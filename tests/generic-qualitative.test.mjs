@@ -125,3 +125,24 @@ test("MCP: detached-unit listing headline survives missing primary fields, exact
   s=await submit([baths],[raw]);assert.equal(detail(s,"baths").status,"conflicting");assert.equal(s.decisionView.counts.recommended,0);
  }finally{await client.close();await server.close();}
 });
+
+test("MCP: priced sold badge vetoes stale active snippet and earlier ask without losing reported headline counts",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"sold-headline",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const p=property("sold-fixture");delete p.bedrooms;
+  p.dossier.claims.push({key:"askingPrice",label:"Earlier ask",category:"price",value:1198000,source:p.source,qualifier:"reported"});
+  const beds={id:"beds",userText:"3+ bedrooms",target:"3",field:"bedrooms",comparison:"at-least",threshold:3,importance:"must"};
+  const baths={...beds,id:"baths",field:"bathrooms"};
+  const budget={...beds,id:"budget",field:"askingPrice",comparison:"at-most",threshold:1750000};
+  const raw=(evidenceId,content)=>({evidenceId,source:p.source,mediaType:"text/plain",completeness:"excerpt",retentionAuthorized:true,contentStatus:"supplied",content});
+  const submit=async()=>{const r=await client.callTool({name:"submit_home_search",arguments:{properties:[p],criteria:[beds,baths,budget],reviewedAt:time,rawEvidence:[raw("sold-badge","Sold for $1,290,000"),raw("headline","3 beds · 3 baths · 1,823 sqft")]}});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  let s=await submit();assert.equal(s.results[0].opportunity.status,"conflicting");
+  assert.equal(s.results[0].opportunity.actionable,false);assert.equal(s.decisionView.counts.recommended,0);
+  assert.equal(s.results[0].askingPrice.status,"unknown");assert.equal(detail(s,"budget").status,"unknown");
+  assert.equal(detail(s,"beds").actual,3);assert.equal(detail(s,"baths").actual,3);
+  assert.equal(s.properties[0].dossier.claims.find(c=>c.key==="askingPrice").value,1198000);
+  assert.ok(s.results[0].opportunity.statusReports.some(r=>r.normalized==="sold"&&r.value==="Sold for $1,290,000"));
+  p.dossier.claims.shift();s=await submit();assert.equal(s.results[0].opportunity.status,"sold");assert.equal(s.results[0].opportunity.actionable,false);
+ }finally{await client.close();await server.close();}
+});
