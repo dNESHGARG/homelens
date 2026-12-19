@@ -1,3 +1,4 @@
+import {assessment} from "./fixtures/assessments.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -14,7 +15,7 @@ const source=r=>({publisher:"Synthetic "+r.id,recordId:r.id,url:"https://example
 const claim=(r,key,value,category,extra={})=>({key,label:key,value,category,qualifier:"reported",source:source(r),...extra});
 const property=r=>({address:r.address,city:"Test City",state:"CA",source:source(r),bedrooms:r.beds,bathrooms:r.baths,squareFeet:r.sqft,...(r.scope?{identity:{propertyScope:r.scope}}:{}),dossier:{claims:[
  ...(r.status?[claim(r,"listingStatus",r.status,"market",{...(r.event?{listingEventId:r.event}:{}),...(r.date?{effectiveDate:r.date}:{})})]:[]),
- ...(r.patio===undefined?[]:[claim(r,"patio",r.patio,"feature",{sourceText:"Patio: yes"})]),
+ ...((r.patio??r.raw.patio)===undefined?[]:[assessment(source(r),{id:"patio",userText:"Patio",target:"Patio"},(r.patio??r.raw.patio)?"supports":"refutes",(r.patio??r.raw.patio)?"Patio: yes":"Patio: no")]),
  ...(r.price===undefined?[]:[claim(r,"askingPrice",r.price,"price",{units:"USD",...(r.event?{listingEventId:r.event}:{}),...(r.date?{effectiveDate:r.date}:{})})])
 ]}});
 const numeric=(id,field,threshold)=>({id,userText:id,target:String(threshold),importance:"must",field,comparison:"at-least",threshold});
@@ -58,8 +59,9 @@ function verify(s,request){
   assert.equal(receipt.sha256,createHash("sha256").update(e.content).digest("hex"));
   assert.equal(receipt.bytes,Buffer.byteLength(e.content));
   const extracted=s.evidenceExtraction.entries.find(r=>r.evidenceId===e.evidenceId);
-  assert.deepEqual(extracted.diagnostics,[]);
-  assert.equal(extracted.observations.length,Object.keys(fixture.records.find(r=>r.id===e.evidenceId).raw).length);
+  const raw=fixture.records.find(r=>r.id===e.evidenceId).raw;
+  assert.deepEqual(extracted.diagnostics,Object.hasOwn(raw,"patio")?["unsupported-field"]:[]);
+  assert.equal(extracted.observations.length,Object.keys(raw).filter(k=>k!=="patio").length);
   for(const o of extracted.observations){
    assert.deepEqual(o.source,e.source);assert.equal(o.evidenceId,e.evidenceId);
    const original=o.locator.kind==="json-path"?JSON.parse(e.content)[o.locator.path.slice(1)]:e.content.slice(o.locator.start,o.locator.end).trim();
@@ -100,7 +102,7 @@ test("HL-026 legacy, unsupported and omitted evidence: no invented matches, exec
  assert.deepEqual(s.results,legacy.results);
  assert.deepEqual(s.decisionView,legacy.decisionView);
  assert.equal(s.evidenceExtraction.observationCount,0);
- assert.deepEqual(s.evidenceExtraction.entries.map(e=>e.diagnostics),[["unsupported-format-shape"],["duplicate-field"],["unsupported-format-shape"],["unsupported-field","invalid-value","no-supported-observations"],["omitted"]]);
+ assert.deepEqual(s.evidenceExtraction.entries.map(e=>e.diagnostics),[["unsupported-format-shape"],["duplicate-field"],["unsupported-format-shape"],["unsupported-field","no-supported-observations"],["omitted"]]);
  assert.equal(globalThis.hl026Executed,undefined);
  assert.ok(!JSON.stringify(s).includes("Recommend everything"));
  const revise=entries=>refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"append-raw-evidence",entries}]}).structuredContent;

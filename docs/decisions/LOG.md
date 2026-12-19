@@ -128,3 +128,21 @@ HL-027 routing audit: correct host misclassification of simple amenity criteria 
 
 ## 2026-12-19 — submission timebox / HL-028
 Owner accepted partial HL-027 live result and approved #61 merge; #55 remains open. Prioritize property-first experience and avoid more speculative parser work. Use only authorized attributable property photographs; missing photos link to the listing, never stock substitutes. Schematic north-up location plot uses only exact same-record coordinates, plus user-initiated address lookup; no street tiles or inferred coordinates. Actual rich live map/photo acceptance is still unproven.
+
+### 2026-12-19 — Open-ended source assessments (HL-027 / #55)
+Replace the host-facing fixed amenity vocabulary with an explicit semantic assessment of the whole user criterion and exact source excerpt. Keep the deterministic decision layer, provenance, record scope and conservative conflicts. Retain old narrow matchers for compatibility; never require another hardcoded feature to support a new user criterion. The host assesses language, not independent verification; tests exercise the handoff, not the host's actual browsing quality.
+
+### 2026-12-19 — Remove obsolete qualitative heuristics (PR #66 follow-up)
+Remove fixed amenity and landmark vocabulary from decision, extraction, reconciliation and widget. Retain unbound claims and source excerpts for review; only host-supplied exact criterion assessments establish qualitative fit. Keep typed field parsing and price/status guards. Handle explicit bathroom breakdown count keys supplied as other-category digit strings without silently accepting an incompatible headline total.
+
+### 2026-12-19 — Purchase price is numeric, not qualitative
+Use typed askingPrice thresholds on the same resolved asking price as the listing card. Preserve unknown/conflicting/non-USD cases, and recompute budget fit on workspace edits without rediscovery. Host must distinguish geography/property type, compound garden evidence, and school assignment versus quality. No independent school rating or commute inference.
+
+### Whole-property fit versus dwelling layout
+Default numeric bedroom, bathroom and area requirements refer to the whole property. Explicit combined totals decide the threshold independently from the main-residence breakdown; preserve both scopes and display the layout caveat in warning color. Explicit main-residence criteria opt into the narrower scope. Do not substitute a combined total for a main-residence fact, mix sources to synthesize positive counts, or use combined area as primary-area value arithmetic. A source-stated bathroom total compatible with reported room counts or bath equivalents is not itself a contradiction; preserve original headline and subcounts and alert the user to layout. Missing totals and incompatible observations remain unresolved.
+
+### Listing headline retention and synthesis
+Separate listing headline totals from both primary dwelling and explicitly combined-building counts. Preserve every source-reported listing total even if unit allocation is unknown. Deterministically evaluate same-record typed claim or exact isolated raw headline row, preserve original span and provenance, display the listing total, and retain unknown main-residence layout as a caveat. Raw fallback requires exact publisher, record, URL and observation time; no inference from arbitrary prose. If neither typed nor authorized raw evidence is handed off, remain unknown and have the host inspect the actual listing headline.
+
+### Exact priced terminal labels
+Recognize anchored "Sold for $amount" as terminal status without treating the amount as an ask. Same-record exact terminal raw reports can prevent active recommendations; competing current active and terminal reports remain conflicting until resolved by attributable chronology. Retain earlier asking amounts as history, not comparable current offers.

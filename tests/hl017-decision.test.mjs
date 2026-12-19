@@ -83,7 +83,7 @@ test("hard mismatch cannot win, unknown preference differs from failure, exact m
 });
 test("value is only secondary among equal stated fit; unresolved prices, other markets and preferences never masquerade as value",()=>{
   const input=reviewFixture(); input.properties[0].garageSpaces=2;
- for(const p of input.properties.slice(0,2))p.dossier.claims.filter(c=>c.key==="patio").forEach(c=>{c.value=true;c.sourceText="Patio: yes";});
+ for(const p of input.properties.slice(0,2))p.dossier.claims.filter(c=>c.assessment).forEach(c=>{c.assessment.polarity="supports";c.value="Patio: yes";c.sourceText=c.value;});
   input.properties[1].garageSpaces=1; input.properties[1].dossier.claims.push(priceUpdate());
   let s=buildRankedSourcedProperties(input).structuredContent;
   assert.equal(s.decisionView.orders["best-value"][0],key("A"));

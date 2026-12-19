@@ -1,3 +1,4 @@
+import { bathroomCountKey, bathroomCountValue } from "./bathroom-counts.ts";
 import { claimSemantic, semanticKey as key } from "./claim-semantics.ts";
 /** Listing-sourced dwelling scope, distinct from market status and eligibility. */
 type Claim={key:string;category:string;value:unknown;units?:string;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string}};
@@ -24,9 +25,9 @@ export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:numb
   // Full and half counts are separate reported dimensions. Never fabricate
   // a total from a full-only count or round a source-stated fractional total.
   const bathCount=(field:string)=>{
-    const evidence=reports.filter(c=>c.category==="physical"&&key(c.key)===field);
-    const valid=evidence.filter(c=>typeof c.value==="number"&&Number.isInteger(c.value)&&c.value>=0&&c.qualifier==="reported");
-    const values=[...new Set(valid.map(c=>c.value as number))];
+    const evidence=reports.filter(c=>bathroomCountKey(c)?.toLowerCase()===field);
+    const valid=evidence.filter(c=>bathroomCountValue(c.value)!==undefined&&c.qualifier==="reported");
+    const values=[...new Set(valid.map(c=>bathroomCountValue(c.value)!))];
     return valid.length===evidence.length&&values.length===1?values[0]:null;
   };
   const fullBathrooms=bathCount("fullbathrooms"),halfBathrooms=bathCount("halfbathrooms"),partialBathrooms=bathCount("partialbathrooms");

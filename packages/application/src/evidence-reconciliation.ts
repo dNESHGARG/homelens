@@ -1,7 +1,8 @@
+import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
-import { bathroomBreakdown } from "./bathroom-counts.ts";
+import { bathroomBreakdown, bathroomCountKey, bathroomCountValue } from "./bathroom-counts.ts";
 import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey, isViewClaim, viewAssertions } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -72,7 +73,7 @@ function priceResolution(obs:Observation[],eventId:string|undefined,reviewedAt:s
   const latest=dates.at(-1)!;
   return {...base(obs),status:"consistent-reported",value:current.find(o=>o.effectiveDate===latest)!.value,reason:"later-effective-date-same-event-and-currency",supersededIds:current.filter(o=>o.effectiveDate!==latest).map(o=>o.id)};
 }
-const physicalKeys=new Set(["bedrooms","statedBathrooms","fullBathrooms","halfBathrooms","partialBathrooms","livingArea","garageSpaces","combinedBedrooms","combinedBathrooms","combinedArea"]);
+const physicalKeys=new Set(["bedrooms","statedBathrooms","fullBathrooms","halfBathrooms","partialBathrooms","livingArea","garageSpaces","combinedBedrooms","combinedBathrooms","combinedArea","listingBedrooms","listingBathrooms","listingArea"]);
 const keyMap:Record<string,string>={bathrooms:"statedBathrooms",squareFeet:"livingArea"};
 const fieldFor=(key:string)=>key==="livingArea"?"squareFeet":key==="statedBathrooms"||key==="fullBathrooms"||key==="halfBathrooms"||key==="partialBathrooms"?"bathrooms":key;
 function observations(properties:Property[], extraction:ExtractionResult[],identity:Identity):Observation[]{
@@ -100,15 +101,19 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     for(const field of ["bedrooms","bathrooms","squareFeet","garageSpaces"] as const){
       if(p[field]!==undefined)add({key:keyMap[field]??field,value:p[field]!,unit:field==="squareFeet"?"sqft":"count",scope:"primary-dwelling",qualifier:"reported",source:p.source,locator:{kind:"structured-field",field}});
     }
-    if(p.viewClaim)for(const v of viewAssertions(p.viewClaim))add({key:"feature:view:"+v.key,value:v.value,qualifier:v.conflicting?"conflicting":"reported",scope:"primary-dwelling",source:p.source,locator:{kind:"structured-field",field:"viewClaim"}});
     (p.dossier?.claims??[]).forEach((claim,index)=>{
+      if(claim.assessment){
+        if(sameAssessmentRecord(claim.source,p.source)&&(claim.assessment.polarity!=="unknown"||claim.qualifier==="conflicting")){
+          const observation={value:claim.assessment.polarity==="unknown"?"unknown":claim.assessment.polarity==="supports",
+            qualifier:claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim" as const,index}};
+          add({key:"feature:"+assessmentKey(claim.assessment),...observation});
+
+        }
+        return;
+      }
       let key=claimSemantic(claim)??"";
-      const sameRecord=sourceIdentity(claim.source)===sourceRecordId&&claim.source.url===p.source.url&&claim.source.observedAt===p.source.observedAt;
-      if(sameRecord&&isViewClaim(claim))for(const v of viewAssertions(claim.value,claim.sourceText))add({key:"feature:view:"+v.key,value:v.value,qualifier:claim.qualifier==="reported"&&v.conflicting?"conflicting":claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim",index}});
-      const feature=reportedFeatureKey(claim,sameRecord);
       if(isMarketStatusClaim(claim)||isUnknownMarketStatusKey(claim))key="listingStatus";
-      else if(feature&&(typeof claim.value==="boolean"||feature==="patio"&&reportedPatio(claim.value)!==undefined))key="feature:"+feature;
-      else if(claim.category==="physical"&&["fullbathrooms","halfbathrooms","partialbathrooms"].includes(claim.key.toLowerCase().replace(/[^a-z]/g,"")))key=({fullbathrooms:"fullBathrooms",halfbathrooms:"halfBathrooms",partialbathrooms:"partialBathrooms"} as Record<string,string>)[claim.key.toLowerCase().replace(/[^a-z]/g,"")];
+      else if(bathroomCountKey(claim))key=bathroomCountKey(claim)!;
       key=keyMap[key]??key;
       if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
       const resolvedEventId=selectedEvent(eventRefs.filter(e=>e.references.some(r=>r.sourceRecordId===sourceRecordId&&r.claimIndex===index)));
@@ -118,9 +123,9 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
         e.references.some(r=>r.sourceRecordId===sourceRecordId&&r.claimIndex===index))?tuple("source-local-event",sourceRecordId,claim.source.publisher,claim.listingEventId):undefined;
       const eventId=resolvedEventId??localEvent;
       let unit=(key==="askingPrice"?usAskingCurrency(claim):claim.units)?.trim().toUpperCase();
-      if(key==="livingArea"||key==="combinedArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
+      if(key==="livingArea"||key==="combinedArea"||key==="listingArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
       else if(physicalKeys.has(key))unit=unit===undefined||/^(COUNT|BEDS|BEDROOMS|BATHS|BATHROOMS|SPACES)$/.test(unit)?"count":unit;
-      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:key==="feature:patio"?reportedPatio(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
+      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:bathroomCountKey(claim)?bathroomCountValue(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":key.startsWith("listing")?"listing-headline":"primary-dwelling":undefined,
         qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":claimSemantic(claim)==="statusConflict"?"explicit-conflict":undefined,locator:{kind:"claim",index}});
     });
     for(const evidenceId of record.evidenceIds){
@@ -130,7 +135,6 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       const eventId=selectedEvent(rawCandidates.get(evidenceId)??[]);
       e.observations.forEach(o=>{
         let key=o.key;
-        if(key==="patio")key="feature:patio";
         if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
         add({key,value:o.value,unit:key==="askingPrice"||key==="monthlyRent"?currencies.length===1?String(currencies[0]):key==="askingPrice"&&!currencies.length?usAskingCurrency({value:o.value}):undefined:o.unit,
           scope:physicalKeys.has(key)||key.startsWith("feature:")?o.scope&&o.scope!=="unspecified"?o.scope:scopes.length===1?String(scopes[0]):"unspecified":undefined,
@@ -151,8 +155,8 @@ function physicalResolution(obs:Observation[]){
     v.some(o=>o.qualifier==="conflicting")||uniq(v.map(o=>o.value)).length>1?unresolved(v,"different-source-reported-values","conflicting"):
       physicalKeys.has(v[0].key)&&v.some(o=>typeof o.value!=="number"||o.value<0||v[0].key==="livingArea"&&(!["sqft","sqm"].includes(o.unit??"")||o.value===0))?unresolved(v,"invalid-or-incomparable-physical-value"):
       {...base(v),status:"consistent-reported" as const,value:v[0].value,reason:"consistent-reported-value-within-unit-and-scope"})}));
-  const primary=facts.filter(f=>!f.key.startsWith("combined")&&!["combined-buildings","land","proposed-construction"].includes(f.scope));
-  const conflicts=uniq(primary.filter(f=>f.status==="conflicting").map(f=>fieldFor(f.key)));
+  const primary=facts.filter(f=>!f.key.startsWith("combined")&&!f.key.startsWith("listing")&&!["combined-buildings","land","proposed-construction"].includes(f.scope));
+  const conflicts=uniq([...primary,...facts.filter(f=>f.key.startsWith("combined")||["listingBedrooms","listingBathrooms","listingArea"].includes(f.key))].filter(f=>f.status==="conflicting").map(f=>fieldFor(f.key)));
   for(const key of uniq(primary.map(f=>f.key))){
     const reports=primary.filter(f=>f.key===key);
     // Unknown scope/units are not silently equated; incompatible values

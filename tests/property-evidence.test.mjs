@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   groupReportedCosts,
-  hasPositiveFeatureReport,
   reportSupportLabel, groupReportedPrices, sameResearchIdentity, groupResearchChecks, relatedRecordClusters
 } from "../clients/chatgpt/property-evidence.ts";
 
@@ -38,16 +37,7 @@ test("attributed recurring and upfront price strings remain distinct",()=>{
   assert.deepEqual(classified.recurring,[a]);
   assert.deepEqual(classified.upfront,[b]);
 });
-test("patio report is sourced but never classified as independently verified",()=>{
-  const reports=[
-    claim("patio",true),
-    claim("outdoorFeature","Covered patio"),
-    claim("hasPatio",false)
-  ];
-  assert.equal(hasPositiveFeatureReport(reports,"patio"),true);
-  assert.equal(hasPositiveFeatureReport([reports[2]],"patio"),false);
-  assert.equal(hasPositiveFeatureReport([claim("patio","No patio")],"patio"),false);
-  assert.equal(hasPositiveFeatureReport([claim("garden","without patio")],"patio"),false);
+test("feature report is sourced but never classified as independently verified",()=>{
   assert.match(reportSupportLabel(1,true,false),/independent verification outstanding/);
   assert.match(reportSupportLabel(2,true,false),/Multiple publishers/);
   assert.match(reportSupportLabel(undefined,true,false),/Listing-reported/);

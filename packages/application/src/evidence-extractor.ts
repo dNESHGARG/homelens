@@ -1,4 +1,4 @@
-import { explicitPatio, explicitPropertyScope, marketValue } from "./claim-semantics.ts";
+import { explicitPropertyScope, marketValue } from "./claim-semantics.ts";
 import type { RawEvidence, RawEvidenceLedger } from "./raw-evidence.ts";
 
 type Value = string | number | boolean;
@@ -20,6 +20,9 @@ const date = (v: unknown) => {
 };
 // Explicit vocabulary; no fuzzy keyword matching, inferred currency, or unit conversion.
 const fields: Record<string, Definition> = {
+  listingBedrooms:{key:"listingBedrooms",parse:numeric(true),unit:"count",scope:"listing-headline"},
+  listingBathrooms:{key:"listingBathrooms",parse:numeric(),unit:"count",scope:"listing-headline"},
+  listingArea:{key:"listingArea",parse:numeric(),unit:"sqft",scope:"listing-headline"},
   bedrooms: {key:"bedrooms", parse:numeric(true), unit:"count"},
   bathrooms: {key:"statedBathrooms", parse:numeric(), unit:"count"},
   fullBathrooms: {key:"fullBathrooms", parse:numeric(true), unit:"count"},
@@ -31,7 +34,6 @@ const fields: Record<string, Definition> = {
   primaryLivingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"primary-dwelling"},
   combinedLivingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"combined-buildings"},
   garageSpaces: {key:"garageSpaces", parse:numeric(true), unit:"count"},
-  patio: {key:"patio", parse:explicitPatio},
   askingPrice: {key:"askingPrice", parse:numeric()},
   currency: {key:"currency", parse: v => typeof v === "string" && /^[A-Z]{3}$/.test(v) ? v : undefined},
   listingStatus: {key:"listingStatus", parse:v=>typeof v==="string"&&marketValue(v)!==null?v:undefined},
@@ -47,10 +49,11 @@ const fields: Record<string, Definition> = {
   dwellingScope: {key:"dwellingScope", parse:oneOf("primary-dwelling","combined-buildings","individual-unit","land","proposed-construction","unspecified")}
 };
 const labels: Record<string,string> = {
+  "Listing bedrooms":"listingBedrooms", "Listing bathrooms":"listingBathrooms", "Listing living area (sq ft)":"listingArea",
   "Bedrooms":"bedrooms", "Beds":"bedrooms", "Bathrooms":"bathrooms", "Baths":"bathrooms", "Full bathrooms":"fullBathrooms", "Half bathrooms":"halfBathrooms", "Partial bathrooms":"partialBathrooms",
   "Living area (sq ft)":"livingAreaSqFt", "Living area (sqft)":"livingAreaSqFt", "Square feet":"livingAreaSqFt", "Sq ft":"livingAreaSqFt", "Sqft":"livingAreaSqFt", "Living area (sq m)":"livingAreaSqM",
   "Primary living area (sq ft)":"primaryLivingAreaSqFt", "Combined living area (sq ft)":"combinedLivingAreaSqFt",
-  "Garage spaces":"garageSpaces", "Patio":"patio", "Patio & porch":"patio", "Patio and porch":"patio", "Patio/porch":"patio", "Asking price":"askingPrice", "Currency":"currency",
+  "Garage spaces":"garageSpaces", "Asking price":"askingPrice", "Currency":"currency",
   "Listing status":"listingStatus", "Status":"listingStatus", "Listing event ID":"listingEventId", "MLS namespace":"mlsNamespace",
   "MLS ID":"mlsId", "MLS number":"mlsId", "MLS #":"mlsId", "Effective date":"effectiveDate", "Dwelling scope":"dwellingScope", "Property scope":"propertyScope", "Property type":"propertyType", "Home type":"propertyType", "Unit ID":"unitId", "Unit":"unitId", "Apartment":"unitId", "Apt":"unitId", "Parcel namespace":"parcelNamespace", "Parcel ID":"parcelId", "APN":"parcelId"
 };
@@ -121,21 +124,22 @@ function lineFields(body: string, html: boolean): {key:string;value:unknown;loca
         const m=/^\s*((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)\s*(beds?|bedrooms?|baths?|bathrooms?|sq\.?\s*ft\.?|sqft|square feet|garage spaces?)\s*$/i.exec(part[0]);
         if(!m)return null;
         const unit=m[2].toLowerCase();
-        const key=unit.startsWith("bed")?"bedrooms":unit.startsWith("bath")?"bathrooms":unit.startsWith("garage")?"garageSpaces":"livingAreaSqFt";
+        const headline=lines.length===1&&parts.length>=2;
+        const key=unit.startsWith("bed")?(headline?"listingBedrooms":"bedrooms"):unit.startsWith("bath")?(headline?"listingBathrooms":"bathrooms"):unit.startsWith("garage")?"garageSpaces":headline?"listingArea":"livingAreaSqFt";
         return {key,value:m[1],locator:{kind:"text-span" as const,start:line.offset+part.index!,end:line.offset+part.index!+part[0].length}};
       });
       if(compact.length&&compact.every(r=>r!==null)){rows.push(...compact.filter(r=>r!==null));continue;}
     }
     if (colon < 0 || !value) {
       const fragment=line.text.trim();
-      const key=marketValue(fragment)!==null?"listingStatus":explicitPatio(fragment)!==undefined&&/\bpatio\b/i.test(fragment)?"patio":"";
+      const key=marketValue(fragment)!==null?"listingStatus":"";
       if (fragment) rows.push({key,value:fragment,locator:{kind:"text-span" as const,start:line.offset,end:line.offset+line.text.length}});
       continue;
     }
     const label = line.text.slice(0,colon).trim();
     const match=Object.keys(labels).find(l=>l.toLowerCase()===label.toLowerCase());
     const key = match ? labels[match] : "";
-    const normalizedValue=key==="livingAreaSqFt"||key==="primaryLivingAreaSqFt"||key==="combinedLivingAreaSqFt"?value.replace(/\s*(?:sq\.?\s*ft\.?|sqft|square feet)$/i,""):value;
+    const normalizedValue=key==="livingAreaSqFt"||key==="primaryLivingAreaSqFt"||key==="combinedLivingAreaSqFt"||key==="listingArea"?value.replace(/\s*(?:sq\.?\s*ft\.?|sqft|square feet)$/i,""):value;
     rows.push({key,value:normalizedValue,locator:{kind:"text-span" as const,start:line.offset+colon+1,end:line.offset+line.text.length}});
   }
   return rows;

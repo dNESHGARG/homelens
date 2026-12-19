@@ -1,3 +1,4 @@
+import {assessment} from "./fixtures/assessments.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity } from "../packages/application/src/workspace-state.ts";
@@ -9,7 +10,7 @@ const reviewedAt="2026-12-18T18:00:00.000Z";
 const source=(id,publisher="Fixture")=>({publisher,recordId:id,url:"https://example.org/homes/"+encodeURIComponent(id),observedAt:reviewedAt});
 const claim=(id,key,value,category="feature",publisher="Fixture")=>({key,label:key,value,category,qualifier:"reported",source:source(id,publisher)});
 const property=(i,patio)=>({address:"Synthetic home "+i,city:"Oakland",state:"CA",source:source(String(i)),bedrooms:4,bathrooms:3,squareFeet:2100,garageSpaces:2,
-  dossier:{claims:[claim(String(i),"listingStatus","for sale","market"),...(patio===undefined?[]:[{...claim(String(i),"patio",patio),sourceText:"Explicit source patio observation"}])]}});
+  dossier:{claims:[claim(String(i),"listingStatus","for sale","market"),...(patio===undefined?[]:[assessment(source(String(i)),criteria[1],patio?"supports":"refutes","Explicit source patio observation")])]}});
 const criteria=[{id:"beds",field:"bedrooms",comparison:"at-least",threshold:3,userText:"Beds",target:"3",importance:"must"},
  {id:"patio",field:"qualitative",comparison:"requires-verification",userText:"Patio",target:"Has a patio",importance:"must"}];
 const input=properties=>({properties,criteria,reviewedAt});
@@ -23,8 +24,8 @@ test("canonical state round trip preserves evidence, ordering, provenance and ca
  assert.equal(state.records[sourceIdentity(raw.properties[0].source)].dossier.claims,undefined);
  assert.equal(state.observations[sourceIdentity(raw.properties[0].source)].length,2);
  assert.deepEqual(selectWorkspaceInput(state),raw);
- const clone=selectWorkspaceInput(state);clone.properties[0].dossier.claims[1].value=false;
- assert.equal(selectWorkspaceInput(state).properties[0].dossier.claims[1].value,true);
+ const clone=selectWorkspaceInput(state);clone.properties[0].dossier.claims[1].assessment.polarity="refutes";
+ assert.equal(selectWorkspaceInput(state).properties[0].dossier.claims[1].assessment.polarity,"supports");
  assert.notEqual(sourceIdentity({publisher:"A:B",recordId:"C"}),sourceIdentity({publisher:"A",recordId:"B:C"}));
 });
 
@@ -80,7 +81,7 @@ test("deck-only, negative and conflicting reports never become supported patios;
  assert.equal(detail("2").status,"contradicted");
  assert.equal(detail("3").reportStatus,"source-reported-support");
  assert.equal(detail("3").status,"verified");
- s=revise(s,[{type:"attach-evidence",propertySourceId:"3",propertyPublisher:"Fixture",claim:claim("3","patio",false,"feature","Other source")}]);
+ s=revise(s,[{type:"attach-evidence",propertySourceId:"3",propertyPublisher:"Fixture",claim:assessment(source("3"),criteria[1],"refutes","No patio.")}]);
  assert.equal(detail("3").status,"conflicting");assert.equal(detail("3").reportStatus,"conflicting-reports");
  assert.equal(detail("3").evidence.length,2);
  assert.equal(s.decisionView.counts.eligible,0);
@@ -101,8 +102,8 @@ test("generic patio report cannot establish a compound patio requirement",()=>{
  data.criteria=[...criteria.slice(0,1),{...criteria[1],userText:"Covered patio with garden",target:"Covered patio with garden"}];
  const s=payload(startHomeWorkspace(data));
  const detail=s.results[0].decision.criteria.find(c=>c.criterion.id==="patio");
- assert.equal(detail.reportStatus,"descriptive-report");assert.equal(detail.status,"unknown");
- assert.equal(detail.evidence.length,0);assert.equal(detail.featureReports.length,1);
+ assert.equal(detail.reportStatus,undefined);assert.equal(detail.status,"unknown");
+ assert.equal(detail.evidence.length,0);assert.equal(detail.featureReports,undefined);
 });
 
 test("audit regression: US asking amount defaults to USD; exact attributed enrichment is atomic and non-destructive",()=>{
@@ -130,7 +131,7 @@ test("audit regression: keep combined room counts, exclude proposed project from
  assert.deepEqual(s.decisionView.groups["proposed-or-land-only"],[sourceIdentity(project.source)]);
  const actual=s.results.find(r=>r.decision.property.sourceId==="1");
  assert.equal(actual.dwelling.combinedBedrooms.value,4);assert.equal(actual.dwelling.combinedBathrooms.value,3);
- assert.equal(actual.decision.criteria[0].status,"unknown");
+ assert.equal(actual.decision.criteria[0].status,"verified");assert.match(actual.decision.criteria[0].caveat,/combined buildings/);
  const plan=s.results.find(r=>r.decision.property.sourceId==="2");
  assert.equal(plan.eligibility,"excluded");assert.equal(plan.livingArea,null);
  assert.equal(plan.decision.criteria[0].status,"unknown");
@@ -141,14 +142,12 @@ test("audit regression: attributed patio text supports fit, not physical verific
  const p=property(1);const raw=claim("1","patio","Patio");
  p.dossier.claims.push(raw);
  let s=payload(startHomeWorkspace(input([p]),true));
- assert.equal(s.results[0].decision.criteria[1].reportStatus,"source-reported-support");
- assert.equal(s.results[0].decision.criteria[1].status,"verified");
+ assert.equal(s.results[0].decision.criteria[1].status,"unknown");
  assert.equal(s.handoffWarnings[0].claimKey,"patio");
- s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:{...raw,value:true,sourceText:"Patio & porch: Patio"}}]);
+ s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture",propertySourceId:"1",claim:assessment(source("1"),criteria[1],"supports","Patio & porch: Patio")}]);
  assert.equal(s.results[0].decision.criteria[1].reportStatus,"source-reported-support");
  assert.equal(s.results[0].decision.criteria[1].status,"verified");
- assert.equal(s.properties[0].dossier.claims.filter(c=>c.key==="patio").length,2);
- assert.equal(s.handoffWarnings.length,0);
+ assert.equal(s.properties[0].dossier.claims.filter(c=>c.key==="patio"||c.assessment).length,2);
 });
 
 test("an amount-only report with another listing's currency is not resolved",async()=>{
@@ -213,7 +212,7 @@ test("HL-020 unreported discovery and dropped known fields remain explicitly par
 test("HL-020 live regression: nonempty default gallery, canonical prose and exact warning data",async()=>{
  const {chooseGalleryGroup}=await import("../packages/application/src/decision-view.ts");
  const a=property(1), b=property(2);
- a.dossier.claims=[claim("1","listingStatus","Active","market"),claim("1","askingPrice",2400000,"price"),claim("1","patio","Patio")];
+ a.dossier.claims=[claim("1","listingStatus","Active","market"),claim("1","askingPrice",2400000,"price"),assessment(source("1"),criteria[1],"supports","Patio"),claim("1","patio","Patio")];
  b.dossier.claims=[claim("2","listingStatus","For sale","market"),claim("2","listingStatus","Sold","market","Another publisher"),claim("2","askingPrice",1295000,"price")];
  const r=submitHomeSearch(input([a,b]));const s=payload(r);
  assert.equal(s.decisionView.counts.recommended,0);
@@ -269,7 +268,7 @@ test("HL-020 latest audit: listed price alias preserved, combined floor area sep
  assert.equal(second.askingPrice.amount,899000);
  assert.deepEqual(s.properties[0].dossier.claims.find(c=>c.key==="price"),ask);
  assert.equal(groupReportedPrices([ask]).purchase.length,1);
- assert.equal(first.eligibility,"eligible"); assert.equal(second.eligibility,"needs-verification");
+ assert.equal(first.eligibility,"eligible"); assert.equal(second.eligibility,"eligible");
  assert.equal(second.dwelling.combinedArea.value,2802); assert.equal(second.livingArea,null);
  assert.match(dwellingDescription(second.dwelling),/2,802 sq ft; main residence: 3 bedrooms · 3 bathrooms · living area unknown/);
  assert.match(r.content[0].text,/USD 900000/); assert.match(s.decisionView.presentation.explanations.find(x=>x.address===b.address).dwellingDescription,/2,802 sq ft/);
@@ -293,8 +292,8 @@ test("generic price is not guessed, combined area units and disagreement remain 
  assert.equal(dwellingContext([area,{...area,value:2900}]).combinedArea.value,null);
 });
 
-test("exact same-record structured Boolean supports ordinary features; subjective features cannot establish fit",()=>{
- const p=property(1);p.dossier.claims.push(claim("1","patio",true),{...claim("1","sunset view",true),sourceText:"Sunset view"});
+test("bound source assessment supports fit; unbound feature has no polarity",()=>{
+ const p=property(1);p.dossier.claims.push(assessment(source("1"),criteria[1],"supports","Patio: yes"),{...claim("1","sunset view",true),sourceText:"Sunset view"});
  const s=payload(submitHomeSearch({...input([p]),criteria:[criteria[1],{...criteria[1],id:"sunset view",userText:"sunset view",target:"sunset view"}]}));
  assert.deepEqual(s.results[0].decision.criteria.map(c=>c.status),["verified","unknown"]);
 });

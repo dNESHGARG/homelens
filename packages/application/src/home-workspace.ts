@@ -1,3 +1,4 @@
+import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { reconcileEvidence } from "./evidence-reconciliation.ts";
@@ -5,7 +6,6 @@ import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
-import { normalizePropertyCriterion } from "./property-decision.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
@@ -51,7 +51,7 @@ function output(id: string, workspace: Workspace) {
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
-  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries,workspace.state.rawEvidence);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -84,7 +84,7 @@ function output(id: string, workspace: Workspace) {
         propertyPublisher: property.source.publisher,
         criterionId: detail.criterion.id,
         evidenceCollected: (property.dossier?.claims ?? [])
-          .filter(claim => claim.key === detail.criterion.id || detail.featureReports?.some(report=>report.key===claim.key && report.source.provider===claim.source.publisher && report.source.recordId===claim.source.recordId))
+          .filter(claim => claim.assessment ? assessmentKey(claim.assessment)===criterionAssessmentKey(detail.criterion) : claim.key === detail.criterion.id || detail.featureReports?.some(report=>report.key===claim.key && report.source.provider===claim.source.publisher && report.source.recordId===claim.source.recordId))
           .map(claim => ({
             value: claim.value,
             qualifier: claim.qualifier,
@@ -311,7 +311,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
+  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
     revision: 1, attempts: [], phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
@@ -329,7 +329,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
+  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
     revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);
@@ -530,6 +530,10 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       if (!property) throw new Error("Unknown property for investigation evidence");
       const existing = property.dossier?.claims ?? [];
       if (existing.some(c => c.key === operation.claim.key &&
+          (!c.assessment || !operation.claim.assessment ||
+            (assessmentKey(c.assessment)===assessmentKey(operation.claim.assessment) &&
+              c.assessment.polarity===operation.claim.assessment.polarity &&
+              c.sourceText===operation.claim.sourceText && c.qualifier===operation.claim.qualifier)) &&
           c.source.publisher === operation.claim.source.publisher &&
           c.source.recordId === operation.claim.source.recordId &&
           c.source.url === operation.claim.source.url &&
