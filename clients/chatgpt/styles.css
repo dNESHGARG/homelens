@@ -447,3 +447,8 @@ body:not(.workspace-ready) .top{margin-bottom:0}
 .investigation-task>span{font-size:12px;font-weight:650}
 .investigation-task>p.helper{margin:0;font-size:11px;line-height:1.4}
 .investigation-panel .discovery-audit-body>strong{font-size:12px}
+
+/* Canonical explorer: a compact source link rather than a blank photo block. */
+.property-carousel .property-media.property-media-compact{height:auto;min-height:42px}
+.property-carousel .property-media-compact .property-photo-placeholder{padding:7px 10px;gap:3px}
+@media(max-width:760px){.property-carousel .property-card{flex-basis:100%;max-width:100%}}

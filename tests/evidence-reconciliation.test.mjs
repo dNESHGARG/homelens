@@ -94,10 +94,50 @@ test("possible duplicate without scope can veto opposing current statuses withou
 test("later raw append adds conflict on same revisioned workspace without replacing source claims",()=>{
  const a=prop(0),b=prop(1);
  const s=submit([a,b]);
- assert.equal(s.decisionView.counts.recommended,2);
+ assert.equal(s.decisionView.counts.recommended,1);
+ assert.equal(s.results.length,2);
+ assert.equal(s.propertyResults.length,1);
  const next=refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"append-raw-evidence",entries:[raw(b,"b","Listing status: Off market")]}]}).structuredContent;
  assert.equal(next.decisionView.counts.recommended,0);
  assert.equal(next.workspace.revision,s.workspace.revision+1);
  assert.deepEqual(next.properties,s.properties);
  assert.deepEqual(getHomeWorkspace({sessionId:next.workspace.sessionId}).structuredContent,next);
+});
+
+test("canonical projection uses one stable property key, complete membership and identical summary/order across input ordering",()=>{
+ const a=prop(0), b=prop(1), c=prop(2); c.address="20 Synthetic Rd";
+ const s=submit([a,b,c]), t=submit([c,b,a]);
+ assert.equal(s.results.length,3); assert.equal(s.propertyResults.length,2);
+ assert.equal(s.decisionView.counts.resolvedProperties,2);assert.equal(s.decisionView.counts.unresolvedIdentities,0);
+ assert.equal(s.decisionView.counts.recommended,2);assert.equal(s.decisionView.counts.deduplicatedHomes,null);
+ assert.deepEqual(s.decisionView,t.decisionView);
+ const group=s.propertyResults.find(x=>x.canonicalProperty.sourceRecordIds.length===2);
+ assert.equal(group.canonicalProperty.status,"resolved-reported");
+ assert.ok(s.decisionView.groups.recommended.includes(group.canonicalProperty.id));
+ assert.equal(new Set(s.propertyResults.flatMap(x=>x.canonicalProperty.sourceRecordIds)).size,3);
+ assert.equal(s.decisionSummary.text.split("12 Synthetic Rd").length,2);
+});
+test("separate historical event cannot become the current card or transfer its price or other facts",()=>{
+ const a=prop(0,"For sale","current","2026-11-01"),b=prop(1,"Sold","historical","2020-01-01");
+ b.dossier.claims.push(claim(b,"askingPrice",800000,"price",{units:"USD"}));
+ const s=submit([a,b]);assert.equal(s.propertyResults.length,1);
+ assert.equal(s.propertyResults[0].source.recordId,a.source.recordId);
+ assert.equal(s.propertyResults[0].askingPrice.amount,null);
+ assert.equal(s.decisionView.counts.recommended,1);assert.equal(s.decisionView.groups.sold.length,0);
+ assert.equal(s.results.length,2);
+});
+test("ambiguous addresses stay separate and are never counted as distinct resolved homes",()=>{
+ const a=prop(0,"For sale",null,undefined,"unknown"),b=prop(1,"For sale",null,undefined,"unknown");
+ const s=submit([a,b]);assert.equal(s.propertyResults.length,2);
+ assert.equal(s.decisionView.counts.resolvedProperties,0);assert.equal(s.decisionView.counts.unresolvedIdentities,2);
+ assert.equal(s.decisionView.counts.deduplicatedHomes,null);
+ assert.ok(s.propertyResults.every(r=>r.canonicalProperty.status==="unresolved"));
+});
+test("appending a compatible second source keeps the resolved card key and initial source record",()=>{
+ const a=prop(0),b=prop(1);const s=submit([a]);
+ const next=refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"append-discovery",properties:[b],candidates:[],passes:[]}]}).structuredContent;
+ assert.equal(next.propertyResults.length,1);assert.equal(next.results.length,2);
+ assert.equal(next.propertyResults[0].canonicalProperty.id,s.propertyResults[0].canonicalProperty.id);
+ assert.equal(next.workspace.revision,s.workspace.revision+1);
+ assert.deepEqual(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.propertyResults,next.propertyResults);
 });

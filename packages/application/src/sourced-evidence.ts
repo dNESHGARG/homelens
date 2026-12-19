@@ -1,3 +1,4 @@
+import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
 import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
@@ -351,13 +352,14 @@ export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExten
 ]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
 
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
-export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>) {
+export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>) {
   const data = accumulatedRankingInputSchema.parse(input);
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
-  const guards=suppliedGuards??reconcileEvidence(data,[],resolvePropertyIdentity(data.properties,[])).guards;
+  const identity=suppliedIdentity??resolvePropertyIdentity(data.properties,[]);
+  const guards=suppliedGuards??reconcileEvidence(data,[],identity).guards;
   const decisions = data.properties.map(item => {
     const record = toRecord(item);
     const scope=dwellingContext(item.dossier?.claims ?? []);
@@ -426,25 +428,26 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   });
   projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
   const audit = summarizeDiscovery(data.properties,data.discoveryAudit);
-  const projection = buildDecisionView(projectedResults,data.transactionIntent);
+  const propertyResults=canonicalPropertyResults(projectedResults,identity);
+  const projection = buildDecisionView(propertyResults,data.transactionIntent);
   const decisionView = {...projection, counts:{...projection.counts,
     discovered:audit.discovered, handedOff: data.properties.length,
     distinctSourceIdentities: data.properties.length,
     // Source identity validation prevents exact duplicate records, not cross-publisher home dedup.
-    deduplicatedHomes:null
+    deduplicatedHomes:null, resolvedProperties:identity.resolvedGroupCount, unresolvedIdentities:identity.unresolvedRecordCount
   }};
   const recommendations = (decisionView.orders["best-match"] ?? []).map(id =>
-    projectedResults.find(r=>decisionIdentity(r)===id)!);
+    propertyResults.find(r=>decisionIdentity(r)===id)!);
   const text = [
     decisionView.presentation.summary,
     "Use ONLY these canonical recommended source-reported opportunities for the default shortlist: " +
       (recommendations.map(r=>r.decision.property.address+" ("+r.eligibility+")").join("; ") || "none") +
       ". Other records remain accessible in the primary market/fit groups. Do not claim visible or rendered cards without actual widget observation.",
     decisionView.policy,
-    "HomeLens ranked " + results.length + " caller-supplied properties using immutable source observations.",
+    "HomeLens evaluated " + propertyResults.length + " candidates from " + results.length + " source records; " + identity.resolvedGroupCount + " resolved property groups and " + identity.unresolvedRecordCount + " unresolved identities. Unique market-home total unknown.",
     "Eligibility is separate from preference fit. Percentages represent the fraction of configured preference weight supported by supplied source evidence, NOT confidence or probability.",
     "Source URLs were not fetched or verified by HomeLens. Active sale/rental availability remains unknown.",
-    ...results.map((result, index) =>
+    ...propertyResults.map((result, index) =>
       (index + 1) + ". " + result.decision.property.address + " — " + result.eligibility +
       ", preferences " + (result.preferenceFit.percent === null ? "not scored" : result.preferenceFit.percent + "% supported") +
       " (" + result.preferenceFit.unresolvedWeight + " unresolved weight)" +
@@ -462,6 +465,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
         data.discoveryAudit?.candidates ?? [], data.discoveryPasses),
       transactionIntent: data.transactionIntent,
       results: projectedResults,
+      propertyResults,
       decisionView,
       listingAvailability: "unknown" as const,
       limitation: "Caller-supplied observations; HomeLens did not inspect source pages or verify availability."

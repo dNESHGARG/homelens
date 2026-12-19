@@ -22,9 +22,10 @@ export type Candidate = RankedDecision & {
   livingArea: number|null;
   dwelling?: ReturnType<typeof dwellingContext>;
   reconciliationGuard?: ReconciliationGuard;
+  canonicalProperty?: {id:string; status:"resolved-reported"|"unresolved"; sourceRecordIds:string[]; representativeSourceId:string};
 };
-export function decisionIdentity(candidate: Pick<RankedDecision,"decision">): string {
-  return JSON.stringify([candidate.decision.property.provider,candidate.decision.property.sourceId]);
+export function decisionIdentity(candidate: Pick<RankedDecision,"decision"> & Pick<Candidate,"canonicalProperty">): string {
+  return candidate.canonicalProperty?.id ?? JSON.stringify([candidate.decision.property.provider,candidate.decision.property.sourceId]);
 }
 export function primaryGroup(candidate: Candidate): PrimaryGroup {
   if(candidate.dwelling?.scope==="proposed-or-land-only") return "proposed-or-land-only";
@@ -128,7 +129,7 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
   const recommendedEligible=recommended.filter(c=>c.eligibility==="eligible").length;
   const headline=recommended.length
     ? recommended.length+" recommended source-reported "+(recommended.length===1?"opportunity":"opportunities")+"; "+recommendedEligible+" with all mandatory requirements supported, "+(recommended.length-recommendedEligible)+" requiring further evidence."
-    : "No recommended source-reported opportunities yet. "+candidates.length+" saved "+(candidates.length===1?"record remains":"records remain")+" available for review.";
+    : "No recommended source-reported opportunities yet. "+candidates.length+" saved "+(candidates.length===1?"candidate remains":"candidates remain")+" available for review.";
   const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
   const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?(x.eligibility==="needs-verification"?"Source-reported candidate requiring verification":"Recommended source-reported opportunity"):"Saved alternative, not recommended")+
       (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+x.askingPrice.amount+"; currency unknown"):"")+
@@ -143,6 +144,6 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
     counts:{evaluated:candidates.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
       needsVerification:candidates.filter(c=>c.eligibility==="needs-verification").length,
       recommended:recommended.length,rendered:null,visibleAfterFilter:null},
-    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity recency, then stable source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
+    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity recency, then stable property or unresolved source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
   };
 }

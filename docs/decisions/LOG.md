@@ -101,3 +101,6 @@ Owner approved moving on after synthetic HL-022 live acceptance and merging #56.
 
 ### HL-024 reconciliation policy and input coverage gate
 Owner approved #57 merge and promoted ordinary discovery handoff #55 to P0. Keep distinct explicit dated historical events, retain uncertain and conflicting current evidence, never order by crawl time. Allow only compatible same-event fully dated forward transitions; negative guards veto recommendations or value/fit support, no source fact replacement or implicit cross-source upgrades.
+
+### HL-025 — canonical candidate projection
+Owner approved #58 merge and proceeding to #52. Rank one conservative representative for each resolved property, keep unresolved records separately labeled, and use the same canonical property IDs for group/order/summary and widget. Preserve source records and event history; do not create a synthetic composite with facts from different events. Native ChatGPT discovery variability is separately tracked in #55; controlled replay validates deterministic processing, not search coverage.

@@ -16,3 +16,5 @@ New host changes should not require changes to ChatGPT-specific code. A shared c
 
 ## v1 acceptance
 Demonstrate in ChatGPT first. Document Claude compatibility as architected unless separately verified.
+## Property explorer projection (HL-025 planned)
+[HomeLens UX brief](../product/EXPLORER_UX.md) applies the owner-supplied discovery UI reference to a distinct property-oriented explorer. Client consumes canonical property projection, facet counts and sort semantics; no separate status or ranking interpretation. Facet visibility state is local; requirement edits persist via typed revision operations. Responsive grid/list with narrow inline fallback, progressive detail and source links. Do not copy another product’s design or imply durable saved searches.

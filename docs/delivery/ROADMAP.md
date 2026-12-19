@@ -404,4 +404,4 @@ HL-018–020 merged in #45; #41/#43 superseded. HL-021 merged in #54, HL-022 can
 
 HL-022 merged in #56 after explicit synthetic live extraction passed; HL-023 candidate introduces conservative property and listing identity diagnostics before reconciliation. #55 remains separate; pricing narrative divergence recorded on #52.
 
-HL-023 merged in #57. HL-024 candidate applies conservative reconciliation and negative guards. #55 ordinary raw/identity handoff is now an explicit P0 end-to-end acceptance blocker; remains open independently of #51–52 development.
+HL-023 merged in #57. HL-024 merged in #58; HL-025 candidate applies canonical property projection with source drilldown and conservative representative selection. #55 ordinary raw/identity handoff is now an explicit P0 end-to-end acceptance blocker; remains open independently of #51–52 development.
