@@ -51,3 +51,5 @@ Owner approved #57 merge at 6254e43 after 51/51 source membership audit; #55 pro
 
 ## HL-025 development handoff (2026-12-18 PT)
 Owner approved #58 squash merge at ef834db. #55 expanded with native ChatGPT same-prompt variation and status/price handoff observations; remains P0. HL-025 #52 candidate adds canonical grouped cards and ranking plus source record drilldown; original source decisions remain for audit, no positive cross-source field promotion. 212 tests passed, typecheck, widget build and packaging passed. Live host and layout acceptance pending; no claim of complete market coverage.
+
+HL-027 supplier routing follow-up (on PR #59): dedicated optional supplier-selection skill; native-only fallback, authorized complementary suppliers, explicit restriction, no named supplier suggestions. Direct MCP search contract carries matching routing rules. Live host adherence and raw/identity handoff under #55 still open; other HL-025 acceptance issues are unchanged.

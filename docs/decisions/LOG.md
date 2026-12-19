@@ -104,3 +104,6 @@ Owner approved #57 merge and promoted ordinary discovery handoff #55 to P0. Keep
 
 ### HL-025 — canonical candidate projection
 Owner approved #58 merge and proceeding to #52. Rank one conservative representative for each resolved property, keep unresolved records separately labeled, and use the same canonical property IDs for group/order/summary and widget. Preserve source records and event history; do not create a synthetic composite with facts from different events. Native ChatGPT discovery variability is separately tracked in #55; controlled replay validates deterministic processing, not search coverage.
+
+### HL-027 — separate optional supplier selection
+Owner requested a dedicated skill to choose other suppliers only when available, otherwise rely on ChatGPT discovery. Remove named supplier suggestions from ordinary search instructions; use one bundled supplier-selection skill plus direct-MCP fallback policy. Explicit source restrictions win. Keep one HomeLens workspace and source-attributed input contract; no automatic supplier installation or direct API integration. Live with/without-supplier behavior remains unverified.
