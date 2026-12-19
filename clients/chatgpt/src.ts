@@ -1111,9 +1111,9 @@ function renderRanking(): void {
       if (lastAttempt) row.append(element("p", "helper",
         lastAttempt.outcome === "not-found" ? "Previous check: no corroborating evidence found" :
           "Previous check: source unavailable"));
-      row.append(element("p", "helper", "Next: " + (gap.detail.nextAction ?? "Seek attributable evidence")));
-      if (plan.some(task => sameResearchIdentity(task, gap)))
-        row.append(element("span", "research-stat", "Priority check"));
+      row.append(element("p", "helper",
+        (plan.some(task => sameResearchIdentity(task, gap)) ? "Recommended next check: " : "Next: ") +
+        (gap.detail.nextAction ?? "Seek attributable evidence")));
       propertyGroup.append(row);
       }
       const id=keyFor(group[0]),cluster=clusters.get(id);
@@ -1134,7 +1134,7 @@ function renderRanking(): void {
     investigationBody.append(element("p","helper",marketAudit.warnings.length+" records have unresolved market status or transaction; "+(marketAudit.counts.missing??0)+" lack status claims."));
     for(const task of plan.filter(t=>t.criterionId===MARKET_STATUS_RESEARCH_ID)){
       const row=element("div","investigation-task");
-      row.append(element("strong","",task.propertyAddress+" · Listing availability"),element("p","helper",task.reason),element("span","research-stat","Priority check"));
+      row.append(element("strong","",task.propertyAddress+" · Listing availability"),element("p","helper","Recommended next check: "+task.reason));
       investigationBody.append(row);
     }
   }
