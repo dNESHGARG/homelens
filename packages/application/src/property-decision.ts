@@ -1,5 +1,5 @@
 import type { ThresholdReport } from "./evidence-reconciliation.ts";
-import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio } from "./claim-semantics.ts";
+import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio, reportedPatio } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
 import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
@@ -135,17 +135,17 @@ export function evaluatePropertyDecision(
       const exactPresence = !!exactFeature;
       const current = reports.filter(r=>r.qualifier === "reported" || r.qualifier === "conflicting");
       const polarity=(r:typeof current[number])=>typeof r.value==="boolean"?r.value:
-        key==="patio"&&r.sourceText?.trim()?explicitPatio(r.value):undefined;
+        key==="patio"&&(r.sourceText?.trim()||r.sameRecordStructured)?reportedPatio(r.value):undefined;
       const supports = exactPresence && current.some(r=>polarity(r) === true && r.qualifier === "reported");
       const refutes = exactPresence && current.some(r=>polarity(r) === false && r.qualifier === "reported");
-      const wordingConflict=key==="patio"&&exactPresence&&current.some(r=>{const wording=explicitPatio(r.sourceText);const value=polarity(r);return wording!==undefined&&value!==undefined&&wording!==value;});
+      const wordingConflict=key==="patio"&&exactPresence&&current.some(r=>{const wording=typeof r.value==="boolean"?explicitPatio(r.sourceText):reportedPatio(r.sourceText);const value=polarity(r);return wording!==undefined&&value!==undefined&&wording!==value;});
       const conflicting = wordingConflict || reconciledConflicts.includes(conflictKey) || (supports && refutes) || (exactPresence && current.some(r=>r.qualifier === "conflicting"));
       const reportStatus = conflicting ? "conflicting-reports" as const :
         supports ? "source-reported-support" as const : refutes ? "source-reported-refutation" as const :
         reports.length ? "descriptive-report" as const : undefined;
       // Only explicit, attributable presence of ordinary physical features can
       // establish discovery fit. Subjective, compound and availability checks cannot.
-      const directReport=(r:typeof current[number])=>!!r.sourceText?.trim()||(r.sameRecordStructured===true&&typeof r.value==="boolean");
+      const directReport=(r:typeof current[number])=>!!r.sourceText?.trim()||(r.sameRecordStructured===true&&(typeof r.value==="boolean"||key==="patio"&&reportedPatio(r.value)!==undefined));
       const direct = !conflicting && isOrdinaryFeature(key)
         && exactPresence && current.some(r=>polarity(r)!==undefined && r.qualifier==="reported" && directReport(r));
       const observations: ClaimObservation[] = current
@@ -157,7 +157,7 @@ export function evaluatePropertyDecision(
       if (reports.length||conflicting) {
         details.push({criterion, status:conflicting ? "conflicting" : direct && supports ? "verified" : direct && refutes ? "contradicted" : "unknown", reportStatus, featureReports:reports,
           evidence:observations, explanation:conflicting ? "Conflicting attributed feature reports; independent verification outstanding" :
-            reportStatus === "source-reported-support" ? (current.some(r=>polarity(r)===true&&r.qualifier==="reported"&&r.sourceText?.trim())?"Source reports this feature; independent verification outstanding":"Structured source report; original wording not supplied; independent verification outstanding") :
+            reportStatus === "source-reported-support" ? (current.some(r=>polarity(r)===true&&r.qualifier==="reported"&&r.sourceText?.trim())?"Source reports this feature; confirm during an on-site visit":"Source reports this feature; confirm during an on-site visit (original wording not supplied)") :
             reportStatus === "source-reported-refutation" ? "Source reports feature absent; independent verification outstanding" :
             "Attributed descriptive evidence retained; independent verification outstanding",
           ...(direct ? {} : {nextAction:"Reconcile attributed evidence for " + criterion.userText})});

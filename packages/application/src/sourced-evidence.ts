@@ -58,7 +58,8 @@ const dossierSchema = z.object({
 export const suppliedSourcePropertySchema = z.object({
   address: z.string().trim().min(1).max(300).describe("Source-reported street address, with exact unit if present; full US address including city/state/ZIP is accepted."),
   city: z.string().trim().min(1).max(100),
-  state: z.string().regex(/^[A-Z]{2}$/),
+  state: z.enum(["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"], {error:"HomeLens supports US home searches only; provide a US state code."}),
+  country: z.literal("US",{error:"HomeLens supports US home searches only."}).optional(),
   source: sourceSchema,
   identity: z.object({
     propertyScope: z.enum(["single-home","individual-unit","multi-unit","land","proposed-construction","unknown"]).describe("Source-established scope; explicit single-family property type supports single-home, never infer from bare address.").optional(),
@@ -180,7 +181,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], extraction:
       const sameRecord=sourceIdentity(c.source)===sourceIdentity(input.source)&&c.source.url===input.source.url&&c.source.observedAt===input.source.observedAt;
       const key=reportedFeatureKey(c,sameRecord);
       return key?[{key, label:c.label, value:c.value, qualifier:c.qualifier, sourceText:c.sourceText,
-        ...(typeof c.value==="boolean"&&sameRecord?{sameRecordStructured:true}:{}),
+        ...(sameRecord?{sameRecordStructured:true}:{}),
         source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}}]:[];
     }),...rawFeatures],
     ...(numericSourceConflicts(input).length ? {quality: {
@@ -461,7 +462,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     const breakdown=reportedBreakdown(property);
     const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
     return {...result, dwelling, opportunity: opportunities.get(key)!,
-      askingPrice:guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown" as const,amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims ?? []),
+      askingPrice:guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown" as const,amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims ?? [],true),
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
       livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : sameRecordNumeric(property,"squareFeet") ?? null};
   });

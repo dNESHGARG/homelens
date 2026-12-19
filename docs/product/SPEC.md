@@ -31,6 +31,7 @@
 - Must / Good to have / Not needed governs eligibility and scoring. User-provided preference weight is optional, finite, nonnegative, and independent of mandatory status.
 
 ### Evidence and availability
+- Attributed listing descriptions referencing an ordinary amenity (e.g. a patio) support discovery fit in green with an on-site confirmation note; not independent verification. Clearly conditional, negated, nearby, alternative and compound claims remain unresolved or contradicted.
 - Attribute observations include publisher, source-record identity and observation time. Source URLs are traceable pointers, not proof that the server fetched the page.
 - Property/unit identities must not be conflated. Invalid identities are excluded; unknown or conflicting claims cannot become confirmed matches.
 - Distinguish retrieval time, provider update time and separately verified status; never fabricate missing timestamps.
@@ -52,6 +53,7 @@
 - The user can understand why a home's ranking changed and which facts were not established.
 
 ### Cost handling
+- US-only search scope (buy, rent and off-market); reject explicitly international requests. A missing asking-price currency defaults to USD for a US property, visibly labeled as an assumption, respecting explicit currency and contradictions. Original source values are immutable.
 - For rental affordability, distinguish advertised rent, required monthly charges, optional charges, one-time fees, annual fees and missing mandatory costs. Annualized comparisons must be labeled and agree between cards/tables.
 - Unknown mandatory fees prevent a guaranteed all-in-budget conclusion. Never interpret omission as zero.
 

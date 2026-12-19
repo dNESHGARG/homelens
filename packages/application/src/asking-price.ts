@@ -10,6 +10,7 @@ export type ResolvedAsk = {
   status: "resolved" | "unknown" | "conflicting";
   amount: number | null; currency: string | null;
   reportedDisplay?: string;
+  currencyAssumed?: boolean;
   effectiveDate: string | null; source: PriceClaim["source"] | null;
   reason: string;
 };
@@ -27,8 +28,23 @@ export function reportedPriceAmount(value: unknown, units?:string): number|null 
     if(v.endsWith(" "+currency))v=v.slice(0,-4).trim();
     if(currency==="USD"&&v.startsWith("$"))v=v.slice(1).trim();
   }
+  if(!currency && v.startsWith("$"))v=v.slice(1).trim(); // retain displayed amount without inferring USD
   if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))return null;
   const n=Number(v.replaceAll(",",""));return Number.isFinite(n)&&n>0?n:null;
+}
+
+/** US-only workspace default; do not rewrite the original observation or
+ * override an explicitly reported currency. Conflicting exact source wording
+ * or explicit foreign-currency wording blocks the default. */
+export function usAskingCurrency(claim:Pick<PriceClaim,"value"|"units"|"sourceText">):string|undefined {
+  if(claim.units && claim.units!=="$")return claim.units;
+  const amount=reportedPriceAmount(claim.value,"USD");
+  if(amount===null)return undefined;
+  const wording=claim.sourceText?.trim();
+  if(wording && /(?:\b(?:CAD|AUD|NZD|EUR|GBP|JPY|MXN|CNY|HKD|SGD|INR)\b|[€£¥₹])/i.test(wording))return undefined;
+  const quoted=wording && /^\$[\d,.]+$/.test(wording)?reportedPriceAmount(wording):undefined;
+  if(quoted!==undefined&&quoted!==amount)return undefined;
+  return "USD";
 }
 
 /** An explicit currency enrichment of the exact prior observation, not a
@@ -41,12 +57,15 @@ export function enrichesAskingCurrency(older:PriceClaim,newer:PriceClaim):boolea
     older.source.url===newer.source.url && older.source.observedAt===newer.source.observedAt &&
     older.effectiveDate===newer.effectiveDate && older.listingEventId===newer.listingEventId;
 }
-export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
+export function resolveAskingPrice(claims: readonly PriceClaim[], usOnly=false): ResolvedAsk {
   const unresolved = (status: "unknown"|"conflicting", reason: string): ResolvedAsk =>
     ({status, amount:null, currency:null, effectiveDate:null, source:null, reason});
   const asking = claims.filter(isAskingPrice).map(c=>({...c,value:reportedPriceAmount(c.value,c.units)??c.value}));
   const candidatesReported = asking.filter(c => c.qualifier === "reported" || c.qualifier === "conflicting");
-  const reports = candidatesReported.filter(c=>!candidatesReported.some(other=>enrichesAskingCurrency(c,other)));
+  const reports = candidatesReported.filter(c=>!candidatesReported.some(other=>enrichesAskingCurrency(c,other))).map(c=>{
+    const units=usOnly?usAskingCurrency(c):c.units;
+    return {...c,units,value:reportedPriceAmount(c.value,units)??c.value,currencyAssumed:usOnly&&(!c.units||c.units==="$")&&units==="USD"};
+  });
   if (!reports.length) return unresolved("unknown","No non-historical asking price reported");
   if (reports.some(c => c.qualifier === "conflicting"))
     return unresolved("conflicting","Explicitly conflicting asking-price report");
@@ -63,7 +82,8 @@ export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
       // Exact displayed symbol is useful even when the ISO currency is absent.
       // Do not infer USD or use the result in value arithmetic.
       const dollar=reports.some(c=>{
-        const text=c.sourceText?.trim()??"";
+        const original=claims.find(o=>o.source===c.source&&o.key===c.key&&o.qualifier===c.qualifier&&reportedPriceAmount(o.value,o.units)===amount);
+        const text=c.sourceText?.trim()??(typeof original?.value==="string"?original.value.trim():"");
         return /^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)&&Number(text.slice(1).replaceAll(",",""))===amount;
       });
       return {...unresolved("unknown","Reported amount; currency not supplied — not comparable"),amount,
@@ -89,10 +109,12 @@ export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
   }
   const chosen = [...candidates].sort((a,b)=>
     (b.effectiveDate ?? "").localeCompare(a.effectiveDate ?? "") ||
+    Number(a.currencyAssumed)-Number(b.currencyAssumed) ||
     b.source.observedAt.localeCompare(a.source.observedAt) ||
     a.source.publisher.localeCompare(b.source.publisher) ||
     a.source.recordId.localeCompare(b.source.recordId) ||
     a.source.url.localeCompare(b.source.url))[0];
   return {status:"resolved", amount:chosen.value as number,currency:chosen.units!.trim().toUpperCase(),
-    effectiveDate:chosen.effectiveDate ?? null, source:chosen.source, reason};
+    effectiveDate:chosen.effectiveDate ?? null, source:chosen.source,
+    ...(chosen.currencyAssumed?{currencyAssumed:true}:{}), reason:reason+(chosen.currencyAssumed?"; USD assumed for US listing":"")};
 }
