@@ -27,6 +27,7 @@
 ### Criteria
 - Preserve original requirement text and stable IDs; do not silently relax or replace criteria.
 - Numeric requirements may use at-least/at-most thresholds against sourced numeric fields.
+- Named listing-reported views (specific bridges, skyline, common natural views) support independent simple view criteria with an on-site sightline confirmation note. Generic views do not establish particular landmarks.
 - Qualitative and relational requirements (e.g., Bay Bridge visible from a west-facing patio; step-free entrance-to-primary-bedroom route) remain unverified unless evidence supports the *whole relationship*. A generic listing description must not be treated as physical verification.
 - Must / Good to have / Not needed governs eligibility and scoring. User-provided preference weight is optional, finite, nonnegative, and independent of mandatory status.
 

@@ -206,3 +206,47 @@ test("US scope, explicit currencies, broad patio references and on-site caveat",
  assert.throws(()=>submit([{...a,state:"ON"}]),/US|state/i);
  assert.throws(()=>submit([{...a,country:"CA"}]),/US/i);
 });
+
+test("real MCP: separate named view criteria supported by exact listing description; generic views, conditions and contradictions remain distinct",async()=>{
+ const time="2026-12-18T19:00:00Z";
+ const server=createHomeLensServer(),client=new Client({name:"hl055-views",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(properties,criteria,extra={})=>{const r=await client.callTool({name:"submit_home_search",arguments:{properties,criteria,reviewedAt:time,...extra}});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const viewCriteria=["Bay Bridge","Golden Gate Bridge","San Francisco skyline"].map((name,i)=>({id:"v"+i,field:"qualitative",comparison:"requires-verification",userText:name,target:name,importance:"must"}));
+  const a=property("a");a.country="US";a.identity={propertyScope:"single-home"};
+  const views=claim(a.source,"viewDescription","San Francisco skyline, Bay Bridge, Golden Gate Bridge","other",{sourceText:"San Francisco skyline, Bay Bridge, Golden Gate Bridge"});
+  a.dossier.claims.push(views);
+  let s=await call([a],viewCriteria,{discoveryAudit:{candidates:[{address:a.address,publisher:a.source.publisher,recordId:a.source.recordId,discoveredFields:["address","country","viewDescription"]}]}});
+  assert.equal(s.decisionView.counts.recommended,1);
+  assert.equal(s.results[0].decision.criteria.every(c=>c.status==="verified"&&c.criterion.field==="viewDescription"&&/on-site/.test(c.explanation)),true);
+  assert.equal(s.properties[0].country,"US");
+  assert.deepEqual(s.discoveryAudit.candidates[0].missingFields,[]);
+  const compound={...viewCriteria[0],userText:"Bay Bridge view from the patio",target:"Bay Bridge view from the patio"};
+  assert.equal((await call([a],[compound])).results[0].decision.criteria[0].status,"unknown");
+  for(const wording of ["Panoramic bay views","Near the Bay Bridge","Potential Golden Gate Bridge views","Bay Bridge or Golden Gate Bridge"]){
+   views.value=wording;views.sourceText=wording;
+   s=await call([a],viewCriteria);
+   assert.equal(s.results[0].decision.criteria.every(c=>c.status==="unknown"),true,wording);
+  }
+  views.value="Partial Bay Bridge view";views.sourceText=views.value;
+  assert.equal((await call([a],viewCriteria)).results[0].decision.criteria[0].status,"verified");
+  views.value="Bay Bridge";views.sourceText="Near the Bay Bridge";
+  assert.equal((await call([a],viewCriteria)).results[0].decision.criteria[0].status,"unknown");
+  views.value="No Bay Bridge view; Golden Gate Bridge and SF skyline";views.sourceText=views.value;
+  s=await call([a],viewCriteria);
+  assert.deepEqual(s.results[0].decision.criteria.map(c=>c.status),["contradicted","verified","verified"]);
+  views.value="Bay Bridge";views.sourceText="No Bay Bridge view";s=await call([a],viewCriteria);
+  assert.equal(s.results[0].decision.criteria[0].status,"conflicting");
+  views.value="Bay Bridge";views.sourceText="Bay Bridge";views.qualifier="historical";
+  assert.equal((await call([a],viewCriteria)).results[0].decision.criteria[0].status,"unknown");
+  views.qualifier="reported";a.viewClaim="Golden Gate Bridge and SF skyline";
+  const b=property("b",a.address,"Synthetic B");b.identity={propertyScope:"single-home"};
+  b.dossier.claims.push(claim(b.source,"viewDescription","No Bay Bridge view","feature"));
+  s=await call([a,b],viewCriteria);
+  assert.equal(s.propertyResults.length,1);
+  assert.equal(s.results.every(r=>r.decision.criteria[0].status==="conflicting"),true);
+  assert.equal(s.decisionView.counts.recommended,0);
+ }finally{await client.close();await server.close();}
+});
