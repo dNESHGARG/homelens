@@ -98,3 +98,6 @@ Owner approved separating ordinary-search handoff (#55) from validated ingestion
 
 ### HL-023 conservative scoped identity
 Owner approved moving on after synthetic HL-022 live acceptance and merging #56. Require explicit unit or single-home scope at a compatible street/locality, never bare-address merging; veto conflicting parcel/location evidence. Keep namespaced listing events, unresolved associations and original sources separate. Do not promote grouped observations to ranking until reconciliation and canonical decision projection.
+
+### HL-024 reconciliation policy and input coverage gate
+Owner approved #57 merge and promoted ordinary discovery handoff #55 to P0. Keep distinct explicit dated historical events, retain uncertain and conflicting current evidence, never order by crawl time. Allow only compatible same-event fully dated forward transitions; negative guards veto recommendations or value/fit support, no source fact replacement or implicit cross-source upgrades.

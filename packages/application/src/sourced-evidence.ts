@@ -1,3 +1,5 @@
+import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
+import { resolvePropertyIdentity } from "./property-identity.ts";
 import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
@@ -349,12 +351,13 @@ export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExten
 ]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
 
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
-export function buildRankedSourcedProperties(input: SourcedRankingInput) {
+export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>) {
   const data = accumulatedRankingInputSchema.parse(input);
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
   if (!data.transactionIntentConfirmedByUser) data.transactionIntent = "buy";
   const criteria = data.criteria as PropertyCriterion[];
+  const guards=suppliedGuards??reconcileEvidence(data,[],resolvePropertyIdentity(data.properties,[])).guards;
   const decisions = data.properties.map(item => {
     const record = toRecord(item);
     const scope=dwellingContext(item.dossier?.claims ?? []);
@@ -366,7 +369,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
         assessment:{...decision.assessment,confirmed:false},
         dataWarnings:[...decision.dataWarnings,"Source describes proposed project or land only, not established existing home"]};
     }
-    return evaluatePropertyDecision(record, criteria, data.reviewedAt);
+    return evaluatePropertyDecision(record, criteria, data.reviewedAt,guards[sourceIdentity(item.source)]?.physicalFields);
   });
   const ranked = rankPropertyDecisions(decisions, criteria);
   const byIdentity = new Map(data.properties.map(item => [sourceIdentity(item.source), item]));
@@ -387,10 +390,15 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   const eligibilityRank: Record<string,number> = {
     eligible: 0, "needs-verification": 1, "known-mismatch": 2, excluded: 3
   };
-  const opportunities = new Map(data.properties.map(p => [
-    sourceIdentity(p.source),
-    sourceReportedOpportunity(p, data.transactionIntent, data.reviewedAt)
-  ]));
+  const opportunities = new Map(data.properties.map(p => {
+    const id=sourceIdentity(p.source), opportunity=sourceReportedOpportunity(p,data.transactionIntent,data.reviewedAt), guard=guards[id];
+    if(guard?.marketBlock){
+      const conflict=guard.marketBlock==="conflicting"||opportunity.status==="conflicting";
+      return [id,{...opportunity,status:conflict?"conflicting" as const:"unknown" as const,actionable:false,
+        diagnostic:conflict?"conflicting" as const:"unknown-value" as const,statusRank:3}] as const;
+    }
+    return [id,opportunity] as const;
+  }));
   results.sort((a,b) => {
     const base = eligibilityRank[a.eligibility] - eligibilityRank[b.eligibility] ||
       (b.preferenceFit.percent ?? -1) - (a.preferenceFit.percent ?? -1);
@@ -404,14 +412,16 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput) {
   const projectedResults = results.map(result => {
     const key = decisionIdentity(result);
     const property = byIdentity.get(key)!;
-    const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "));
+    const guard=guards[key];
+    const disputedArea = numericSourceConflicts(property).some(conflict => conflict.startsWith("squareFeet "))||!!guard?.physicalFields.includes("squareFeet");
     const conflicts=numericSourceConflicts(property);
     const primary=Object.fromEntries((["bedrooms","bathrooms","squareFeet"] as const).map(field=>[
-      field, result.decision.classification==="excluded" || conflicts.some(c=>c.startsWith(field+" ")) ||
+      field, result.decision.classification==="excluded" || guard?.physicalFields.includes(field) || conflicts.some(c=>c.startsWith(field+" ")) ||
       result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : property[field]??null]));
     const dwelling=dwellingContext(property.dossier?.claims ?? [],primary);
     return {...result, dwelling, opportunity: opportunities.get(key)!,
-      askingPrice:resolveAskingPrice(property.dossier?.claims ?? []),
+      askingPrice:guard?.priceBlocked?{status:guard.priceBlockStatus??"unknown" as const,amount:null,currency:null,effectiveDate:null,source:null,reason:"Cross-source price unresolved or superseded; retained observations not comparable"}:resolveAskingPrice(property.dossier?.claims ?? []),
+      ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
       livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : property.squareFeet ?? null};
   });
   projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
