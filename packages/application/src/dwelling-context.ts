@@ -21,7 +21,16 @@ export function dwellingContext(claims:readonly Claim[],primary: {bedrooms?:numb
     const values=[...new Set(valid.map(c=>c.value as number))];
     return {value:values.length===1 && valid.length===evidence.length && !evidence.some(c=>c.qualifier==="conflicting")?values[0]:null,evidence};
   };
-  return {scope:projectEvidence.length?"proposed-or-land-only" as const:"not-established" as const,
+  // Full and half counts are separate reported dimensions. Never fabricate
+  // a total from a full-only count or round a source-stated fractional total.
+  const bathCount=(field:string)=>{
+    const evidence=reports.filter(c=>c.category==="physical"&&key(c.key)===field);
+    const valid=evidence.filter(c=>typeof c.value==="number"&&Number.isInteger(c.value)&&c.value>=0&&c.qualifier==="reported");
+    const values=[...new Set(valid.map(c=>c.value as number))];
+    return valid.length===evidence.length&&values.length===1?values[0]:null;
+  };
+  const fullBathrooms=bathCount("fullbathrooms"),halfBathrooms=bathCount("halfbathrooms");
+  return {fullBathrooms,halfBathrooms,scope:projectEvidence.length?"proposed-or-land-only" as const:"not-established" as const,
     projectEvidence,combinedBedrooms:combined("combinedBedrooms"),combinedBathrooms:combined("combinedBathrooms"),combinedArea:combined("combinedArea"), primary};
 }
 

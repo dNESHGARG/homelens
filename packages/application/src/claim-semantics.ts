@@ -8,8 +8,15 @@ export function claimSemantic(claim:ClaimKey):string|null {
     if (["listingstatus","marketstatus"].includes(key) || (claim.category==="market" && key==="status")) return "listingStatus";
     if (["statusconflict","listingstatusconflict","marketstatusconflict"].includes(key)) return "statusConflict";
   }
-  if (["price","other"].includes(claim.category) && (["askingprice","listprice","listingprice"].includes(key) ||
-      (key==="price" && ["listedprice","askingprice","listprice","listingprice"].includes(semanticKey(claim.label??""))))) return "askingPrice";
+  // The host may use an explicit price label with a generic key or different
+  // non-rental category. An exact label is evidence of semantics, not an
+  // inferred value; do not override a contradictory historical/cost key.
+  const askingKeys=["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"];
+  const label=semanticKey(claim.label??"");
+  const nonAsk=/(sold|saleprice|previous|prior|original|historic|estimate|valuation|tax|fee|rent|deposit|cost|hoa|assessment|reduction|per|persqft)/;
+  if (["price","other","market"].includes(claim.category) &&
+      !nonAsk.test(key) && !nonAsk.test(label) &&
+      (askingKeys.includes(key)||askingKeys.includes(label))) return "askingPrice";
   if (["price","rental"].includes(claim.category) && ["monthlyrent","advertisedrent","baserent"].includes(key)) return "monthlyRent";
   if (claim.category==="physical") {
     const fields:Record<string,string>={bedrooms:"bedrooms",bathrooms:"bathrooms",squarefeet:"squareFeet",livingarea:"squareFeet",sqft:"squareFeet",

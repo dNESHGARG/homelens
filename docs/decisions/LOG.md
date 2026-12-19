@@ -110,3 +110,5 @@ Owner requested a dedicated skill to choose other suppliers only when available,
 
 ### HL-025 live corrections
 Group missing requirements per property/source identity without dropping individual research evidence. Compact visible criteria and remove duplicate property brief. Strict explicit asking-price aliases and exact numeric text are normalized in derived views, never mutate dossier claims, infer currency or promote historical sale/fee. Same-record current typed numeric fields can fill omissions, distinct contradictory physical reports remain unresolved. Reported status aliases preserve historical qualifiers. The canonical revision is the sole source of displayed facts; live host adherence remains a release gate.
+
+HL-025 follow-up: exact Listed price label/key recognized even when the caller category is market/other; contradictory cost/history semantics remain excluded. Preserve stated count, full and half bathrooms as distinct dimensions, not an inferred total.

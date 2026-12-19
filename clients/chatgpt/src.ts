@@ -674,7 +674,9 @@ function renderRanking(): void {
       const facts=result.dwelling?.primary;
       if(facts){
         const labels=[facts.bedrooms!=null?facts.bedrooms+" beds":null,
-          facts.bathrooms!=null?facts.bathrooms+" baths":null,
+          facts.bathrooms!=null?(result.dwelling?.fullBathrooms===facts.bathrooms
+            ? facts.bathrooms+" full baths"+(result.dwelling?.halfBathrooms!=null?" + "+result.dwelling.halfBathrooms+" half":" (total not established)")
+            : facts.bathrooms+" baths"+(result.dwelling?.fullBathrooms!=null?" ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":"")+")":"")):null,
           facts.squareFeet!=null?facts.squareFeet.toLocaleString("en-US")+" sq ft":null,
           facts.garageSpaces!=null?facts.garageSpaces+" garage spaces":null].filter(Boolean);
         if(labels.length)content.append(element("p","property-facts",labels.join(" · ")));
@@ -1029,7 +1031,7 @@ function renderRanking(): void {
   if (unresolved.length) {
     for (const group of groupResearchChecks(unresolved)) {
       const propertyGroup = element("details", "discovery-audit-candidate");
-      propertyGroup.append(element("summary", "", group[0].propertyAddress + " · " + group.length + " checks"));
+      propertyGroup.append(element("summary", "", group[0].propertyAddress + " · " + group.length + (group.length===1?" check":" checks")));
       for (const gap of group) {
       const row = element("div", "investigation-task");
       row.append(element("strong", "", gap.detail.criterion.userText));

@@ -102,6 +102,8 @@ function explainCandidate(candidate:Candidate) {
   return {id:decisionIdentity(candidate),address:candidate.decision.property.address,group,eligibility:candidate.eligibility,
     marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,
     dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
+    physicalFacts:candidate.dwelling?.primary??null,
+    fullBathrooms:candidate.dwelling?.fullBathrooms??null,halfBathrooms:candidate.dwelling?.halfBathrooms??null,
     sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
 }
 
@@ -133,6 +135,14 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
   const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
   const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?(x.eligibility==="needs-verification"?"Source-reported candidate requiring verification":"Recommended source-reported opportunity"):"Saved alternative, not recommended")+
       (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+x.askingPrice.amount+"; currency unknown"):"")+
+      (x.physicalFacts?"; "+[
+        x.physicalFacts.bedrooms!=null?x.physicalFacts.bedrooms+" beds":null,
+        x.physicalFacts.bathrooms!=null?(x.fullBathrooms===x.physicalFacts.bathrooms
+          ?x.fullBathrooms+" full baths"+(x.halfBathrooms!=null?" and "+x.halfBathrooms+" half baths":"; total bathroom count not established")
+          :x.physicalFacts.bathrooms+" stated baths"):null,
+        x.physicalFacts.squareFeet!=null?x.physicalFacts.squareFeet+" sq ft":null,
+        x.physicalFacts.garageSpaces!=null?x.physicalFacts.garageSpaces+" garage spaces":null
+      ].filter(Boolean).join(", "):"")+
       (x.reasons.length?": "+x.reasons.map(r=>r.message).join(" "):"; all mandatory criteria supported by supplied evidence.") +
       (x.sourceSupportedFeatures.length?" Listing-reported: "+x.sourceSupportedFeatures.join(", ")+"; not independently verified.":"") +
       (x.dwellingDescription?" "+x.dwellingDescription+".":"") ),

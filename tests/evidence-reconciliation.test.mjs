@@ -171,3 +171,25 @@ test("listed-for-rent, coming-soon and removed status preserve conservative disp
   assert.equal(s.handoffWarnings.length,0);
  }
 });
+
+test("explicit Listed price key and label variants resolve without treating sale, fee or historical claims as current asks",()=>{
+ const a=prop(0,"For sale",null,undefined,"unknown");
+ for(const [key,category,label] of [["listedPrice","price","Listed price"],["listing_amount","other","Listed price"],["listPrice","market","Listed price"]]){
+   a.dossier.claims=[claim(a,"listingStatus","For sale","market"),claim(a,key,1234000,category,{label,units:"USD"})];
+   const s=submit([a]);
+   assert.equal(result(s,a).askingPrice.amount,1234000);
+   assert.match(s.decisionSummary.text,/1234000/);
+ }
+ for(const [key,label] of [["soldPrice","Listed price"],["price","Sold price"],["hoaFee","Listed price"],["previousListPrice","Listed price"]]){
+   a.dossier.claims=[claim(a,key,1234000,"price",{label,units:"USD"})];
+   assert.equal(result(submit([a]),a).askingPrice.amount,null);
+ }
+});
+test("canonical summary separates stated full baths from unsupported total",()=>{
+ const a=prop(0,"For sale",null,undefined,"unknown");
+ a.dossier.claims.push(claim(a,"fullBathrooms",3,"physical"));
+ const s=submit([a]);const r=result(s,a);
+ assert.equal(r.dwelling.fullBathrooms,3);
+ assert.equal(r.dwelling.halfBathrooms,null);
+ assert.match(s.decisionSummary.text,/3 full baths; total bathroom count not established/);
+});
