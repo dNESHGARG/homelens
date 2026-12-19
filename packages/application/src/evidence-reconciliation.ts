@@ -1,8 +1,8 @@
 import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
-import { bathroomBreakdown } from "./bathroom-counts.ts";
+import { bathroomBreakdown, bathroomCountKey, bathroomCountValue } from "./bathroom-counts.ts";
 import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPatio, reportedFeatureKey, isViewClaim, viewAssertions, simpleFeatureCriterion, simpleViewCriterion } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -101,27 +101,19 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     for(const field of ["bedrooms","bathrooms","squareFeet","garageSpaces"] as const){
       if(p[field]!==undefined)add({key:keyMap[field]??field,value:p[field]!,unit:field==="squareFeet"?"sqft":"count",scope:"primary-dwelling",qualifier:"reported",source:p.source,locator:{kind:"structured-field",field}});
     }
-    if(p.viewClaim)for(const v of viewAssertions(p.viewClaim))add({key:"feature:view:"+v.key,value:v.value,qualifier:v.conflicting?"conflicting":"reported",scope:"primary-dwelling",source:p.source,locator:{kind:"structured-field",field:"viewClaim"}});
     (p.dossier?.claims??[]).forEach((claim,index)=>{
       if(claim.assessment){
         if(sameAssessmentRecord(claim.source,p.source)&&(claim.assessment.polarity!=="unknown"||claim.qualifier==="conflicting")){
           const observation={value:claim.assessment.polarity==="unknown"?"unknown":claim.assessment.polarity==="supports",
             qualifier:claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim" as const,index}};
           add({key:"feature:"+assessmentKey(claim.assessment),...observation});
-          // Compare exact simple legacy assertions only for conflict detection.
-          // Never translate a compound assessment into independent features.
-          const feature=simpleFeatureCriterion({...claim.assessment,id:claim.assessment.criterionId}),view=simpleViewCriterion(claim.assessment);
-          if(feature||view)add({key:"feature:"+(feature??"view:"+view),...observation});
+
         }
         return;
       }
       let key=claimSemantic(claim)??"";
-      const sameRecord=sourceIdentity(claim.source)===sourceRecordId&&claim.source.url===p.source.url&&claim.source.observedAt===p.source.observedAt;
-      if(sameRecord&&isViewClaim(claim))for(const v of viewAssertions(claim.value,claim.sourceText))add({key:"feature:view:"+v.key,value:v.value,qualifier:claim.qualifier==="reported"&&v.conflicting?"conflicting":claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim",index}});
-      const feature=reportedFeatureKey(claim,sameRecord);
       if(isMarketStatusClaim(claim)||isUnknownMarketStatusKey(claim))key="listingStatus";
-      else if(feature&&(typeof claim.value==="boolean"||feature==="patio"&&reportedPatio(claim.value)!==undefined))key="feature:"+feature;
-      else if(claim.category==="physical"&&["fullbathrooms","halfbathrooms","partialbathrooms"].includes(claim.key.toLowerCase().replace(/[^a-z]/g,"")))key=({fullbathrooms:"fullBathrooms",halfbathrooms:"halfBathrooms",partialbathrooms:"partialBathrooms"} as Record<string,string>)[claim.key.toLowerCase().replace(/[^a-z]/g,"")];
+      else if(bathroomCountKey(claim))key=bathroomCountKey(claim)!;
       key=keyMap[key]??key;
       if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
       const resolvedEventId=selectedEvent(eventRefs.filter(e=>e.references.some(r=>r.sourceRecordId===sourceRecordId&&r.claimIndex===index)));
@@ -133,7 +125,7 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       let unit=(key==="askingPrice"?usAskingCurrency(claim):claim.units)?.trim().toUpperCase();
       if(key==="livingArea"||key==="combinedArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
       else if(physicalKeys.has(key))unit=unit===undefined||/^(COUNT|BEDS|BEDROOMS|BATHS|BATHROOMS|SPACES)$/.test(unit)?"count":unit;
-      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:key==="feature:patio"?reportedPatio(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
+      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:bathroomCountKey(claim)?bathroomCountValue(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
         qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":claimSemantic(claim)==="statusConflict"?"explicit-conflict":undefined,locator:{kind:"claim",index}});
     });
     for(const evidenceId of record.evidenceIds){
@@ -143,7 +135,6 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       const eventId=selectedEvent(rawCandidates.get(evidenceId)??[]);
       e.observations.forEach(o=>{
         let key=o.key;
-        if(key==="patio")key="feature:patio";
         if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
         add({key,value:o.value,unit:key==="askingPrice"||key==="monthlyRent"?currencies.length===1?String(currencies[0]):key==="askingPrice"&&!currencies.length?usAskingCurrency({value:o.value}):undefined:o.unit,
           scope:physicalKeys.has(key)||key.startsWith("feature:")?o.scope&&o.scope!=="unspecified"?o.scope:scopes.length===1?String(scopes[0]):"unspecified":undefined,

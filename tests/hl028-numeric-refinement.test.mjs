@@ -1,3 +1,4 @@
+import {assessment} from "./fixtures/assessments.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
@@ -8,7 +9,7 @@ const property=(publisher,id)=>{
  const source={publisher,recordId:id,url:"https://example.org/"+id,observedAt:time};
  const claim=(key,value,category,extra={})=>({key,label:key,value,category,qualifier:"reported",source,...extra});
  return {source,address:"100 Synthetic Fixture Rd",city:"Example City",state:"CA",identity:{propertyScope:"single-home"},bedrooms:4,bathrooms:3,squareFeet:3006,garageSpaces:2,
- dossier:{claims:[claim("listingStatus","For sale","market"),claim("patio",true,"feature",{sourceText:"Enjoy morning coffee on the patio"}),claim("askingPrice",1725000,"price",{units:"USD"})]}};
+ dossier:{claims:[claim("listingStatus","For sale","market"),assessment(claim("patio",true,"feature").source,{id:"patio",userText:"Patio",target:"Has a patio"},"supports","Enjoy morning coffee on the patio"),claim("askingPrice",1725000,"price",{units:"USD"})]}};
 };
 const manual={id:"address",userText:"100 Synthetic Fixture Rd",target:"100 Synthetic Fixture Rd",field:"qualitative",comparison:"requires-verification",importance:"must"};
 const numeric=(id,field,threshold,importance="must")=>({id,field,comparison:"at-least",threshold,importance,userText:id,target:String(threshold)});

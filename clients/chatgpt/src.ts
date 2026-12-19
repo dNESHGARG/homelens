@@ -1,7 +1,8 @@
+import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
 import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
-import { MARKET_STATUS_RESEARCH_ID, featureKey, isOrdinaryFeature } from "../../packages/application/src/claim-semantics.ts";
+import { MARKET_STATUS_RESEARCH_ID } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
-import { groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
+import { groupReportedCosts, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
 import { groupResearchChecks, relatedRecordClusters } from "./property-evidence.ts";
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
@@ -26,7 +27,7 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; sourceText?: string; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
@@ -177,7 +178,7 @@ function renderCriteria(): void {
 function renderSummary(): void {
   search.city = city.value.trim();
   const chips = [
-    (search.transaction === "buy" ? "Buying" : search.transaction === "rent" ? "Renting" : "Buy or rent") + " · " + (search.city || "Choose location"),
+    (search.transaction === "buy" ? "Buying" : search.transaction === "rent" ? "Renting" : "Buy or rent") + " · " + (search.city || (ranking ? "Multiple locations" : "Choose location")),
     search.criteria.filter(item => item.importance === "must").length + " must-haves",
     search.criteria.filter(item => item.importance === "prefer").length + " preferences"
   ];
@@ -295,6 +296,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
 function rankCriterionLabel(criterion: RankCriterion): string {
   const number = criterion.threshold?.toLocaleString("en-US");
   const compare = criterion.comparison === "at-most" ? "At most " : "At least ";
+  if(number!==undefined&&criterion.field==="askingPrice")return "Purchase price "+compare.toLowerCase()+"$"+number;
   const numericLabels: Record<string,string> = {
     bedrooms: "bedrooms", bathrooms: "bathrooms", squareFeet: "sq ft living area",
     garageSpaces: "garage spaces", lotSize: "sq ft lot", yearBuilt: "year built"
@@ -500,8 +502,7 @@ function renderRanking(): void {
     const claims = property?.dossier?.claims ?? [];
     const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
     const prices = [...purchasePrices, ...rentalPrices];
-    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category) &&
-      !(claim.category==="feature" && isOrdinaryFeature(claim.key) && result.decision.criteria.some(d=>featureKey(d.criterion.id)===featureKey(claim.key))));
+    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category) && !claim.assessment);
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
       if ((claim.category === "price" || claim.category === "rental") &&
@@ -713,20 +714,6 @@ function renderRanking(): void {
         information.append(element("span", "property-checklist-status", presentation.label));
         if (detail.reportStatus || detail.exactValueUnresolved) information.append(element("span", "property-checklist-note",
           detail.explanation));
-        if (!detail.reportStatus && (detail.status === "unknown" || detail.status === "conflicting") &&
-            /patio/i.test(detail.criterion.userText + " " + detail.criterion.target)) {
-          const corroboration = ranking.sourceCorroboration?.find(entry =>
-            entry.propertySourceId === result.decision.property.sourceId &&
-            entry.propertyPublisher === result.decision.property.provider &&
-            entry.criterionId === detail.criterion.id);
-          if (corroboration?.distinctPublishers || hasPositiveFeatureReport(claims, "patio")) {
-            const note = corroboration?.distinctPublishers
-              ? "Reported by " + corroboration.distinctPublishers + " publisher" +
-                (corroboration.distinctPublishers === 1 ? "" : "s") + "; not independently verified."
-              : "Listing reports a patio; not independently verified.";
-            information.append(element("span", "property-checklist-note", note));
-          }
-        }
         row.append(icon, information);
         items.append(row);
       }
@@ -781,8 +768,7 @@ function renderRanking(): void {
         const row = element("p", "helper", title + ": " + textLabel +
           " · not independently verified");
         const matchingClaims = claims.filter(claim =>
-          claim.key === entry.criterionId || claim.key.toLowerCase() ===
-          title.toLowerCase());
+          claim.assessment ? !!criterion && assessmentKey(claim.assessment)===criterionAssessmentKey(criterion) : claim.key === entry.criterionId);
         const publisherUrls = new Map<string, string>();
         for (const claim of matchingClaims) {
           if (!publisherUrls.has(claim.source.publisher))
@@ -867,12 +853,12 @@ function renderRanking(): void {
       const claimList = element("div", "dossier-claims");
       claimList.append(element("strong", "", "Other reported property information"));
       for (const claim of claims) {
-        const row = element("p", "", claim.label + ": " + renderClaimValue(claim) +
+        const row = element("p", "", (claim.assessment ? claim.assessment.userText + " (" + claim.assessment.polarity + ")" : claim.label) + ": " + renderClaimValue(claim) +
           " (" + claim.qualifier + ", " + claim.source.publisher + ", " + claim.source.observedAt + ")");
         const link = element("a", "", "Source");
         link.href = claim.source.url; link.target = "_blank"; link.rel = "noopener noreferrer";
         row.append(" · ", link);
-        if (claim.sourceText) row.append(" · Source wording: "+claim.sourceText);
+        if (claim.sourceText && claim.sourceText!==claim.value) row.append(" · Source wording: "+claim.sourceText);
         claimList.append(row);
       }
       body.append(claimList);

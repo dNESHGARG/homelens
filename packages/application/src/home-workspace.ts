@@ -6,7 +6,6 @@ import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
-import { normalizePropertyCriterion } from "./property-decision.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
@@ -52,7 +51,7 @@ function output(id: string, workspace: Workspace) {
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
-  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries,workspace.state.rawEvidence);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -312,7 +311,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
+  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
     revision: 1, attempts: [], phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
@@ -330,7 +329,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
+  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
     revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);

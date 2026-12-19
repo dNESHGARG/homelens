@@ -131,3 +131,9 @@ Owner accepted partial HL-027 live result and approved #61 merge; #55 remains op
 
 ### 2026-12-19 — Open-ended source assessments (HL-027 / #55)
 Replace the host-facing fixed amenity vocabulary with an explicit semantic assessment of the whole user criterion and exact source excerpt. Keep the deterministic decision layer, provenance, record scope and conservative conflicts. Retain old narrow matchers for compatibility; never require another hardcoded feature to support a new user criterion. The host assesses language, not independent verification; tests exercise the handoff, not the host's actual browsing quality.
+
+### 2026-12-19 — Remove obsolete qualitative heuristics (PR #66 follow-up)
+Remove fixed amenity and landmark vocabulary from decision, extraction, reconciliation and widget. Retain unbound claims and source excerpts for review; only host-supplied exact criterion assessments establish qualitative fit. Keep typed field parsing and price/status guards. Handle explicit bathroom breakdown count keys supplied as other-category digit strings without silently accepting an incompatible headline total.
+
+### 2026-12-19 — Purchase price is numeric, not qualitative
+Use typed askingPrice thresholds on the same resolved asking price as the listing card. Preserve unknown/conflicting/non-USD cases, and recompute budget fit on workspace edits without rediscovery. Host must distinguish geography/property type, compound garden evidence, and school assignment versus quality. No independent school rating or commute inference.

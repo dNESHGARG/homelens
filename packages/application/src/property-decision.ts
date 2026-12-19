@@ -1,6 +1,6 @@
+import type { ResolvedAsk } from "./asking-price.ts";
 import { criterionAssessmentKey } from "./qualitative-assessment.ts";
 import type { ThresholdReport } from "./evidence-reconciliation.ts";
-import { featureKey, isOrdinaryFeature, simpleFeatureCriterion, explicitPatio, reportedPatio, simpleViewCriterion } from "./claim-semantics.ts";
 import { assessDecision } from "../../domain/src/evidence.ts";
 import type { ClaimObservation, DecisionAssessment, DecisionCriterion } from "../../domain/src/evidence.ts";
 import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-records.ts";
@@ -11,19 +11,10 @@ import { evaluatePropertyQuality } from "../../data/src/property-quality.ts";
  * A provider's direct structured observation is attributable evidence, not independent verification
  * that the provider's underlying real-world data is correct.
  */
-export type NumericField = "bedrooms" | "bathrooms" | "squareFeet" | "lotSize" | "garageSpaces" | "yearBuilt";
+export type NumericField = "bedrooms" | "bathrooms" | "squareFeet" | "lotSize" | "garageSpaces" | "yearBuilt" | "askingPrice";
 export type PropertyCriterion =
   | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number })
   | (DecisionCriterion & { field: "viewDescription" | "availability" | "qualitative"; comparison: "requires-verification" });
-
-/** The host's enum is a routing hint, not the request's meaning. Repair only
- * unambiguous ordinary presence criteria; never infer compound features. */
-export function normalizePropertyCriterion<T extends PropertyCriterion>(criterion:T):T {
-  if(criterion.comparison!=="requires-verification")return criterion;
-  if(criterion.field!=="qualitative"&&simpleFeatureCriterion(criterion))return {...criterion,field:"qualitative"};
-  if(criterion.field==="qualitative"&&simpleViewCriterion(criterion))return {...criterion,field:"viewDescription"};
-  return criterion;
-}
 
 export interface PropertyCriterionResult {
   criterion: PropertyCriterion;
@@ -74,7 +65,7 @@ function validCriterion(c: PropertyCriterion): void {
       throw new Error("Unsupported verification field");
     return;
   }
-  if (!["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt"].includes(c.field))
+  if (!["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt", "askingPrice"].includes(c.field))
     throw new Error("Unsupported property field");
   if (!Number.isFinite(c.threshold) || c.threshold < 0)
     throw new Error("Invalid criterion threshold");
@@ -85,9 +76,9 @@ export function evaluatePropertyDecision(
   criteria: readonly PropertyCriterion[],
   fetchedAt?: string,
   reconciledConflicts: readonly string[] = [],
-  thresholdReports: Readonly<Record<string,ThresholdReport[]>> = {}
+  thresholdReports: Readonly<Record<string,ThresholdReport[]>> = {},
+  askingPrice?: ResolvedAsk
 ): PropertyDecision {
-  criteria=criteria.map(normalizePropertyCriterion);
   for (const criterion of criteria) validCriterion(criterion);
   const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
   if (!sourceFetchTime) throw new Error("Property must have an explicit fetchedAt timestamp");
@@ -107,8 +98,6 @@ export function evaluatePropertyDecision(
         evidence: [], nextAction: "Verify property identity" });
       continue;
     }
-    const exactFeature=field==="qualitative"?simpleFeatureCriterion(criterion):undefined;
-    const conflictKey=field==="qualitative"?"feature:"+(exactFeature??featureKey(criterion.id)):field;
     if(criterion.comparison!=="requires-verification" && reconciledConflicts.includes(field) && !invalidFields.includes(field)){
       const reports=thresholdReports[field]??[];
       const observations=reports.map(r=>evidenceFor(criterion.field,criterion,{value:r.value,source:{provider:r.source.publisher,recordId:r.source.recordId,observedAt:r.source.observedAt}}));
@@ -119,13 +108,12 @@ export function evaluatePropertyDecision(
         continue;
       }
     }
-    if(reconciledConflicts.includes(conflictKey)&&field!=="qualitative"){
+    if(criterion.comparison!=="requires-verification"&&reconciledConflicts.includes(field)){
       details.push({criterion,status:"conflicting",explanation:"Conflicting or incompatible attributed observations in the resolved property group",
         evidence:[],nextAction:"Reconcile cross-source observations"});
       continue;
     }
     if (criterion.comparison === "requires-verification") {
-      const view=field==="viewDescription"?simpleViewCriterion(criterion):undefined;
       if(field==="qualitative"||field==="viewDescription"){
         const binding=criterionAssessmentKey(criterion);
         const reports=(record.reportedFeatures??[]).filter(r=>r.key===binding&&r.sameRecordStructured&&r.sourceText);
@@ -133,12 +121,7 @@ export function evaluatePropertyDecision(
         const positive=current.some(r=>r.value===true),negative=current.some(r=>r.value===false);
         const groupConflict=reconciledConflicts.includes("feature:"+binding);
         if(reports.length||groupConflict){
-          // Compatibility evidence can veto, but never override an explicit
-          // assessment of the complete criterion (e.g. a patio WITH a view).
-          const legacyKey=view?"view:"+view:exactFeature;
-          const legacy=legacyKey?evaluatePropertyDecision({...record,reportedFeatures:(record.reportedFeatures??[]).filter(r=>!r.key.startsWith("criterion-assessment:"))},[criterion],sourceFetchTime,reconciledConflicts.filter(k=>k!=="feature:"+binding),thresholdReports).criteria[0]:undefined;
-          const conflict=groupConflict||current.some(r=>r.qualifier==="conflicting")||positive&&negative||
-            legacy?.status==="conflicting"||positive&&legacy?.status==="contradicted"||negative&&legacy?.status==="verified";
+          const conflict=groupConflict||current.some(r=>r.qualifier==="conflicting")||positive&&negative;
           const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&typeof r.value==="boolean").map(r=>({
             criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
             explanation:"Listing-reported evidence: "+r.sourceText,
@@ -153,74 +136,12 @@ export function evaluatePropertyDecision(
           continue;
         }
       }
-      if(view){
-        const reports=(record.reportedFeatures??[]).filter(r=>r.key==="view:"+view && r.sameRecordStructured===true &&
-          r.source.provider.trim() && r.source.recordId.trim() && Number.isFinite(Date.parse(r.source.observedAt)) && /^https:\/\//i.test(r.source.url));
-        const current=reports.filter(r=>r.qualifier==="reported"||r.qualifier==="conflicting");
-        const positive=current.some(r=>r.value===true),negative=current.some(r=>r.value===false);
-        const conflict=reconciledConflicts.includes("feature:view:"+view)||current.some(r=>r.qualifier==="conflicting")||positive&&negative;
-        if(conflict||positive||negative){
-          const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&typeof r.value==="boolean").map(r=>({
-            criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
-            explanation:"Listing-reported view; confirm actual sightlines during an on-site visit",
-            source:{provider:r.source.provider,reference:r.source.recordId,observedAt:r.source.observedAt}
-          }));
-          if(!conflict)evidence.push(...observations);
-          details.push({criterion,status:conflict?"conflicting":positive?"verified":"contradicted",
-            reportStatus:conflict?"conflicting-reports":positive?"source-reported-support":"source-reported-refutation",
-            featureReports:reports,evidence:observations,explanation:conflict?"Conflicting listing-reported views; confirm actual sightlines":positive?
-              "Listing reports this view; confirm actual sightlines during an on-site visit":"Listing reports this view is absent",
-            ...(conflict?{nextAction:"Reconcile attributed view reports"}:{})});
-          continue;
-        }
-      }
-      // Match exact normalized source claim keys, never a deck substring or an
-      // unrelated view/availability report. Boolean values are source reports,
-      // not physical inspection; text is retained without inventing polarity.
-      const key = exactFeature??featureKey(criterion.id);
-      const reports = field === "qualitative" ? (record.reportedFeatures ?? []).filter(r =>
-        featureKey(r.key) === key && r.source.provider.trim() &&
-        r.source.recordId.trim() && Number.isFinite(Date.parse(r.source.observedAt)) &&
-        /^https:\/\//i.test(r.source.url)) : [];
-      // A generic "patio" Boolean is not an assertion of a compound request
-      // such as "covered patio with a garden". Preserve that report as context.
-      const exactPresence = !!exactFeature;
-      const current = reports.filter(r=>r.qualifier === "reported" || r.qualifier === "conflicting");
-      const polarity=(r:typeof current[number])=>typeof r.value==="boolean"?r.value:
-        key==="patio"&&(r.sourceText?.trim()||r.sameRecordStructured)?reportedPatio(r.value):undefined;
-      const supports = exactPresence && current.some(r=>polarity(r) === true && r.qualifier === "reported");
-      const refutes = exactPresence && current.some(r=>polarity(r) === false && r.qualifier === "reported");
-      const wordingConflict=key==="patio"&&exactPresence&&current.some(r=>{const wording=typeof r.value==="boolean"?explicitPatio(r.sourceText):reportedPatio(r.sourceText);const value=polarity(r);return wording!==undefined&&value!==undefined&&wording!==value;});
-      const conflicting = wordingConflict || reconciledConflicts.includes(conflictKey) || (supports && refutes) || (exactPresence && current.some(r=>r.qualifier === "conflicting"));
-      const reportStatus = conflicting ? "conflicting-reports" as const :
-        supports ? "source-reported-support" as const : refutes ? "source-reported-refutation" as const :
-        reports.length ? "descriptive-report" as const : undefined;
-      // Only explicit, attributable presence of ordinary physical features can
-      // establish discovery fit. Subjective, compound and availability checks cannot.
-      const directReport=(r:typeof current[number])=>!!r.sourceText?.trim()||(r.sameRecordStructured===true&&(typeof r.value==="boolean"||key==="patio"&&reportedPatio(r.value)!==undefined));
-      const direct = !conflicting && isOrdinaryFeature(key)
-        && exactPresence && current.some(r=>polarity(r)!==undefined && r.qualifier==="reported" && directReport(r));
-      const observations: ClaimObservation[] = current
-        .filter(r=>exactPresence && polarity(r)!==undefined && r.qualifier === "reported")
-        .map(r=>({criterionId:criterion.id, polarity:polarity(r) === true ? "supports" : "refutes",
-          strength:direct && directReport(r) ? "direct" : "inferred", source:{provider:r.source.provider, reference:r.source.recordId, observedAt:r.source.observedAt},
-          explanation:r.label + ": source reports " + String(r.value) + "; independent verification outstanding"}));
-      evidence.push(...observations);
-      if (reports.length||conflicting) {
-        details.push({criterion, status:conflicting ? "conflicting" : direct && supports ? "verified" : direct && refutes ? "contradicted" : "unknown", reportStatus, featureReports:reports,
-          evidence:observations, explanation:conflicting ? "Conflicting attributed feature reports; independent verification outstanding" :
-            reportStatus === "source-reported-support" ? (current.some(r=>polarity(r)===true&&r.qualifier==="reported"&&r.sourceText?.trim())?"Source reports this feature; confirm during an on-site visit":"Source reports this feature; confirm during an on-site visit (original wording not supplied)") :
-            reportStatus === "source-reported-refutation" ? "Source reports feature absent; independent verification outstanding" :
-            "Attributed descriptive evidence retained; independent verification outstanding",
-          ...(direct ? {} : {nextAction:"Reconcile attributed evidence for " + criterion.userText})});
-        continue;
-      }
       details.push({ criterion, status: "unknown",
         explanation: field === "availability"
           ? "A property record does not establish active sale or rental availability"
-          : field === "viewDescription" ? "No attributable listing report establishes this specific view" : "No supported source observation establishes this qualitative requirement",
+          : "No source assessment establishes the complete requirement",
         evidence: [], nextAction: field === "availability"
-          ? "Check an authorized, current listing source" : field === "viewDescription" ? "Verify view with attributed listing evidence or an inspection" : "Collect explicitly attributed evidence for " + criterion.userText });
+          ? "Check an authorized, current listing source" : "Collect explicitly attributed evidence for " + criterion.userText });
       continue;
     }
     // The comparison discriminator narrows the union to quantitative criteria.
@@ -236,6 +157,19 @@ export function evaluatePropertyDecision(
     if (invalidFields.includes(numericField)) {
       details.push({ criterion, status: "unknown", explanation: numericField + " failed validation",
         evidence: [], nextAction: "Verify " + numericField + " from another source" });
+      continue;
+    }
+    if(numericField==="askingPrice"){
+      if(askingPrice?.status!=="resolved"||askingPrice.currency!=="USD"||askingPrice.amount===null||!askingPrice.source){
+        details.push({criterion,status:askingPrice?.status==="conflicting"?"conflicting":"unknown",
+          explanation:askingPrice?.reason??"No comparable source-reported USD purchase price",
+          evidence:[],nextAction:"Confirm current asking price and currency"});
+        continue;
+      }
+      const observation=evidenceFor(numericField,numericCriterion,{value:askingPrice.amount,source:{provider:askingPrice.source.publisher,recordId:askingPrice.source.recordId,observedAt:askingPrice.source.observedAt}});
+      evidence.push(observation);
+      details.push({criterion,status:observation.polarity==="supports"?"verified":"contradicted",actual:askingPrice.amount,
+        evidence:[observation],explanation:"Reported asking price $"+askingPrice.amount.toLocaleString("en-US")+" "+(observation.polarity==="supports"?"meets":"falls outside")+" the purchase-price requirement"+(askingPrice.currencyAssumed?" (USD assumed for US listing)":"")});
       continue;
     }
     const fieldEvidence = record[numericField];

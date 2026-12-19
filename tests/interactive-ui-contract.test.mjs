@@ -85,9 +85,9 @@ test("the widget loads an external stylesheet with a single canonical compact la
   assert.match(src,/Source records found & saved/);
 });
 test("evidence and fees use tested pure classifiers rather than repeated regexes in card UI",()=>{
-  assert.match(src,/import \{ groupReportedCosts, hasPositiveFeatureReport, groupReportedPrices, sameResearchIdentity \}/);
+  assert.match(src,/import \{ groupReportedCosts, groupReportedPrices, sameResearchIdentity \}/);
   assert.match(src,/groupReportedCosts\(claims\)/);
-  assert.match(src,/hasPositiveFeatureReport\(/);
+  assert.doesNotMatch(src,/hasPositiveFeatureReport\(/);
   assert.match(src,/sameResearchIdentity\(/);
   assert.doesNotMatch(src,/const monetaryClaims = claims\.filter/);
   assert.doesNotMatch(src,/const costAmount =/);
@@ -99,7 +99,7 @@ test("ranked cards render named read-only criterion checklist rows with text and
   assert.match(src,/checklistStatus\(detail\.status\)/);
   assert.match(src,/rankCriterionLabel\(detail\.criterion as RankCriterion\)/);
   assert.match(src,/information\.append\(element\("span", "property-checklist-status", presentation\.label\)\)/);
-  assert.match(src,/Listing reports a patio; not independently verified/);
+  assert.doesNotMatch(src,/Listing reports a patio/);
   assert.match(src,/Evidence & source/);
   assert.doesNotMatch(src,/supportedMust \+ " supported"/);
   for (const state of ["supported","unknown","conflicting","contradicted"])

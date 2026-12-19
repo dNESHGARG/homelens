@@ -1,3 +1,4 @@
+import type { ResolvedAsk } from "./asking-price.ts";
 import { evaluatePropertyDecision } from "./property-decision.ts";
 import type { PropertyCriterion, PropertyDecision, PropertyCriterionResult } from "./property-decision.ts";
 import type { PropertyRecord } from "../../data/src/property-records.ts";
@@ -7,6 +8,7 @@ export interface ComparisonCandidate {
   record: PropertyRecord;
   /** Retrieval time is not verification or source-update time. */
   fetchedAt: string;
+  askingPrice?: ResolvedAsk;
 }
 export interface ComparisonCell {
   propertyKey: string;
@@ -54,8 +56,8 @@ export function compareProperties(
   if (new Set(keys).size !== keys.length || keys.some(key => key === ":" || key.endsWith(":")))
     throw new Error("Each property must have a distinct provider and source ID");
   // Each property is evaluated independently with the same criteria and its own fetchedAt.
-  const properties = candidates.map(({ record, fetchedAt }) =>
-    evaluatePropertyDecision(record, criteria, fetchedAt));
+  const properties = candidates.map(({ record, fetchedAt, askingPrice }) =>
+    evaluatePropertyDecision(record, criteria, fetchedAt,[],{},askingPrice));
   const rows: ComparisonRow[] = criteria.map((criterion, index) => ({
     criterion,
     cells: properties.map((decision, propertyIndex) => {

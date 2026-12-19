@@ -90,3 +90,7 @@ Owner approved #64 merge at 23ab618; single-address live acceptance price USD as
 
 ## Generic semantic assessment (HL-027 / #55)
 PR #65 merged by owner approval; this follow-up makes generic criterion-linked source assessments the primary host contract. Exact criterion ID/text/target prevents stale evidence reuse after refinement. Numeric/market status stay typed; legacy feature logic remains compatible. Live ChatGPT acceptance still required, then deployment validation. No new provider requests.
+
+PR #66 follow-up: live screenshot confirms criterionAssessment handoff. Removed feature-specific fallback and widget inference; raw-only features are context, not generic assessments. Explicit bathroom breakdown mismatch is guarded. Host acceptance on updated package remains required.
+
+Live Northern California screenshot follow-up (Dec 19): 21 retained records, no recommendations, $549,000 displayed while $1.75M criterion was qualitative/unknown. Add typed askingPrice threshold using the exact same resolved USD ask (including US default and reconciliation guards); same workspace refinement supported. Main and combined dwelling facts remain separate. Region selection and semantic evidence quality remain host responsibilities; do not infer regional fit from property type or school quality from a school name. Local typecheck, 245 tests and widget build pass; repeat the live prompt on updated #66.

@@ -528,9 +528,9 @@ test("HL-012B distinguishes publisher count from independent physical verificati
   assert.match(multi.qualification,/syndicated/);
   assert.equal(single.level,"single-publisher");
   assert.equal(single.independentlyVerified,false);
-  assert.equal(status(result,"Harbor"),"eligible");
-  assert.equal(status(result,"Girvin"),"eligible");
-  assert.equal(result.investigationPlan.some(x=>x.propertySourceId==="Harbor" && x.criterionId==="patio"),false);
+  assert.equal(status(result,"Harbor"),"needs-verification");
+  assert.equal(status(result,"Girvin"),"needs-verification");
+  assert.equal(result.investigationPlan.some(x=>x.propertySourceId==="Harbor" && x.criterionId==="patio"),true);
 });
 test("HL-012B does not inflate corroboration by counting multiple URLs of one publisher",()=>{
   const input=original();

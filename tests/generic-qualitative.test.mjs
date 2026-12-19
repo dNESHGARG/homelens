@@ -44,8 +44,32 @@ test("real MCP: arbitrary distinct requirements, attributed assertions, unknown 
   const legacy=property("legacy","Legacy publisher"),modern=property("modern","Modern publisher");
   legacy.dossier.claims.push({key:"patio",label:"Patio",category:"feature",value:false,source:legacy.source,qualifier:"reported",sourceText:"No patio."});
   modern.dossier.claims.push(claim(modern,patio,"supports","Private patio."));
-  s=await submit([modern,legacy],[patio]);assert.ok(s.results.every(r=>r.decision.criteria[0].status==="conflicting"));
+  s=await submit([modern,legacy],[patio]);assert.equal(s.results.find(r=>r.source.recordId==="modern").decision.criteria[0].status,"verified");assert.equal(s.results.find(r=>r.source.recordId==="legacy").decision.criteria[0].status,"unknown");
   const bad=property("e");bad.dossier.claims.push({...claim(bad,c,"supports","Source quote"),sourceText:undefined});
   const error=await client.callTool({name:"submit_home_search",arguments:{properties:[bad],criteria:[c],reviewedAt:time}});assert.ok(error.isError);
+ } finally {await client.close();await server.close();}
+});
+
+test("real MCP: budget uses the exact resolved card ask, including assumed USD, and recomputes on refinement",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"budget-assessment",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try {
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const budget={id:"budget",userText:"All I can spend is 1.75 million",target:"$1,750,000",field:"askingPrice",comparison:"at-most",threshold:1750000,importance:"must"};
+  const price=(p,value,units,sourceText)=>({key:"askingPrice",label:"Asking price",category:"price",value,units,sourceText,source:p.source,qualifier:"reported"});
+  const submit=(p)=>call("submit_home_search",{properties:[p],criteria:[budget],reviewedAt:time});
+  const p=property("budget");p.dossier.claims.push(price(p,"$549,000",undefined,"$549,000"));
+  let s=await submit(p);
+  assert.equal(detail(s,"budget").status,"verified");assert.equal(detail(s,"budget").actual,549000);
+  assert.equal(s.decisionView.counts.recommended,1);
+  s=await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"set-numeric-threshold",criterionId:"budget",threshold:500000,userText:"At most $500,000",target:"$500,000"}]});
+  assert.equal(detail(s,"budget").status,"contradicted");
+  const high=property("high");high.dossier.claims.push(price(high,1800000,"USD"));
+  s=await submit(high);assert.equal(detail(s,"budget").status,"contradicted");
+  const foreign=property("foreign");foreign.dossier.claims.push(price(foreign,549000,"CAD"));
+  s=await submit(foreign);assert.equal(detail(s,"budget").status,"unknown");
+  s=await submit(property("missing"));assert.equal(detail(s,"budget").status,"unknown");
+  const conflict=property("conflict");conflict.dossier.claims.push(price(conflict,549000,"USD"),price(conflict,1800000,"USD"));
+  s=await submit(conflict);assert.equal(detail(s,"budget").status,"conflicting");assert.equal(s.decisionView.counts.recommended,0);
  } finally {await client.close();await server.close();}
 });
