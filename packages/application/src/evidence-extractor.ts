@@ -1,0 +1,144 @@
+import type { RawEvidence, RawEvidenceLedger } from "./raw-evidence.ts";
+
+type Value = string | number | boolean;
+type Locator = { kind: "json-path"; path: string } | { kind: "text-span"; start: number; end: number };
+type Definition = { key: string; parse: (value: unknown) => Value | undefined; unit?: string; scope?: string };
+const numeric = (integer = false) => (value: unknown) => {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER && (!integer || Number.isSafeInteger(n)) ? n : undefined;
+};
+const token = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v) ? v : undefined;
+const oneOf = (...values: string[]) => (v: unknown) => typeof v === "string" && values.includes(v) ? v : undefined;
+const bool = (v: unknown) => v === true || v === false ? v : v === "yes" ? true : v === "no" ? false : undefined;
+const date = (v: unknown) => {
+  if (typeof v !== "string" || !/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(v)) return;
+  const [year, month = 1, day = 1] = v.split("-").map(Number);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  if (day > [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 31, 30, 31][month-1]) return;
+  return v;
+};
+// Explicit vocabulary; no fuzzy keyword matching, inferred currency, or unit conversion.
+const fields: Record<string, Definition> = {
+  bedrooms: {key:"bedrooms", parse:numeric(true), unit:"count"},
+  bathrooms: {key:"statedBathrooms", parse:numeric(), unit:"count"},
+  fullBathrooms: {key:"fullBathrooms", parse:numeric(true), unit:"count"},
+  halfBathrooms: {key:"halfBathrooms", parse:numeric(true), unit:"count"},
+  livingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"unspecified"},
+  livingAreaSqM: {key:"livingArea", parse:numeric(), unit:"sqm", scope:"unspecified"},
+  primaryLivingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"primary-dwelling"},
+  combinedLivingAreaSqFt: {key:"livingArea", parse:numeric(), unit:"sqft", scope:"combined-buildings"},
+  garageSpaces: {key:"garageSpaces", parse:numeric(true), unit:"count"},
+  patio: {key:"patio", parse:bool},
+  askingPrice: {key:"askingPrice", parse:numeric()},
+  currency: {key:"currency", parse: v => typeof v === "string" && /^[A-Z]{3}$/.test(v) ? v : undefined},
+  listingStatus: {key:"listingStatus", parse:oneOf("For sale","For rent","Pending","Sold","Off market","Coming soon","Active","Unknown")},
+  listingEventId: {key:"listingEventId", parse:token},
+  mlsNamespace: {key:"mlsNamespace", parse:token},
+  mlsId: {key:"mlsId", parse:token},
+  effectiveDate: {key:"effectiveDate", parse:date},
+  dwellingScope: {key:"dwellingScope", parse:oneOf("primary-dwelling","combined-buildings","individual-unit","land","proposed-construction","unspecified")}
+};
+const labels: Record<string,string> = {
+  "Bedrooms":"bedrooms", "Bathrooms":"bathrooms", "Full bathrooms":"fullBathrooms", "Half bathrooms":"halfBathrooms",
+  "Living area (sq ft)":"livingAreaSqFt", "Living area (sq m)":"livingAreaSqM",
+  "Primary living area (sq ft)":"primaryLivingAreaSqFt", "Combined living area (sq ft)":"combinedLivingAreaSqFt",
+  "Garage spaces":"garageSpaces", "Patio":"patio", "Asking price":"askingPrice", "Currency":"currency",
+  "Listing status":"listingStatus", "Listing event ID":"listingEventId", "MLS namespace":"mlsNamespace",
+  "MLS ID":"mlsId", "Effective date":"effectiveDate", "Dwelling scope":"dwellingScope"
+};
+export interface ExtractedObservation {
+  evidenceId: string;
+  source: RawEvidence["source"];
+  method: "deterministic";
+  version: "1";
+  qualifier: "reported";
+  key: string; value: Value; unit?: string; scope?: string;
+  locator: Locator;
+}
+type Diagnostic = "omitted" | "unsupported-format-shape" | "duplicate-field" | "unsupported-field" | "invalid-value" | "no-supported-observations" | "observation-limit";
+export interface ExtractionResult {
+  evidenceId: string;
+  observations: ExtractedObservation[];
+  diagnostics: Diagnostic[];
+}
+export interface EvidenceExtractor { extract(entry: RawEvidence): ExtractionResult }
+// Flat scalar JSON object only: scan exact tokens to avoid JSON.parse silently
+// erasing duplicate keys. Nested/multi-record input is not mapped in v1.
+function jsonFields(body: string): {key: string; value: unknown; locator: Locator}[] | Diagnostic {
+  const token = /\s*("(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")\s*:\s*("(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\s*/y;
+  const text = body.trim();
+  if (text === "{}" || /^\{\s*\}$/.test(text)) return [];
+  if (!text.startsWith("{") || !text.endsWith("}")) return "unsupported-format-shape";
+  const rows = []; const seen = new Set<string>(); let index = 1;
+  while (index < text.length-1) {
+    token.lastIndex = index;
+    const match = token.exec(text);
+    if (!match) return "unsupported-format-shape";
+    const key: string = JSON.parse(match[1]);
+    if (seen.has(key)) return "duplicate-field";
+    seen.add(key);
+    rows.push({key,value:JSON.parse(match[2]),locator:{kind:"json-path" as const,path:"/"+key.replace(/~/g,"~0").replace(/\//g,"~1")}});
+    index = token.lastIndex;
+    if (index === text.length-1) return rows;
+    if (text[index++] !== ",") return "unsupported-format-shape";
+  }
+  return "unsupported-format-shape";
+}
+function lineFields(body: string, html: boolean): {key:string;value:unknown;locator:Locator}[] | Diagnostic {
+  const lines: {text:string;offset:number}[] = [];
+  if (html) {
+    // Only complete, attribute-free, non-nested visible label blocks. No
+    // scripts, comments, entities, hidden nodes, or DOM/remote resource use.
+    const pattern = /\s*<(p|li|div)>([^<>&]+)<\/\1>\s*/gy;
+    let cursor = 0;
+    while (cursor < body.length) {
+      pattern.lastIndex = cursor;
+      const match = pattern.exec(body);
+      if (!match) return "unsupported-format-shape";
+      lines.push({text:match[2],offset:match.index+match[0].indexOf(">")+1});
+      cursor = pattern.lastIndex;
+    }
+  } else {
+    for (const match of body.matchAll(/[^\r\n]+/g)) lines.push({text:match[0],offset:match.index!});
+  }
+  const rows = [];
+  for (const line of lines) {
+    const colon = line.text.indexOf(":");
+    const value = colon >= 0 ? line.text.slice(colon+1).trim() : "";
+    if (colon < 0 || !value) {
+      if (line.text.trim()) rows.push({key:"",value:null,locator:{kind:"text-span" as const,start:line.offset,end:line.offset+line.text.length}});
+      continue;
+    }
+    const label = line.text.slice(0,colon).trim();
+    const key = Object.hasOwn(labels,label) ? labels[label] : "";
+    rows.push({key,value,locator:{kind:"text-span" as const,start:line.offset+colon+1,end:line.offset+line.text.length}});
+  }
+  return rows;
+}
+export const deterministicEvidenceExtractor: EvidenceExtractor = {
+  extract(entry) {
+    const result: ExtractionResult = {evidenceId:entry.evidenceId,observations:[],diagnostics:[]};
+    if (entry.contentStatus === "omitted") { result.diagnostics.push("omitted"); return result; }
+    const rows = entry.mediaType === "application/json" ? jsonFields(entry.content) : lineFields(entry.content,entry.mediaType==="text/html");
+    if (typeof rows === "string") { result.diagnostics.push(rows); return result; }
+    const diagnostics = new Set<Diagnostic>();
+    for (const row of rows) {
+      if (!Object.hasOwn(fields,row.key)) { diagnostics.add("unsupported-field"); continue; }
+      const field = fields[row.key]; const value = field.parse(row.value);
+      if (value === undefined) { diagnostics.add("invalid-value"); continue; }
+      if (result.observations.length === 32) { diagnostics.add("observation-limit"); break; }
+      result.observations.push({evidenceId:entry.evidenceId,source:entry.source,method:"deterministic",version:"1",
+        qualifier:"reported",key:field.key,value,unit:field.unit,scope:field.scope,locator:row.locator});
+    }
+    if (!result.observations.length) diagnostics.add("no-supported-observations");
+    result.diagnostics = [...diagnostics];
+    return result;
+  }
+};
+export function extractEvidence(ledger: RawEvidenceLedger, extractor: EvidenceExtractor = deterministicEvidenceExtractor) {
+  const entries = ledger.map(entry => extractor.extract(entry));
+  return {status:ledger.some(entry=>entry.contentStatus==="supplied") ? "attempted" as const : "not-supplied" as const,
+    observationCount:entries.reduce((sum,e)=>sum+e.observations.length,0),
+    entries, marketCoverage:"unknown" as const, rankingEffect:"none" as const};
+}

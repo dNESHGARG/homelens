@@ -387,7 +387,7 @@ Live audit: provider returned 30, host submitted 2 with no manifest/pass trace, 
 HL-020 Test A (HomeLens only): initial tool/widget succeeded at rev 1; two retained, zero recommended, two unknown/conflicting market statuses, two needs evidence, three handoff warnings; default empty gallery and prose asserted both meet and recommended one. Partial acceptance only. Correct fallback gallery, canonical summary, explicit market/criterion reasons and detailed handoff warnings. Exact original warning values not established by screenshot; synthetic 2-record regression with generic active/conflicting status, 3 warning claims and no recommendations. Re-test A/B/C before merge.
 
 ## Source-independent ingestion and decision layer — next P0 gate (approved 2026-12-18)
-The latest HomeLens-only audit demonstrated that multiple source records can describe one home with conflicting market reports; host pre-normalization lost event metadata and bathroom breakdown. Shift from patching individual keys to explicitly supplied raw evidence and source-independent interpretation. Retain current HL-018–020 fixes, cumulative draft #45 and separately open #41/#43. The next delivery sequence is listed below; design approved, implementation not begun.
+The latest HomeLens-only audit demonstrated that multiple source records can describe one home with conflicting market reports; host pre-normalization lost event metadata and bathroom breakdown. Shift from patching individual keys to explicitly supplied raw evidence and source-independent interpretation. Retain merged HL-018–020 fixes; the following delivery sequence remains approved.
 
 | Priority | Ticket | Exit criterion |
 | --- | --- | --- |
@@ -399,3 +399,5 @@ The latest HomeLens-only audit demonstrated that multiple source records can des
 | P0 | [HL-026 #53](https://github.com/dNESHGARG/homelens/issues/53) | Frozen supported cross-format benchmark, legacy regressions, production widget/package build and live HomeLens-only acceptance |
 
 No additional provider integrations or paid server model calls until separately approved. Source independence does not promise arbitrary-format extraction or complete market recall. See [architecture](../architecture/INGESTION.md) and [test plan](../quality/TEST_PLAN.md). GitHub tickets are operational status; this gate describes outcomes.
+
+HL-018–020 merged in #45; #41/#43 superseded. HL-021 merged in #54, HL-022 candidate under development. Ordinary-search raw handoff is tracked separately in [#55](https://github.com/dNESHGARG/homelens/issues/55); it remains a live acceptance gap, not a blocker for bounded extraction.
