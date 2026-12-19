@@ -1,5 +1,7 @@
+import { validPropertyNumber } from "../../data/src/property-quality.ts";
+import { bathroomBreakdown } from "./bathroom-counts.ts";
 import { reportedPriceAmount } from "./asking-price.ts";
-import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
+import { claimSemantic, featureKey, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, explicitPatio } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -12,7 +14,8 @@ type Qualifier = "reported"|"historical"|"conflicting"|"unverified";
 type Observation = {id:string;sourceRecordId:string;source:Source;key:string;value:Value;unit?:string;scope?:string;qualifier:Qualifier;
   listingEventId?:string;effectiveDate?:string;statusDiagnostic?:"unrecognized-key"|"explicit-conflict";locator:{kind:"structured-field";field:string}|{kind:"claim";index:number}|{kind:"raw";evidenceId:string;locator:ExtractedObservation["locator"]}};
 type Resolution = {status:"consistent-reported"|"unknown"|"conflicting";value:Value|null;reason:string;observationIds:string[];supersededIds:string[]};
-export type ReconciliationGuard = {marketBlock:"conflicting"|"unknown"|null;physicalFields:string[];priceBlocked:boolean;priceBlockStatus:"unknown"|"conflicting"|null;reasons:string[]};
+export type ThresholdReport = {value:number;source:Source};
+export type ReconciliationGuard = {thresholdReports?:Record<string,ThresholdReport[]>;marketBlock:"conflicting"|"unknown"|null;physicalFields:string[];priceBlocked:boolean;priceBlockStatus:"unknown"|"conflicting"|null;reasons:string[]};
 const uniq=<T>(a:T[])=>[...new Set(a)];
 const tuple=(...a:unknown[])=>JSON.stringify(a);
 const comparableDate=(o:Observation,reviewedAt:string)=>!!o.effectiveDate&&/^\d{4}-\d{2}-\d{2}$/.test(o.effectiveDate)&&
@@ -69,9 +72,9 @@ function priceResolution(obs:Observation[],eventId:string|undefined,reviewedAt:s
   const latest=dates.at(-1)!;
   return {...base(obs),status:"consistent-reported",value:current.find(o=>o.effectiveDate===latest)!.value,reason:"later-effective-date-same-event-and-currency",supersededIds:current.filter(o=>o.effectiveDate!==latest).map(o=>o.id)};
 }
-const physicalKeys=new Set(["bedrooms","statedBathrooms","fullBathrooms","halfBathrooms","livingArea","garageSpaces","combinedBedrooms","combinedBathrooms","combinedArea"]);
+const physicalKeys=new Set(["bedrooms","statedBathrooms","fullBathrooms","halfBathrooms","partialBathrooms","livingArea","garageSpaces","combinedBedrooms","combinedBathrooms","combinedArea"]);
 const keyMap:Record<string,string>={bathrooms:"statedBathrooms",squareFeet:"livingArea"};
-const fieldFor=(key:string)=>key==="livingArea"?"squareFeet":key==="statedBathrooms"||key==="fullBathrooms"||key==="halfBathrooms"?"bathrooms":key;
+const fieldFor=(key:string)=>key==="livingArea"?"squareFeet":key==="statedBathrooms"||key==="fullBathrooms"||key==="halfBathrooms"||key==="partialBathrooms"?"bathrooms":key;
 function observations(properties:Property[], extraction:ExtractionResult[],identity:Identity):Observation[]{
   const out:Observation[]=[];
   // An explicit MLS link and publisher event in the very same envelope can
@@ -100,8 +103,8 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     (p.dossier?.claims??[]).forEach((claim,index)=>{
       let key=claimSemantic(claim)??"";
       if(isMarketStatusClaim(claim)||isUnknownMarketStatusKey(claim))key="listingStatus";
-      else if(claim.category==="feature"&&typeof claim.value==="boolean")key="feature:"+featureKey(claim.key);
-      else if(claim.category==="physical"&&["fullbathrooms","halfbathrooms"].includes(claim.key.toLowerCase()))key=claim.key.toLowerCase()==="fullbathrooms"?"fullBathrooms":"halfBathrooms";
+      else if(claim.category==="feature"&&(typeof claim.value==="boolean"||featureKey(claim.key)==="patio"&&explicitPatio(claim.value)!==undefined))key="feature:"+featureKey(claim.key);
+      else if(claim.category==="physical"&&["fullbathrooms","halfbathrooms","partialbathrooms"].includes(claim.key.toLowerCase().replace(/[^a-z]/g,"")))key=({fullbathrooms:"fullBathrooms",halfbathrooms:"halfBathrooms",partialbathrooms:"partialBathrooms"} as Record<string,string>)[claim.key.toLowerCase().replace(/[^a-z]/g,"")];
       key=keyMap[key]??key;
       if(!physicalKeys.has(key)&&!key.startsWith("feature:")&&!["listingStatus","askingPrice","monthlyRent"].includes(key))return;
       const resolvedEventId=selectedEvent(eventRefs.filter(e=>e.references.some(r=>r.sourceRecordId===sourceRecordId&&r.claimIndex===index)));
@@ -113,7 +116,7 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       let unit=claim.units?.trim().toUpperCase();
       if(key==="livingArea"||key==="combinedArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
       else if(physicalKeys.has(key))unit=unit===undefined||/^(COUNT|BEDS|BEDROOMS|BATHS|BATHROOMS|SPACES)$/.test(unit)?"count":unit;
-      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,claim.units)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
+      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,claim.units)??claim.value:key==="feature:patio"?explicitPatio(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":"primary-dwelling":undefined,
         qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":claimSemantic(claim)==="statusConflict"?"explicit-conflict":undefined,locator:{kind:"claim",index}});
     });
     for(const evidenceId of record.evidenceIds){
@@ -152,7 +155,18 @@ function physicalResolution(obs:Observation[]){
     // conservatively veto fit but never create a combined numeric estimate.
     if(reports.length>1&&(uniq(reports.map(f=>f.unit)).length>1||uniq(reports.map(f=>f.value)).length>1))conflicts.push(fieldFor(key));
   }
-  return {facts,conflictingFields:uniq(conflicts)};
+  // Validate reported breakdown per exact source/time and compatible dwelling
+  // scope. Never add full counts from one publisher to partial counts of another.
+  const bathObs=current.filter(o=>["statedBathrooms","fullBathrooms","halfBathrooms","partialBathrooms"].includes(o.key)&&
+    !["combined-buildings","land","proposed-construction"].includes(o.scope??"")&&o.unit==="count");
+  const bySource=new Map<string,Observation[]>();
+  for(const o of bathObs){const k=tuple(sourceIdentity(o.source),o.source.url,o.source.observedAt);const v=bySource.get(k)??[];v.push(o);bySource.set(k,v);}
+  const bathroomBreakdowns=[...bySource.values()].map(v=>{
+    const vals=(key:string)=>v.filter(o=>o.key===key).map(o=>o.value);
+    return {source:v[0].source,observationIds:v.map(o=>o.id),...bathroomBreakdown(vals("fullBathrooms"),vals("halfBathrooms"),vals("partialBathrooms"),vals("statedBathrooms"))};
+  });
+  if(bathroomBreakdowns.some(b=>b.conflict))conflicts.push("bathrooms");
+  return {facts,bathroomBreakdowns,conflictingFields:uniq(conflicts)};
 }
 export function reconcileEvidence(input:SourcedRankingInput, extraction:ExtractionResult[], identity:Identity){
   const ledger=observations(input.properties,extraction,identity);
@@ -205,7 +219,7 @@ export function reconcileEvidence(input:SourcedRankingInput, extraction:Extracti
     if(!marketBlock&&activeReport&&normalized.length===1&&!active(normalized[0]))marketBlock="unknown";
     if(marketBlock)mark(ids,"property-market-"+marketBlock,marketBlock);
     const physical=physicalResolution(obs);
-    if(group.status==="resolved-reported"&&physical.conflictingFields.length)mark(ids,"cross-source-physical-conflict",undefined,physical.conflictingFields);
+    if(physical.conflictingFields.length)mark(ids,"attributed-physical-conflict",undefined,physical.conflictingFields);
     const priceObs=obs.filter(o=>o.key==="askingPrice"&&(!o.listingEventId||!historicalEventIds.includes(o.listingEventId)));
     const unassignedPrice=priceResolution(priceObs.filter(o=>!o.listingEventId),undefined,input.reviewedAt);
     const remaining=events.filter(e=>!historicalEventIds.includes(e.listingEventId));
@@ -233,6 +247,9 @@ export function reconcileEvidence(input:SourcedRankingInput, extraction:Extracti
       if(a>=b)continue;
       const ga=recordToGroup.get(a),gb=recordToGroup.get(b);
       if(!ga||!gb||ga.propertyId===gb.propertyId||(ga.status==="resolved-reported"&&gb.status==="resolved-reported"))continue;
+      const relatedPhysical=physicalResolution(ledger.filter(o=>[a,b].includes(o.sourceRecordId)&&
+        (physicalKeys.has(o.key)||o.key.startsWith("feature:"))));
+      if(relatedPhysical.conflictingFields.length)mark([...ga.sourceRecordIds,...gb.sourceRecordIds],"possibly-related-identity-physical-conflict",undefined,relatedPhysical.conflictingFields);
       const aa=ledger.filter(o=>o.sourceRecordId===a&&o.key==="listingStatus"&&live(o));
       const bb=ledger.filter(o=>o.sourceRecordId===b&&o.key==="listingStatus"&&live(o));
       const knownA=aa.map(statusNorm),knownB=bb.map(statusNorm);
@@ -243,6 +260,30 @@ export function reconcileEvidence(input:SourcedRankingInput, extraction:Extracti
       }else if(knownA.some(active)&&knownB.some(v=>v===null||v==="unknown")||knownB.some(active)&&knownA.some(v=>v===null||v==="unknown")){
         mark([...ga.sourceRecordIds,...gb.sourceRecordIds],"possibly-related-identity-status-unresolved","unknown");
       }
+    }
+  }
+  // Disagreement about an exact measurement need not imply disagreement
+  // about a threshold. Retain every conflicting measurement for audit/value;
+  // only comparable reported values may decide the criterion. No positive
+  // facts are transferred to records lacking their own attributed report.
+  for(const [id,guard] of guards){
+    const group=recordToGroup.get(id)!;
+    const related=new Set(group.sourceRecordIds);
+    for(const link of identity.possibleLinks)if(link.sourceRecordIds.some(v=>group.sourceRecordIds.includes(v)))
+      for(const member of link.sourceRecordIds)for(const v of recordToGroup.get(member)?.sourceRecordIds??[member])related.add(v);
+    for(const field of guard.physicalFields){
+      const key=keyMap[field]??field;
+      if(!["bedrooms","bathrooms","squareFeet","garageSpaces"].includes(field))continue;
+      const current=ledger.filter(o=>related.has(o.sourceRecordId)&&live(o)&&
+        !["combined-buildings","land","proposed-construction"].includes(o.scope??""));
+      // Bathroom breakdown disagreement is not merely an exact-total conflict.
+      if(field==="bathrooms"&&current.some(o=>["fullBathrooms","halfBathrooms","partialBathrooms"].includes(o.key)))continue;
+      const reports=current.filter(o=>o.key===key);
+      if(!reports.some(o=>o.sourceRecordId===id&&o.locator.kind!=="raw")||reports.length<2||
+        reports.some(o=>o.qualifier!=="reported"||typeof o.value!=="number"||!validPropertyNumber(field,o.value)||
+          o.unit!==(field==="squareFeet"?"sqft":"count")||!["primary-dwelling","unspecified"].includes(o.scope??"unspecified")))continue;
+      if(!guard.thresholdReports)guard.thresholdReports={};
+      guard.thresholdReports[field]=reports.map(o=>({value:o.value as number,source:o.source}));
     }
   }
   return {version:"1",marketCoverage:"unknown",rankingEffect:"negative-guards-only",observations:ledger,groups,

@@ -1,3 +1,4 @@
+import { normalizePropertyCriterion } from "./property-decision.ts";
 import type { RawEvidenceLedger } from "./raw-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 type Property = SourcedRankingInput["properties"][number];
@@ -34,7 +35,7 @@ export function normalizeWorkspace(input: SourcedRankingInput, rawEvidence: RawE
     ])),
     recordOrder: properties.map(p => sourceIdentity(p.source)),
     observations: Object.fromEntries(properties.filter(p => p.dossier).map(p => [sourceIdentity(p.source), p.dossier!.claims])),
-    criteria: Object.fromEntries(criteria.map(c => [c.id,c])),
+    criteria: Object.fromEntries(criteria.map(c => [c.id,normalizePropertyCriterion(c)])),
     criterionOrder: criteria.map(c => c.id)
   };
 }

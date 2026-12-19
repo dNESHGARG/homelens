@@ -4,14 +4,14 @@ import { dwellingDescription, type dwellingContext } from "./dwelling-context.ts
 import type { ResolvedAsk } from "./asking-price.ts";
 export type SortMode = "best-match"|"best-value"|"lowest-price"|"most-space";
 export const SORT_MODES: readonly SortMode[] = ["best-match","best-value","lowest-price","most-space"];
-export type PrimaryGroup = "recommended"|"known-mismatch"|"sold"|"off-market"|"pending"|"unknown-status"|"other-transaction"|"proposed-or-land-only";
+export type PrimaryGroup = "recommended"|"unverified"|"excluded"|"known-mismatch"|"sold"|"off-market"|"pending"|"unknown-status"|"other-transaction"|"proposed-or-land-only";
 export type GalleryGroup = PrimaryGroup | "eligible" | "needs-verification" | "all";
 /** Prefer meaningful saved alternatives, never promote them to recommendations.
  * Preserve a user's populated selection; when it becomes empty, fall back. */
 export function chooseGalleryGroup<T extends GalleryGroup>(sections: readonly {id:T; count:number}[], current?:T): T {
   const populated = (id:GalleryGroup) => sections.find(s=>s.id===id && s.count>0);
   if(current) { const selected=populated(current); if(selected) return selected.id; }
-  for(const id of ["recommended","unknown-status","known-mismatch","pending","all"] as const) {
+  for(const id of ["recommended","unverified","unknown-status","known-mismatch","pending","all"] as const) {
     const section=populated(id); if(section) return section.id;
   }
   return sections.find(s=>s.count>0)?.id ?? sections[0]!.id;
@@ -33,8 +33,7 @@ export function primaryGroup(candidate: Candidate): PrimaryGroup {
   if (market==="sold" || market==="off-market" || market==="pending") return market;
   if (!candidate.opportunity.actionable)
     return market==="sale-reported" || market==="rental-reported" ? "other-transaction" : "unknown-status";
-  return candidate.eligibility==="known-mismatch" || candidate.eligibility==="excluded"
-    ? "known-mismatch" : "recommended";
+  return candidate.eligibility==="excluded"?"excluded":candidate.eligibility==="known-mismatch"?"known-mismatch":candidate.eligibility==="needs-verification"?"unverified":"recommended";
 }
 const eligibleOrder: Record<RankedDecision["eligibility"],number> = {
   eligible:0,"needs-verification":1,"known-mismatch":2,excluded:3
@@ -103,12 +102,12 @@ function explainCandidate(candidate:Candidate) {
     marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,
     dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
     physicalFacts:candidate.dwelling?.primary??null,
-    fullBathrooms:candidate.dwelling?.fullBathrooms??null,halfBathrooms:candidate.dwelling?.halfBathrooms??null,
+    fullBathrooms:candidate.dwelling?.fullBathrooms??null,halfBathrooms:candidate.dwelling?.halfBathrooms??null,partialBathrooms:candidate.dwelling?.partialBathrooms??null,bathroomEquivalentDerived:candidate.dwelling?.bathroomEquivalentDerived??false,
     sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
 }
 
 export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
-  const groups:Record<PrimaryGroup,string[]>={recommended:[],"known-mismatch":[],sold:[],"off-market":[],
+  const groups:Record<PrimaryGroup,string[]>={recommended:[],unverified:[],excluded:[],"known-mismatch":[],sold:[],"off-market":[],
     pending:[],"unknown-status":[],"other-transaction":[],"proposed-or-land-only":[]};
   // Every candidate belongs to exactly one primary group; physical and market
   // secondary reasons remain on the original record.
@@ -128,16 +127,17 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
   const ordered=[...candidates].sort((a,b)=>compareCandidates(a,b,"best-match"));
   const explanations=ordered.map(explainCandidate);
   const defaultGroup=chooseGalleryGroup<GalleryGroup>([...Object.entries(groups).map(([id,ids])=>({id:id as PrimaryGroup,count:ids.length})),{id:"all",count:candidates.length}]);
-  const recommendedEligible=recommended.filter(c=>c.eligibility==="eligible").length;
-  const headline=recommended.length
-    ? recommended.length+" recommended source-reported "+(recommended.length===1?"opportunity":"opportunities")+"; "+recommendedEligible+" with all mandatory requirements supported, "+(recommended.length-recommendedEligible)+" requiring further evidence."
+  const recommendedEligible=recommended.length;
+  const matchHeadline=recommended.length
+    ? recommended.length+" recommended source-reported "+(recommended.length===1?"opportunity":"opportunities")+"; "+recommendedEligible+" with all mandatory requirements supported."
     : "No recommended source-reported opportunities yet. "+candidates.length+" saved "+(candidates.length===1?"candidate remains":"candidates remain")+" available for review.";
+  const headline=matchHeadline+(groups.unverified.length?" "+groups.unverified.length+" unverified candidate"+(groups.unverified.length===1?"":"s")+" requiring further evidence (not recommended).":"");
   const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
-  const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?(x.eligibility==="needs-verification"?"Source-reported candidate requiring verification":"Recommended source-reported opportunity"):"Saved alternative, not recommended")+
-      (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+x.askingPrice.amount+"; currency unknown"):"")+
+  const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?"Recommended source-reported opportunity":x.group==="unverified"?"Candidate requiring verification; not recommended":"Saved alternative, not recommended")+
+      (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount:", reported amount "+(x.askingPrice.reportedDisplay??x.askingPrice.amount)+"; currency unknown"):"")+
       (x.physicalFacts?"; "+[
         x.physicalFacts.bedrooms!=null?x.physicalFacts.bedrooms+" beds":null,
-        x.physicalFacts.bathrooms!=null?(x.fullBathrooms===x.physicalFacts.bathrooms
+        x.physicalFacts.bathrooms!=null?(x.bathroomEquivalentDerived?x.physicalFacts.bathrooms+" bath equivalents (from reported full and half counts)":x.fullBathrooms===x.physicalFacts.bathrooms
           ?x.fullBathrooms+" full baths"+(x.halfBathrooms!=null?" and "+x.halfBathrooms+" half baths":"; total bathroom count not established")
           :x.physicalFacts.bathrooms+" stated baths"):null,
         x.physicalFacts.squareFeet!=null?x.physicalFacts.squareFeet+" sq ft":null,
@@ -151,7 +151,7 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
     groups, orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
     presentation:{defaultGroup,headline,summary,explanations,recommendedEligible},
     valueComparableCount:comparable.length,
-    counts:{evaluated:candidates.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
+    counts:{evaluated:candidates.length,unverified:groups.unverified.length,disqualified:groups.excluded.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
       needsVerification:candidates.filter(c=>c.eligibility==="needs-verification").length,
       recommended:recommended.length,rendered:null,visibleAfterFilter:null},
     policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity recency, then stable property or unresolved source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."

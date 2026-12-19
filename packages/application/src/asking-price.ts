@@ -9,6 +9,7 @@ export type PriceClaim = {
 export type ResolvedAsk = {
   status: "resolved" | "unknown" | "conflicting";
   amount: number | null; currency: string | null;
+  reportedDisplay?: string;
   effectiveDate: string | null; source: PriceClaim["source"] | null;
   reason: string;
 };
@@ -58,8 +59,17 @@ export function resolveAskingPrice(claims: readonly PriceClaim[]): ResolvedAsk {
     const amount = reports[0].value;
     const amountOnly = typeof amount==="number" && Number.isFinite(amount) && amount>0 &&
       reports.every(c=>c.value===amount && !c.units && (!c.effectiveDate || c.effectiveDate<=c.source.observedAt.slice(0,10)));
-    if(amountOnly) return {...unresolved("unknown","Reported amount; currency not supplied — not comparable"),amount,
-      source:reports.length===1?reports[0].source:null};
+    if(amountOnly) {
+      // Exact displayed symbol is useful even when the ISO currency is absent.
+      // Do not infer USD or use the result in value arithmetic.
+      const dollar=reports.some(c=>{
+        const text=c.sourceText?.trim()??"";
+        return /^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)&&Number(text.slice(1).replaceAll(",",""))===amount;
+      });
+      return {...unresolved("unknown","Reported amount; currency not supplied — not comparable"),amount,
+        ...(dollar?{reportedDisplay:"$"+amount.toLocaleString("en-US",{maximumFractionDigits:2})}:{}),
+        source:reports.length===1?reports[0].source:null};
+    }
     return unresolved("unknown","Asking-price amount or currency not comparable");
   }
   const amountKey = (c: PriceClaim) => c.units!.trim().toUpperCase()+":"+c.value;

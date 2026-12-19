@@ -40,7 +40,9 @@ function verify(s,request){
  assert.deepEqual(s.propertyResults.flatMap(members).sort(),fixture.records.map(r=>r.id).sort());
  const recommended=s.propertyResults.filter(p=>s.decisionView.groups.recommended.includes(p.canonicalProperty.id));
  assert.deepEqual(recommended.map(members).sort(),exp.recommendedSourceMembers);
- const current=recommended.find(p=>members(p).includes("a"));
+ const current=s.propertyResults.find(p=>members(p).includes("a"));
+ assert.equal(current.eligibility,"needs-verification");
+ assert.equal(current.decision.criteria.find(c=>c.criterion.id==="baths").status,"conflicting");
  assert.notEqual(current.source.recordId,exp.historicalMember);
  assert.equal(current.askingPrice.amount,900000);
  const conflict=s.propertyResults.find(p=>members(p).includes("d"));
@@ -49,7 +51,7 @@ function verify(s,request){
  assert.equal(s.results.find(p=>p.source.recordId===exp.unknownMember).opportunity.actionable,false);
  const short=s.results.find(p=>p.source.recordId===exp.shortMember);
  assert.equal(short.decision.criteria.find(c=>c.criterion.id==="area").status,"contradicted");
- assert.equal(short.decision.criteria.find(c=>c.criterion.id==="patio").status,"unknown");
+ assert.equal(short.decision.criteria.find(c=>c.criterion.id==="patio").status,"verified");
  assert.equal(s.rawEvidenceReceipt.supplied,exp.sourceRecords);
  for(const e of request.rawEvidence){
   const receipt=s.rawEvidenceReceipt.entries.find(r=>r.evidenceId===e.evidenceId);
@@ -75,7 +77,9 @@ test("HL-026 frozen nine-record benchmark through actual MCP across supported fo
    const reply=await client.callTool({name:"submit_home_search",arguments:request});
    assert.ok(!reply.isError,JSON.stringify(reply));
    const s=reply.structuredContent;verify(s,request);
-   const comparable={raw:rawValues(s),identity:s.identityResolution,view:s.decisionView,properties:s.propertyResults,summary:s.decisionSummary};
+   const decisions=structuredClone(s.propertyResults);
+   for(const p of decisions)for(const c of p.decision.criteria)for(const f of c.featureReports??[])if(f.rawEvidenceId)delete f.sourceText;
+   const comparable={raw:rawValues(s),identity:s.identityResolution,view:s.decisionView,properties:decisions,summary:s.decisionSummary};
    if(baseline)assert.deepEqual(comparable,baseline);else baseline=comparable;
    assert.deepEqual(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent,s);
    assert.deepEqual(showHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent,s);

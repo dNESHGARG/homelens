@@ -1,9 +1,11 @@
+import { discoveryHandoff } from "./discovery-handoff.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { reconcileEvidence } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
 import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
+import { normalizePropertyCriterion } from "./property-decision.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
 import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
@@ -45,10 +47,11 @@ function enrichesFeatureWording(older:DossierClaim,newer:DossierClaim):boolean {
 function clone<T>(value: T): T { return structuredClone(value); }
 function output(id: string, workspace: Workspace) {
   const input = selectWorkspaceInput(workspace.state);
+  const handoff = discoveryHandoff(input,workspace.state.rawEvidence);
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
-  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries,workspace.state.rawEvidence);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -224,31 +227,31 @@ function output(id: string, workspace: Workspace) {
     return match.decision.property.address+" ("+match.eligibility+
       (dwellingDescription(match.dwelling) ? "; "+dwellingDescription(match.dwelling) : "")+
       match.decision.criteria.filter(c=>c.reportStatus).map(c=>"; "+c.criterion.userText+": "+c.reportStatus).join("")+
-      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+match.askingPrice.amount+"; currency unknown, not comparable" : ", asking price unresolved")+")";
+      (match.askingPrice.status==="resolved" ? ", "+match.askingPrice.currency+" "+match.askingPrice.amount : match.askingPrice.amount!==null ? ", reported amount "+(match.askingPrice.reportedDisplay??match.askingPrice.amount)+"; currency unknown, not comparable" : ", asking price unresolved")+")";
   });
   const value = view.valuePick ? ranked.structuredContent.propertyResults.find(r => decisionIdentity(r)===view.valuePick) : undefined;
   const decisionSummary = { revision:workspace.revision, phase:workspace.phase,
     text:view.presentation.summary + "\n" + (workspace.phase==="partial"?"Partial discovery. ":"") +
       receipt.fullRecords+" full source records retained; "+(receipt.traceReported?receipt.reportedPassIdentities+" caller-reported source identities.":"discovery totals unknown.")+
-      " "+identityResolution.resolvedGroupCount+" resolved property groups; "+identityResolution.unresolvedRecordCount+" unresolved source identities. Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
+      " "+identityResolution.resolvedGroupCount+" resolved property groups; "+identityResolution.unresolvedRecordCount+" unresolved source identities; "+identityResolution.duplicateSourceRecordCount+" duplicate records grouped. Unique home count unknown. Market coverage unknown. "+marketWarnings.length+" records with unresolved market status or transaction; "+marketStatusAudit.counts.missing+" lack status claims." };
   return {
     content: [{ type: "text" as const, text:
       "USER-FACING CANONICAL SUMMARY (use this text as the basis of the response; do not add a separate shortlist from discovery):\n"+decisionSummary.text+"\nEND CANONICAL SUMMARY.\n"+
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " source records retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
+      ". " + discoverySummary + " Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
       "use refine_home_workspace for all criteria changes, including set-numeric-threshold and restore-original-criteria; never restart an existing search for these changes. Append new discoveries with append-discovery batches; retain omitted candidate metadata and existing observations. " +
       "Mandatory evidence gaps: " + evidenceGaps.filter(g => g.importance === "must").length +
       ". No new listing discovery or independent source verification. " +
-      "INVESTIGATION PLAN (up to 3, using the host's authorized public-search tools, not an MCP lookup): " +
+      "INVESTIGATION PLAN (only on explicit user follow-up; do not search again automatically, up to 3 authorized checks): " +
       (investigationPlan.length
         ? investigationPlan.map(plan => plan.priority + ". " + plan.task).join(" | ")
         : "No uninvestigated top-priority source gaps selected.") +
-      " Attach findings with refine_home_workspace attach-evidence; do not invent evidence or " +
+      " If the user requests further checks, attach findings with refine_home_workspace attach-evidence; do not invent evidence or " +
       "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,
@@ -256,7 +259,8 @@ function output(id: string, workspace: Workspace) {
       decisionSummary,
       rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
-        extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied" },
+        extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied", usableEntryCount:evidenceExtraction.usableEntryCount, zeroObservationEntryCount:evidenceExtraction.zeroObservationEntryCount, observationCount:evidenceExtraction.observationCount },
+      discoveryHandoff: handoff,
       evidenceExtraction,
       reconciliation,
       identityResolution: { ...identityResolution,
@@ -277,7 +281,7 @@ function output(id: string, workspace: Workspace) {
  * market coverage guarantee. Do not publish a collecting or intermediate row. */
 export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
   discoveryLimitation: z.string().trim().min(1).max(300).optional(),
-  rawEvidence: rawEvidenceBatchSchema.optional()
+  rawEvidence: rawEvidenceBatchSchema.describe("For each retained source identity submit a minimized authorized original excerpt, or explicitly authorized omission metadata with actual reason. Leave unreported if neither is authorized/known; never fabricate source content. Legacy callers may omit.").optional()
 }).strict();
 
 function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankingInput): string[] {
@@ -305,7 +309,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
+  const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
     revision: 1, attempts: [], phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
@@ -323,7 +327,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
-  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
+  const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria.map(normalizePropertyCriterion)),
     revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);
@@ -485,6 +489,10 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       const key = (c: Candidate) => sourceIdentity(c);
       const ledger = new Map<string, Candidate>(
         (next.discoveryAudit?.candidates ?? []).map(c => [key(c), c]));
+      const traced = new Set([...(next.discoveryPasses??[]),...operation.passes].flatMap(pass=>pass.candidates.map(sourceIdentity)));
+      const newIds=[...operation.properties.map(propertyKey),...operation.candidates.map(key)].filter(id=>
+        !next.properties.some(p=>propertyKey(p)===id)&&(!ledger.has(id)||operation.properties.some(p=>propertyKey(p)===id)));
+      if(newIds.some(id=>!traced.has(id)))throw new Error("DISCOVERY_PASS_REQUIRED: append-discovery must include an actual pass for every newly introduced source identity, or reference a previously traced identity");
       const coverageIncomplete = !next.discoveryAudit || !!next.discoveryAudit.coverageIncomplete ||
         next.properties.some(p => !ledger.has(propertyKey(p)));
       const merge = (c: Candidate) => {

@@ -25,7 +25,8 @@ test("unit suffix normalization preserves unit labels and never merges unknown o
  assert.equal(group(r,p[0]),group(r,p[1]));
  for(const v of p.slice(2))assert.notEqual(group(r,v),group(r,p[0]));
  assert.equal(r.unresolvedRecordCount,1);assert.equal(r.resolvedGroupCount,3);
- assert.equal(r.possibleLinks.length,1);
+ assert.equal(r.possibleLinks.length,4);
+ assert.ok(r.possibleLinks.every(link=>link.sourceRecordIds.includes(JSON.stringify([p[3].source.publisher,p[3].source.recordId]))));
 });
 test("conflicting parcel, location or scope prevents joining otherwise compatible records",()=>{
  const p=[property(0,"12 Synthetic Rd",{propertyScope:"single-home",parcel:{namespace:"COUNTY",id:"A"}}),property(1,"12 Synthetic Rd",{propertyScope:"single-home",parcel:{namespace:"COUNTY",id:"B"}}),property(2)];

@@ -10,14 +10,14 @@ const revise=(s,operations)=>refineHomeWorkspace({sessionId:s.workspace.sessionI
 const byId=(s,id)=>s.results.find(r=>r.decision.property.sourceId===id);
 test("frozen case: initial eleven, user-added B, price correction and same workspace reread",()=>{
   let s=startHomeWorkspace(reviewFixture(false)).structuredContent;
-  assert.deepEqual(s.decisionView.groups.recommended,[key("A")]);
+  assert.deepEqual(s.decisionView.groups.unverified,[key("A")]);
   assert.equal(s.decisionView.counts.evaluated,11);
   assert.equal(s.decisionView.counts.rendered,null);
   const id=s.workspace.sessionId;
-  s=revise(s,[{type:"append-discovery",properties:[reviewFixture().properties[1]]}]);
+  s=revise(s,[{type:"append-discovery",properties:[reviewFixture().properties[1]],passes:[{id:"follow-b",kind:"follow-up",sourceLabel:"Synthetic",outcome:"completed",candidates:[{publisher:"Fixture listings",recordId:"B"}]}]}]);
   assert.equal(s.workspace.sessionId,id);
   assert.equal(s.workspace.revision,2);
-  assert.deepEqual(s.decisionView.orders["best-match"],[key("A"),key("B")]);
+  assert.deepEqual(s.decisionView.groups.unverified,[key("A"),key("B")]);
   assert.equal(s.decisionView.counts.needsVerification,10);
   assert.equal(s.decisionView.counts.eligible,0);
   assert.equal(s.decisionView.groups["known-mismatch"].length,1);
@@ -25,7 +25,7 @@ test("frozen case: initial eleven, user-added B, price correction and same works
   assert.equal(s.decisionView.groups["off-market"].length,5);
   assert.equal(new Set(Object.values(s.decisionView.groups).flat()).size,12);
   assert.equal(byId(s,"A").askingPrice.amount-byId(s,"B").askingPrice.amount,476000);
-  assert.equal(s.decisionView.valuePick,key("B"));
+  assert.equal(s.decisionView.valuePick,null);
   s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture listings",propertySourceId:"B",claim:priceUpdate()}]);
   assert.equal(s.workspace.revision,3);
   assert.equal(byId(s,"A").askingPrice.amount-byId(s,"B").askingPrice.amount,526000);
@@ -33,9 +33,9 @@ test("frozen case: initial eleven, user-added B, price correction and same works
   assert.equal(Math.round(pricePerSquareFoot(byId(s,"B"))),384);
   assert.equal(Math.round(pricePerSquareFoot(byId(s,"A"))),574);
   assert.equal(s.properties.find(p=>p.source.recordId==="B").dossier.claims.filter(c=>c.key==="askingPrice").length,2);
-  assert.deepEqual(s.decisionView.orders["best-value"],[key("B"),key("A")]);
-  assert.deepEqual(s.decisionView.orders["lowest-price"],[key("B"),key("A")]);
-  assert.deepEqual(s.decisionView.orders["most-space"],[key("B"),key("A")]);
+  assert.deepEqual(s.decisionView.orders["best-value"],[]);
+  assert.deepEqual(s.decisionView.orders["lowest-price"],[]);
+  assert.deepEqual(s.decisionView.orders["most-space"],[]);
   assert.deepEqual(getHomeWorkspace({sessionId:id}).structuredContent,s);
   assert.equal(byId(s,"B").eligibility,"needs-verification");
   assert.equal(byId(s,"B").decision.availability,"unknown");
@@ -48,8 +48,8 @@ test("reverse input produces same recommendation ordering; budget, extra room re
   const first=buildRankedSourcedProperties(input).structuredContent;
   const reversed=buildRankedSourcedProperties({...input,properties:[...input.properties].reverse()}).structuredContent;
   assert.deepEqual(first.decisionView,reversed.decisionView);
-  assert.equal(first.decisionView.orders["best-match"][0],key("A"));
-  assert.equal(first.decisionView.orders["best-value"][0],key("B"));
+  assert.equal(first.decisionView.groups.unverified[0],key("A"));
+  assert.deepEqual(first.decisionView.orders["best-value"],[]);
 });
 test("price resolver does not use crawl recency, estimates, fees, unknown currencies or unrelated events",()=>{
   const newer=priceUpdate();
@@ -73,7 +73,8 @@ test("hard mismatch cannot win, unknown preference differs from failure, exact m
   assert.equal(byId(s,"A").decision.criteria.find(d=>d.criterion.id==="area").status,"verified");
   assert.equal(byId(s,"A").decision.criteria.find(d=>d.criterion.id==="garage").status,"contradicted");
   assert.equal(byId(s,"I").decision.criteria.find(d=>d.criterion.id==="garage").status,"unknown");
-  assert.deepEqual(s.decisionView.orders["best-value"],[key("A")]);
+  assert.deepEqual(s.decisionView.groups.unverified,[key("A")]);
+ assert.deepEqual(s.decisionView.orders["best-value"],[]);
   assert.equal(s.decisionView.valuePick,null);
   input.criteria.find(c=>c.id==="garage").importance="must";
   const required=buildRankedSourcedProperties(input).structuredContent;
@@ -82,6 +83,7 @@ test("hard mismatch cannot win, unknown preference differs from failure, exact m
 });
 test("value is only secondary among equal stated fit; unresolved prices, other markets and preferences never masquerade as value",()=>{
   const input=reviewFixture(); input.properties[0].garageSpaces=2;
+ for(const p of input.properties.slice(0,2))p.dossier.claims.filter(c=>c.key==="patio").forEach(c=>{c.value=true;c.sourceText="Patio: yes";});
   input.properties[1].garageSpaces=1; input.properties[1].dossier.claims.push(priceUpdate());
   let s=buildRankedSourcedProperties(input).structuredContent;
   assert.equal(s.decisionView.orders["best-value"][0],key("A"));
