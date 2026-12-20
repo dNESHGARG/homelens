@@ -1,21 +1,11 @@
 import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { sourceIdentity } from "./workspace-state.ts";
+import { relatedObservationIndices, matchesNamedScope } from "./criterion-evidence.ts";
 
 type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredContent"];
 type Claim = NonNullable<Snapshot["properties"][number]["dossier"]>["claims"][number];
 const clean = (s:unknown) => String(s).replace(/[\r\n\t]+/g," ").trim();
-const words = (s:string) => new Set(s.toLowerCase().match(/[a-z0-9]+/g)?.map(w=>w==="rear"?"back":w.length>4&&w.endsWith("s")?w.slice(0,-1):w)??[]);
-const stop = new Set(["at","least","the","a","an","with","in","and","or","of","to","good","must","have","for","under","over","near"]);
-// Lexical association is a navigation aid, not a semantic assessment. A
-// positive, negative, historical or conflicting observation is never promoted.
-function relatedIndices(target:string,claims:readonly Claim[]) {
-  const tokens=[...words(target)].filter(w=>!stop.has(w));
-  return claims.flatMap((claim,index)=>{
-    const text=words(claim.label+" "+String(claim.originalValue??claim.value));
-    return tokens.length && tokens.some(t=>text.has(t))?[index]:[];
-  });
-}
 
 function buildModel(s:Snapshot) {
   const byId=new Map(s.properties.map(p=>[sourceIdentity(p.source),p]));
@@ -25,20 +15,26 @@ function buildModel(s:Snapshot) {
     const members=r.canonicalProperty.sourceRecordIds.map(key=>byId.get(key)!);
     const claims=members.flatMap(p=>p.dossier?.claims??[]);
     const representative=byId.get(r.canonicalProperty.representativeSourceId)!;
+    const geo=s.searchContext?.geography;
+    const location=[representative.city,representative.state].filter(Boolean).join(", ");
     return {id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
       source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
       askingPrice:r.askingPrice,listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,dwelling:r.dwelling,
       observations:claims.map(c=>({observationId:c.observationId??null,label:c.label,value:c.originalValue??c.value,
-        normalizedValue:c.value,units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null})),
+        normalizedValue:c.value,units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
       criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
         status:c.status,explanation:c.explanation,caveat:c.caveat??null,
         derivedObservationIds:(c.featureReports??[]).flatMap(r=>r.derivedFromObservationId?[r.derivedFromObservationId]:[]),
-        relatedObservationIndices:relatedIndices(c.criterion.userText+" "+c.criterion.target,claims)})),
+        relatedObservationIndices:relatedObservationIndices(c.criterion.userText+" "+c.criterion.target,claims),
+        locationContext:c.criterion.field==="qualitative"&&location&&
+          [geo?.region,geo?.anchor,...(geo?.areas??[])].some(area=>matchesNamedScope(c.criterion.target,area))
+          ?{label:"Reported location",value:location,source:representative.source}:null})),
       sourceRecords:members.map(p=>({address:p.address,source:p.source}))};
   }));
   const geo=s.searchContext?.geography;
   const defaultDiscoveryRadius=geo?.anchor&&geo.radius===undefined&&geo.commute===undefined
     ?{distance:30,unit:"mi" as const,anchor:geo.anchor,origin:"default" as const}:null;
+  const comparisonColumns=s.criteria.filter(c=>c.importance!=="open"&&(c.field==="qualitative"||c.field==="viewDescription")).map(c=>({id:c.id,label:c.userText,importance:c.importance}));
   const inventory=rows.map(p=>{
     const section=s.decisionView.browse.find(section=>section.id===p.section)!;
     const musts=p.criteria.filter(c=>c.importance==="must");
@@ -58,10 +54,19 @@ function buildModel(s:Snapshot) {
     return {id:p.id,address:[p.address,p.city,p.state].filter(Boolean).join(", "),source:p.source,
       sourceRecordCount:p.sourceRecords.length,section:section.label,marketStatus:p.marketStatus,price:formatPrice(p.askingPrice),
       bedrooms:dimensions("bedrooms",p.dwelling.combinedBedrooms),bathrooms:dimensions("bathrooms",p.dwelling.combinedBathrooms),
-      area:dimensions("squareFeet",p.dwelling.combinedArea),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
+      area:dimensions("squareFeet",p.dwelling.combinedArea),criterionComparison:comparisonColumns.map(column=>{
+        const criterion=p.criteria.find(c=>c.id===column.id)!;
+        const evidence=criterion.relatedObservationIndices.map(i=>p.observations[i]!);
+        const observation=evidence[0];
+        const preview=criterion.locationContext?criterion.locationContext.label+": "+clean(criterion.locationContext.value):
+          observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
+            (observation.qualifier!=="reported"?" ("+observation.qualifier+")":""):"";
+        return {criterionId:column.id,status:criterion.status,relatedObservationIndices:criterion.relatedObservationIndices,
+          locationContext:criterion.locationContext,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
+      }),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
   });
-  const model={criteria:s.criteria,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,defaultDiscoveryRadius,
-    metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
+  const model={criteria:s.criteria,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,defaultDiscoveryRadius,
+    discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
     unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
   return model;
 }
@@ -73,6 +78,12 @@ const formatPrice=(ask:Ask)=>ask.status==="resolved"&&ask.amount!==null
 const marketLabel=(status:string)=>(Object.assign(Object.create(null),{"sale-reported":"For sale","rental-reported":"For rent","pending":"Pending","sold":"Sold","off-market":"Off market","unknown":"Unclear","conflicting":"Conflicting","active-reported":"Active; type unclear"})[status]??status) as string;
 const cell=(value:unknown)=>clean(value).replaceAll("|","\\|");
 type Model = ReturnType<typeof buildModel>;
+const criterionStatus=(status:string)=>status==="verified"?"Supported":status==="contradicted"?"Not met":status==="conflicting"?"Conflicting":"Not established";
+const short=(s:string,max=120)=>s.length>max?s.slice(0,max-1)+"…":s;
+function relatedSummary(c:Model["inventory"][number]["criterionComparison"][number]) {
+  if(!c.evidenceCount)return criterionStatus(c.status);
+  return criterionStatus(c.status)+"; related: "+short(c.preview)+(c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
+}
 export function buildTextPresentation(s:Snapshot) { const model=buildModel(s); return {...model,text:renderTextPresentation(model)}; }
 function renderTextPresentation(model:Model):string {
   const lines=["HomeLens — saved home search",model.retainedSourceRecords+" listing records retained. Market coverage unknown.",
@@ -113,6 +124,9 @@ function renderTextPresentation(model:Model):string {
       const unresolved=p.criteria.filter(c=>c.status!=="verified"&&c.importance!=="open");
       if(unresolved.length)lines.push("Still to check / trade-offs: "+unresolved.map(c=>clean(c.label)+" ("+(c.status==="contradicted"?"not met":c.status==="conflicting"?"conflicting reports":"not established")+(c.importance==="prefer"?"; preference":"")+")").join("; ")+".");
       for(const c of p.criteria.filter(c=>c.caveat&&c.status!=="verified")) lines.push("- "+clean(c.caveat));
+      const comparisons=model.inventory.find(row=>row.id===p.id)!.criterionComparison;
+      for(const c of comparisons.filter(c=>c.status!=="verified"&&c.evidenceCount>0))
+        lines.push("- "+clean(model.comparisonColumns.find(col=>col.id===c.criterionId)!.label)+": "+relatedSummary(c));
     }
     if(section.ids.length>5) lines.push("Additional homes in this group are included in the full inventory below.");
   }
@@ -143,10 +157,20 @@ function renderTextPresentation(model:Model):string {
     lines.push("","Refine your search",...questions.map(q=>"- "+clean(q.question)+(q.choices?" ("+q.choices.map(clean).join(" / ")+")":"")));
     if(suggestGeography)lines.push("- Around "+clean(geo.anchor)+", would you prefer a radius (15 / 30 / 50 miles / custom / flexible), particular directions (north / south / east / west / custom areas), or a commute limit? These choices are optional.");
   }
+  const cities=new Map<string,number>();
+  for(const p of model.properties){
+    const key=[p.city,p.state].filter(Boolean).join(", ")||"Location unknown";
+    cities.set(key,(cities.get(key)??0)+1);
+  }
+  lines.push("",model.discoveryReceipt.traceReported?"Caller-reported retrieval passes: "+model.discoveryReceipt.passes.length+"; market coverage unknown.":"Retrieval trace not supplied; geographic coverage and retrieval completeness unknown.");
+  if(model.discoveryReceipt.traceReported)for(const p of model.discoveryReceipt.passes)
+    lines.push("- "+clean(p.sourceLabel)+" ("+p.kind+", "+p.outcome+"): "+p.encountered+" encountered, "+p.accounted+" accounted"+(p.query?" — "+clean(p.query):"")+(p.limitation?" — "+clean(p.limitation):""));
+  lines.push("","Saved inventory by reported location (not search coverage): "+[...cities].sort((a,b)=>b[1]-a[1]).map(([city,n])=>clean(city)+": "+n).join("; ")+".");
   lines.push("","All saved properties — compact comparison (debug)",
     model.inventory.length+" property entries from "+model.retainedSourceRecords+" saved listing records, including the featured homes. Grouped source records may describe the same property; unresolved identities may still overlap. — means not established. Reported listing facts, not independently verified.",
-    "| Address | Asking price | Beds | Baths | Sq ft | Market status | Decision group | Must-haves supported | Records |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-  for(const p of model.inventory) lines.push("| "+[p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,p.sourceRecordCount].map(cell).join(" | ")+" |");
+    "Related evidence is not criterion support; shortened cells refer to the full retained observations in the canonical model.",
+    "| Address | Asking price | Beds | Baths | Sq ft | Market status | Decision group | Must-haves supported | Records |"+model.comparisonColumns.map(c=>" "+cell(c.label)+(c.importance==="prefer"?" (preferred)":"")+" |").join(""),
+    "|"+Array.from({length:9+model.comparisonColumns.length},()=>" --- |").join(""));
+  for(const p of model.inventory) lines.push("| "+[p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,p.sourceRecordCount,...p.criterionComparison.map(relatedSummary)].map(cell).join(" | ")+" |");
   return lines.join("\n");
 }

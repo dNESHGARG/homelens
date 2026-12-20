@@ -14,7 +14,9 @@ const factSchema=z.object({
   value:z.union([z.string().min(1).max(1600),z.number().finite(),z.boolean()]),
   units:z.string().trim().min(1).max(40).optional(),
   sourceText:z.string().min(1).max(1600).optional().describe("Actual original wording only if available and authorized; never manufacture a quotation."),
-  qualifier:z.enum(["reported","historical","conflicting","unverified"]).default("reported")
+  qualifier:z.enum(["reported","historical","conflicting","unverified"]).default("reported"),
+  effectiveDate:dossierClaimSchema.shape.effectiveDate.describe("Source-stated effective date only, not retrieval date."),
+  listingEventId:dossierClaimSchema.shape.listingEventId.describe("Explicit source listing-event ID only; never infer.")
 }).strict();
 const listingSchema=z.object({
   address:suppliedSourcePropertySchema.shape.address,
@@ -98,6 +100,8 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
     ...(fact.units!==undefined?{originalUnits:fact.units}:{}),
     ...(units!==undefined?{units}:{}),category,qualifier:fact.qualifier,source,
     ...(fact.sourceText!==undefined?{sourceText:fact.sourceText}:{}),
+    ...(fact.effectiveDate!==undefined?{effectiveDate:fact.effectiveDate}:{}),
+    ...(fact.listingEventId!==undefined?{listingEventId:fact.listingEventId}:{}),
     observationId:"ingest:"+digest([source,fact,occurrence])});
 }
 function normalizeListing(listing:Listing){

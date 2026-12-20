@@ -230,6 +230,25 @@ function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],c
       sameRecordStructured:true,derivedFromObservationId:o.observationId,
       source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
 }
+// Exact source-reported geographic classifications only. A city/state address,
+// user-selected search area or proximity preference never proves a broader region.
+function objectiveLocationReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const labels=new Set(["region","propertyregion","geographicregion","city","county","state","neighborhood"]);
+  const label=(v:string)=>v.toLowerCase().replace(/[^a-z]/g,"").replace(/^(?:property|geographic)region$/,"region");
+  const normalized=(v:unknown)=>typeof v==="string"?v.trim().toLowerCase().replace(/\s+/g," "):"";
+  const claims=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>labels.has(label(c.label))&&sameAssessmentRecord(c.source,p.source)&&
+    (c.qualifier==="reported"||c.qualifier==="conflicting")&&!c.assessment);
+  const own=claims(input);
+  return criteria.filter(c=>c.field==="qualitative"&&normalized(c.userText)===normalized(c.target)&&
+    !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
+    .flatMap(c=>own.filter(o=>o.qualifier==="reported"&&normalized(o.value)===normalized(c.target)&&
+      [...own,...related.flatMap(claims)].filter(other=>label(other.label)===label(o.label))
+        .every(other=>other.qualifier==="reported"&&normalized(other.value)===normalized(o.value)))
+      .map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",sameRecordStructured:true,
+        derivedFromObservationId:o.observationId,sourceText:"Derived from reported location classification: "+o.label+" = "+String(o.value),
+        source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
+}
 function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:readonly PropertyCriterion[]=[],
   related:readonly SourcedEvidenceInput["properties"][number][]=[]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
@@ -240,7 +259,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:re
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       return [{key:assessmentKey(c.assessment),label:c.label,value:c.assessment.polarity==="unknown"?"unknown":c.assessment.polarity==="supports",
         qualifier:c.qualifier,sourceText:c.sourceText,sameRecordStructured:true,

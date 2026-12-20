@@ -164,3 +164,63 @@ test("MCP comparison inventory includes all 40 saved records, not merely feature
   assert.deepEqual(get.structuredContent.textPresentation.inventory,s.textPresentation.inventory);
  }finally{await client.close();await server.close();}
 });
+
+test("audit-shaped qualitative evidence is visible without upgrading fit; comparison columns follow requirements",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"evidence-projection-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const q=(id,text,importance="must")=>({id,userText:text,target:text,importance,field:"qualitative",comparison:"requires-verification"});
+  const req=[...criteria,q("house","Houses"),q("region","Northern California"),q("front","Front garden"),q("rear","Rear garden"),q("near","Close to Example Center","prefer"),q("solar","Solar panels")];
+  const p={...listing,facts:[
+    {label:"Beds",value:5},{label:"Baths",value:4},{label:"Property type",value:"Single-family"},
+    {label:"Listing status",value:"For sale"},{label:"Asking price",value:1180000},
+    {label:"Outdoor features",value:"Front and back yard, low-maintenance landscaping"},
+    {label:"Assigned elementary school",value:"Fixture Elementary Public K-5 • Assigned • 0.1mi 9/10"},
+    {label:"Solar panels",value:"Leased solar"},
+    {label:"Listing status",value:"Pending",qualifier:"historical",effectiveDate:"2026-11-20",listingEventId:"fixture-event"}
+  ]};
+  const back={...p,address:"200 Synthetic Fixture Rd",source:{...source,url:"https://example.org/back"},facts:[{label:"Backyard",value:"Mature trees"},{label:"Front garden",value:"No front garden",qualifier:"conflicting"}]};
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:req,reviewedAt:time,listings:[p,back],searchContext:{geography:{region:"Northern California",anchor:"Example Center"}}}});
+  assert.ok(!r.isError,JSON.stringify(r));
+  const s=r.structuredContent,model=s.textPresentation, row=model.properties.find(x=>x.address===p.address);
+  const comparison=model.inventory.find(x=>x.id===row.id).criterionComparison;
+  const find=id=>comparison.find(c=>c.criterionId===id);
+  for(const id of ["school","front","rear","region","near","solar"])assert.equal(find(id).status,"unknown");
+  assert.match(find("front").preview,/Front and back yard/);
+  assert.match(find("rear").preview,/Front and back yard/);
+  assert.match(find("school").preview,/9\/10/);
+  assert.match(find("region").preview,/Example City, CA/);
+  assert.match(find("solar").preview,/Leased solar/);
+  const second=model.inventory.find(x=>x.id!==row.id).criterionComparison;
+  assert.match(second.find(c=>c.criterionId==="front").preview,/conflicting/);
+  assert.match(second.find(c=>c.criterionId==="rear").preview,/Mature trees/);
+  assert.doesNotMatch(second.find(c=>c.criterionId==="rear").preview,/No front garden/);
+  assert.equal(row.observations.find(o=>o.qualifier==="historical").effectiveDate,"2026-11-20");
+  assert.equal(row.observations.find(o=>o.qualifier==="historical").listingEventId,"fixture-event");
+  assert.equal(s.decisionView.counts.recommended,0);
+  assert.match(model.text,/Front garden \| Rear garden \| Close to Example Center \(preferred\) \| Solar panels/);
+  assert.match(model.text,/Retrieval trace not supplied/);
+  assert.match(model.text,/Saved inventory by reported location.*Example City, CA: 2/);
+  assert.equal(s.ingestionReceipt.receivedFacts,p.facts.length+back.facts.length);
+ }finally{await client.close();await server.close();}
+});
+
+test("explicit region classification supports exact criterion; missing or contradictory geography is not inferred",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"exact-region-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const region={id:"region",userText:"Northern California",target:"Northern California",importance:"must",field:"qualitative",comparison:"requires-verification"};
+  const p={...listing,facts:[...listing.facts,{label:"Region",value:"Northern California"}]};
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:[region],reviewedAt:time,listings:[p]}});
+  assert.ok(!r.isError,JSON.stringify(r));
+  const s=r.structuredContent;
+  const c=s.textPresentation.properties[0].criteria[0];
+  assert.equal(c.status,"verified");
+  assert.equal(c.derivedObservationIds.length,1);
+  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"ingest-discovery",listings:[{...listing,facts:[{label:"Region",value:"Southern California",qualifier:"conflicting"}]}]}]}});
+  assert.ok(!next.isError,JSON.stringify(next));
+  assert.notEqual(next.structuredContent.textPresentation.properties[0].criteria[0].status,"verified");
+ }finally{await client.close();await server.close();}
+});
