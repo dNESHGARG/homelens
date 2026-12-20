@@ -53,7 +53,7 @@ export function getSavedDiscoveryDebug(input:z.infer<typeof getDiscoveryDebugInp
 }
 export function workspaceError(input:{sessionId:string;expectedRevision?:number},error:unknown) {
   const reason=error instanceof Error?error.message:"";
-  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
+  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
   let currentRevision:number|null=null;
   try {currentRevision=getHomeWorkspace({sessionId:input.sessionId}).structuredContent.workspace.revision;}catch{}
   const message= code==="WORKSPACE_OPERATION_FAILED"?"HomeLens could not complete the operation. Review the requested changes and retry against the current revision.":reason;

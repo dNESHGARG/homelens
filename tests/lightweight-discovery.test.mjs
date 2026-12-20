@@ -5,6 +5,7 @@ import {InMemoryTransport} from "@modelcontextprotocol/server";
 import {Client} from "@modelcontextprotocol/client";
 import {normalizeLightweightBatch} from "../packages/application/src/lightweight-discovery.ts";
 const time="2026-12-19T09:00:00Z";
+const unavailableDebug={status:"unavailable",reason:"Synthetic test fixture has no native research answer."};
 const source={publisher:"Fixture",url:"https://example.org/a",observedAt:time};
 const listing={address:"100 Synthetic Fixture Rd",city:"Example City",state:"CA",source,facts:[
   {label:"Beds",value:"4"},{label:"Baths",value:3},{label:"Living area",value:"2,100 sq ft"},
@@ -34,20 +35,20 @@ test("actual MCP default path shares revisioned workspace, preserves facts and a
  try{
   await client.connect(ct);
   const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
-  const start=await call("submit_discovered_homes",{criteria,reviewedAt:time,listings:[listing],searchContext:{questions:[{question:"What school rating is acceptable?"}]}});
+  const start=await call("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings:[listing],searchContext:{questions:[{question:"What school rating is acceptable?"}]}});
   assert.equal(start.properties.length,1);
   assert.equal(start.propertyResults[0].decision.criteria[0].status,"verified");
   assert.equal(start.propertyResults[0].decision.criteria[1].status,"unknown");
   assert.equal(start.decisionView.counts.recommended,0);
   const additional={...listing,facts:[{label:"Lot area",value:"0.28 acres"}]};
   const op={type:"ingest-discovery",listings:[additional,{...listing,address:"200 Synthetic Fixture Rd",source:{...source,url:"https://example.org/b"}}],searchContext:{observations:[]}};
-  const next=await call("refine_home_workspace",{sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision,operations:[op]});
+  const next=await call("refine_home_workspace",{sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision,operations:[op],chatgptResponse:unavailableDebug});
   assert.equal(next.workspace.sessionId,start.workspace.sessionId);
   assert.deepEqual(next.criteria,start.criteria);
   assert.equal(next.properties.length,2);
   assert.equal(next.properties[0].dossier.claims.length,listing.facts.length+1);
   assert.deepEqual(next.searchContext,start.searchContext);
-  const replay=await call("refine_home_workspace",{sessionId:next.workspace.sessionId,expectedRevision:next.workspace.revision,operations:[op]});
+  const replay=await call("refine_home_workspace",{sessionId:next.workspace.sessionId,expectedRevision:next.workspace.revision,operations:[op],chatgptResponse:unavailableDebug});
   assert.deepEqual(replay.properties,next.properties);
   assert.deepEqual(await call("get_home_workspace",{sessionId:next.workspace.sessionId}),replay);
  }finally{await client.close();await server.close();}
@@ -64,7 +65,7 @@ test("canonical text retains all observations, separates unresolved features, sh
   const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
   const p={...listing,source:{...source,recordId:"a"},facts:[...listing.facts,
     {label:"Property type",value:"Single-family"},{label:"Mystery feature",value:false},{label:"Front yard",value:"landscaped"}]};
-  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:[...criteria,q("house","houses"),q("front","front garden"),q("region","Northern California")],reviewedAt:time,listings:[p],discoveryAudit:{coverageIncomplete:true,candidates:[
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{chatgptResponse:unavailableDebug,criteria:[...criteria,q("house","houses"),q("front","front garden"),q("region","Northern California")],reviewedAt:time,listings:[p],discoveryAudit:{coverageIncomplete:true,candidates:[
     {address:p.address,publisher:"Fixture",recordId:"a",discoveredFields:["School rating","Mystery feature","Lot area"]},
     {address:"Another lead",publisher:"Fixture",recordId:"b",discoveredFields:[],omittedReason:"Not opened"}
   ]}}});
@@ -84,7 +85,7 @@ test("canonical text retains all observations, separates unresolved features, sh
   assert.match(r.content[0].text,/School rating: 9\/10/);
   assert.match(r.content[0].text,/Another lead/);
   assert.deepEqual(s.discoveryAudit.candidates[0].missingFields,["Lot area"]);
-  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"ingest-discovery",listings:[{...p,facts:[{label:"Property type",value:"Condominium",qualifier:"conflicting"}]}]}]}});
+  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,chatgptResponse:unavailableDebug,operations:[{type:"ingest-discovery",listings:[{...p,facts:[{label:"Property type",value:"Condominium",qualifier:"conflicting"}]}]}]}});
   assert.notEqual(next.structuredContent.textPresentation.properties[0].criteria.find(c=>c.id==="house").status,"verified");
   assert.equal(next.structuredContent.ingestionReceipt.receivedFacts,p.facts.length+1);
  }finally{await client.close();await server.close();}
@@ -98,12 +99,12 @@ test("MCP geographic refinement is optional, preserves evidence and orders regio
   const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const note=(area,direction,anchor="Example Center")=>({topic:"Neighborhood research",title:area,detail:"Reported garden options; school assignment unknown.",geography:{area,anchor,direction},source});
   const east=note("East Fixture","east"),west=note("West Fixture","west"),other=note("Other East","east","Different Center");
-  const s=await call("submit_discovered_homes",{criteria,reviewedAt:time,listings:[listing],searchContext:{geography:{region:"Example Region",anchor:"Example Center"},observations:[east,other,west]}});
+  const s=await call("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings:[listing],searchContext:{geography:{region:"Example Region",anchor:"Example Center"},observations:[east,other,west]}});
   assert.match(s.textPresentation.text,/15 \/ 30 \/ 50 miles/);
   assert.equal(s.searchContext.geography.radius,undefined);
   assert.deepEqual(s.textPresentation.defaultDiscoveryRadius,{distance:30,unit:"mi",anchor:"Example Center",origin:"default"});
   assert.match(s.textPresentation.text,/Discovery starting radius: 30 mi/);
-  const revise=(current,operations)=>call("refine_home_workspace",{sessionId:current.workspace.sessionId,expectedRevision:current.workspace.revision,operations});
+  const revise=(current,operations)=>call("refine_home_workspace",{sessionId:current.workspace.sessionId,expectedRevision:current.workspace.revision,operations,...(operations.some(op=>op.type==="ingest-discovery")?{chatgptResponse:unavailableDebug}:{})});
   const geo={...s.searchContext.geography,radius:{distance:30,unit:"mi"},directions:["west"],areas:["Custom Fixture"],commute:{destination:"Example Center",minutes:45,mode:"transit"}};
   const next=await revise(s,[{type:"update-search-context",geography:geo}]);
   assert.deepEqual(next.searchContext.geography,geo);
@@ -145,7 +146,7 @@ test("MCP comparison inventory includes all 40 saved records, not merely feature
   await client.connect(ct);
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(100+i)+" Synthetic Fixture Rd",source:{...source,url:"https://example.org/listing/"+i},
     facts:i===39?[{label:"Listing status",value:"Sold"}]:listing.facts}));
-  const result=await client.callTool({name:"submit_discovered_homes",arguments:{criteria,reviewedAt:time,listings}});
+  const result=await client.callTool({name:"submit_discovered_homes",arguments:{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings}});
   assert.ok(!result.isError,JSON.stringify(result));
   const s=result.structuredContent, text=result.content[0].text;
   assert.equal(s.properties.length,40);
@@ -181,7 +182,7 @@ test("audit-shaped qualitative evidence is visible without upgrading fit; compar
     {label:"Listing status",value:"Pending",qualifier:"historical",effectiveDate:"2026-11-20",listingEventId:"fixture-event"}
   ]};
   const back={...p,address:"200 Synthetic Fixture Rd",source:{...source,url:"https://example.org/back"},facts:[{label:"Backyard",value:"Mature trees"},{label:"Front garden",value:"No front garden",qualifier:"conflicting"}]};
-  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:req,reviewedAt:time,listings:[p,back],searchContext:{geography:{region:"Northern California",anchor:"Example Center"}}}});
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{chatgptResponse:unavailableDebug,criteria:req,reviewedAt:time,listings:[p,back],searchContext:{geography:{region:"Northern California",anchor:"Example Center"}}}});
   assert.ok(!r.isError,JSON.stringify(r));
   const s=r.structuredContent,model=s.textPresentation, row=model.properties.find(x=>x.address===p.address);
   const comparison=model.inventory.find(x=>x.id===row.id).criterionComparison;
@@ -213,13 +214,13 @@ test("explicit region classification supports exact criterion; missing or contra
   await client.connect(ct);
   const region={id:"region",userText:"Northern California",target:"Northern California",importance:"must",field:"qualitative",comparison:"requires-verification"};
   const p={...listing,facts:[...listing.facts,{label:"Region",value:"Northern California"}]};
-  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:[region],reviewedAt:time,listings:[p]}});
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{chatgptResponse:unavailableDebug,criteria:[region],reviewedAt:time,listings:[p]}});
   assert.ok(!r.isError,JSON.stringify(r));
   const s=r.structuredContent;
   const c=s.textPresentation.properties[0].criteria[0];
   assert.equal(c.status,"verified");
   assert.equal(c.derivedObservationIds.length,1);
-  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"ingest-discovery",listings:[{...listing,facts:[{label:"Region",value:"Southern California",qualifier:"conflicting"}]}]}]}});
+  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,chatgptResponse:unavailableDebug,operations:[{type:"ingest-discovery",listings:[{...listing,facts:[{label:"Region",value:"Southern California",qualifier:"conflicting"}]}]}]}});
   assert.ok(!next.isError,JSON.stringify(next));
   assert.notEqual(next.structuredContent.textPresentation.properties[0].criteria[0].status,"verified");
  }finally{await client.close();await server.close();}
@@ -233,9 +234,9 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.37");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.38");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
-  const start=await ok("submit_discovered_homes",{criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
+  const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
   const args={sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision};
   const a=await ok("get_home_comparison",args);
@@ -276,7 +277,12 @@ test("ChatGPT discovery debug archive preserves verbatim text per search without
   const original="  Native draft\r\n\n- Unselected home: 99 Fixture Rd — $1.2M\n- School not verified.\n[Source](https://example.org/a)\n  ";
   const debug={status:"complete",provenance:"native-draft",text:original,retentionAuthorized:true};
   const request={criteria,reviewedAt:time,listings:[listing]};
-  const baseline=await call("submit_discovered_homes",request);
+  const omitted=await call("submit_discovered_homes",request);
+  assert.equal(omitted.isError,true);
+  const schema=(await client.listTools()).tools.find(t=>t.name==="submit_discovered_homes").inputSchema;
+  assert.ok(schema.required.includes("chatgptResponse"));
+  const baseline=await call("submit_discovered_homes",{...request,chatgptResponse:unavailableDebug});
+  assert.ok(!baseline.isError,JSON.stringify(baseline));
   const started=await call("submit_discovered_homes",{...request,chatgptResponse:debug});
   assert.ok(!started.isError,JSON.stringify(started));
   const s=started.structuredContent;
@@ -294,7 +300,7 @@ test("ChatGPT discovery debug archive preserves verbatim text per search without
   assert.equal(read.content.at(-1).text,original);
   assert.deepEqual(read.structuredContent, (await call("get_home_discovery_debug",args)).structuredContent);
   const missing=await call("get_home_discovery_debug",{sessionId:baseline.structuredContent.workspace.sessionId,expectedRevision:1});
-  assert.equal(missing.structuredContent.archive[0].status,"not-supplied");
+  assert.equal(missing.structuredContent.archive[0].status,"unavailable");
   assert.equal(missing.structuredContent.archive[0].text,null);
   const partial="More homes found — garden uncertain.\n";
   const next=await call("refine_home_workspace",{...args,operations:[{type:"ingest-discovery",listings:[{...listing,address:"200 Synthetic Fixture Rd",source:{...source,url:"https://example.org/b"}}]}],
@@ -311,9 +317,12 @@ test("ChatGPT discovery debug archive preserves verbatim text per search without
   assert.equal(denied.isError,true);
   const post=await call("get_home_workspace",{sessionId:args.sessionId});
   assert.deepEqual(post.structuredContent,refine.structuredContent);
-  const unavailable=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}]});
+  const blocked=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}]});
+  assert.equal(blocked.isError,true);assert.equal(blocked.structuredContent.code,"CHATGPT_DEBUG_REQUIRED");assert.equal(blocked.structuredContent.currentRevision,3);
+  assert.deepEqual((await call("get_home_workspace",{sessionId:args.sessionId})).structuredContent,refine.structuredContent);
+  const unavailable=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}],chatgptResponse:unavailableDebug});
   assert.ok(!unavailable.isError);
-  assert.equal(unavailable.structuredContent.chatgptDebugReceipt.entries.at(-1).status,"not-supplied");
+  assert.equal(unavailable.structuredContent.chatgptDebugReceipt.entries.at(-1).status,"unavailable");
   const final=await call("get_home_discovery_debug",{...args,expectedRevision:4});
   assert.equal(final.structuredContent.archive[2].text,null);
   assert.equal(final.structuredContent.archive[0].sha256,read.structuredContent.archive[0].sha256);
