@@ -49,6 +49,16 @@ function renderTextPresentation(model:Model):string {
     "Listing observations are source-reported, not independently verified.","","Your requirements:",
     ...model.criteria.filter(c=>c.importance==="must").map(c=>"- "+clean(c.userText)),
     "Your preferences:",...model.criteria.filter(c=>c.importance==="prefer").map(c=>"- "+clean(c.userText))];
+  const geo=model.context?.geography;
+  if(geo){
+    lines.push("","Geographic search preferences (discovery scope, not verified property fit)");
+    if(geo.region)lines.push("- Region: "+clean(geo.region));
+    if(geo.anchor)lines.push("- Center: "+clean(geo.anchor));
+    if(geo.radius!==undefined)lines.push("- Radius: "+(geo.radius===null?"Flexible":geo.radius.distance+" "+geo.radius.unit));
+    if(geo.directions!==undefined)lines.push("- Directions: "+(geo.directions.length?geo.directions.join(", "):"Flexible"));
+    if(geo.areas?.length)lines.push("- Selected areas: "+geo.areas.map(clean).join(", "));
+    if(geo.commute!==undefined)lines.push("- Commute: "+(geo.commute===null?"Flexible":geo.commute.minutes+" minutes to "+clean(geo.commute.destination)+(geo.commute.mode?" by "+geo.commute.mode:" (mode unspecified)")));
+  }
   if(!model.sections.some(s=>s.id==="top")) lines.push("","Top Recommendations","No complete source-supported matches established yet.");
   // Keep all saved inventory accessible in the model. In the narrative, show
   // all reported fields for up to five leads per curated section, and a compact
@@ -83,7 +93,30 @@ function renderTextPresentation(model:Model):string {
   }
   if(model.metadataOnly.length) lines.push("","Other encountered leads (metadata only, not evaluated)",...model.metadataOnly.map(c=>"- "+clean(c.address)+" — "+(c.reason??"not fully acquired")));
   if(model.unaccounted.length) lines.push("Additional traced identities without saved records: "+model.unaccounted.length+".");
-  if(model.context?.observations.length){lines.push("","Areas and related research",...model.context.observations.map(o=>"- "+clean(o.topic)+" — "+clean(o.title)+": "+clean(o.detail)+" ("+o.source.url+")"));}
-  if(model.context?.questions.length){lines.push("","Refine your search",...model.context.questions.map(q=>"- "+clean(q.question)+(q.choices?" ("+q.choices.map(clean).join(" / ")+")":"")));}
+  if(model.context?.observations.length){
+    // Group only supplied associations. Prior research remains visible after
+    // narrowing or changing anchors; selected areas merely move to the top.
+    const groups=new Map<string,{priority:number;rows:string[]}>();
+    const key=(v:string|undefined)=>v?.trim().toLowerCase();
+    for(const o of model.context.observations){
+      const g=o.geography;
+      const sameAnchor=!!geo?.anchor&&key(g?.anchor)===key(geo.anchor);
+      const selectedArea=!!g?.area&&!!geo?.areas?.some(a=>key(a)===key(g.area));
+      const selectedDirection=sameAnchor&&!!g?.direction&&!!geo?.directions?.includes(g.direction);
+      const heading=g?.direction?g.direction[0].toUpperCase()+g.direction.slice(1)+" of "+clean(g.anchor):g?.area?clean(g.area):"General research";
+      const group=groups.get(heading)??{priority:1,rows:[]};
+      if(selectedArea||selectedDirection)group.priority=0;
+      group.rows.push("- "+(g?.area&&g.direction?clean(g.area)+" — ":"")+clean(o.topic)+" — "+clean(o.title)+": "+clean(o.detail)+" ("+o.source.url+")");
+      groups.set(heading,group);
+    }
+    lines.push("","Areas and related research");
+    for(const [heading,group] of [...groups].sort((a,b)=>a[1].priority-b[1].priority))lines.push(heading,...group.rows);
+  }
+  const questions=model.context?.questions??[];
+  const suggestGeography=!!geo?.anchor&&geo.radius===undefined&&geo.commute===undefined&&!geo.directions&&!geo.areas?.length&&!questions.some(q=>q.kind==="geography");
+  if(questions.length||suggestGeography){
+    lines.push("","Refine your search",...questions.map(q=>"- "+clean(q.question)+(q.choices?" ("+q.choices.map(clean).join(" / ")+")":"")));
+    if(suggestGeography)lines.push("- Around "+clean(geo.anchor)+", would you prefer a radius (15 / 30 / 50 miles / custom / flexible), particular directions (north / south / east / west / custom areas), or a commute limit? These choices are optional.");
+  }
   return lines.join("\n");
 }

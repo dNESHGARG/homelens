@@ -1,6 +1,6 @@
 import { buildTextPresentation } from "./text-presentation.ts";
 import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
-import { contextObservationSchema, refinementQuestionSchema, updateSearchContext } from "./search-context.ts";
+import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
 import { decisionIdentity } from "./decision-view.ts";
@@ -433,8 +433,9 @@ const attachVisuals = z.object({
 const updateContext = z.object({
   type: z.literal("update-search-context"),
   observations: z.array(contextObservationSchema).max(24).optional(),
-  questions: z.array(refinementQuestionSchema).max(5).optional()
-}).strict().refine(op => op.observations !== undefined || op.questions !== undefined, "Context update requires observations or questions");
+  questions: z.array(refinementQuestionSchema).max(5).optional(),
+  geography: geographicScopeSchema.nullable().optional()
+}).strict().refine(op => op.observations !== undefined || op.questions !== undefined || op.geography !== undefined, "Context update requires observations, questions or geographic scope");
 const appendRaw = z.object({type:z.literal("append-raw-evidence"), entries:rawEvidenceBatchSchema.min(1)}).strict();
 const recordAttempt = z.object({
   type: z.literal("record-investigation-attempt"),

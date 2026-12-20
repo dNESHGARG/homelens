@@ -89,3 +89,47 @@ test("canonical text retains all observations, separates unresolved features, sh
   assert.equal(next.structuredContent.ingestionReceipt.receivedFacts,p.facts.length+1);
  }finally{await client.close();await server.close();}
 });
+
+test("MCP geographic refinement is optional, preserves evidence and orders region-specific research",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"geography-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const note=(area,direction,anchor="Example Center")=>({topic:"Neighborhood research",title:area,detail:"Reported garden options; school assignment unknown.",geography:{area,anchor,direction},source});
+  const east=note("East Fixture","east"),west=note("West Fixture","west"),other=note("Other East","east","Different Center");
+  const s=await call("submit_discovered_homes",{criteria,reviewedAt:time,listings:[listing],searchContext:{geography:{region:"Example Region",anchor:"Example Center"},observations:[east,other,west]}});
+  assert.match(s.textPresentation.text,/15 \/ 30 \/ 50 miles/);
+  assert.equal(s.searchContext.geography.radius,undefined);
+  const revise=(current,operations)=>call("refine_home_workspace",{sessionId:current.workspace.sessionId,expectedRevision:current.workspace.revision,operations});
+  const geo={...s.searchContext.geography,radius:{distance:30,unit:"mi"},directions:["west"],areas:["Custom Fixture"],commute:{destination:"Example Center",minutes:45,mode:"transit"}};
+  const next=await revise(s,[{type:"update-search-context",geography:geo}]);
+  assert.deepEqual(next.searchContext.geography,geo);
+  assert.deepEqual(next.searchContext.observations,s.searchContext.observations);
+  assert.deepEqual(next.properties,s.properties);
+  assert.deepEqual(next.criteria,s.criteria);
+  assert.deepEqual(next.decisionView,s.decisionView);
+  const output=next.textPresentation.text;
+  assert.match(output,/Radius: 30 mi/);
+  assert.match(output,/45 minutes to Example Center by transit/);
+  assert.match(output,/Selected areas: Custom Fixture/);
+  assert.ok(output.indexOf("West of Example Center")<output.indexOf("East of Example Center"));
+  assert.match(output,/East of Different Center/);
+  assert.doesNotMatch(output,/15 \/ 30 \/ 50 miles/);
+  const appended=await revise(next,[{type:"ingest-discovery",listings:[{...listing,address:"200 Synthetic Fixture Rd",source:{...source,url:"https://example.org/b"}}],searchContext:{observations:[note("Another West","west")]}}]);
+  assert.equal(appended.properties.length,2);
+  assert.deepEqual(appended.searchContext.geography,geo);
+  assert.equal(appended.searchContext.observations.length,4);
+  assert.deepEqual((await call("get_home_workspace",{sessionId:s.workspace.sessionId})).searchContext,appended.searchContext);
+  const invalid=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:appended.workspace.revision,operations:[{type:"update-search-context",geography:{directions:["west"]}}]}});
+  assert.ok(invalid.isError);
+  const same=await call("get_home_workspace",{sessionId:s.workspace.sessionId});
+  assert.equal(same.workspace.revision,appended.workspace.revision);
+  const flexible=await revise(same,[{type:"update-search-context",geography:{region:"Example Region",anchor:"Example Center",radius:null,directions:[],commute:null}}]);
+  assert.match(flexible.textPresentation.text,/Radius: Flexible/);
+  assert.doesNotMatch(flexible.textPresentation.text,/15 \/ 30 \/ 50 miles/);
+  const cleared=await revise(flexible,[{type:"update-search-context",geography:null}]);
+  assert.equal(cleared.searchContext.geography,null);
+  assert.deepEqual(cleared.searchContext.observations,flexible.searchContext.observations);
+ }finally{await client.close();await server.close();}
+});

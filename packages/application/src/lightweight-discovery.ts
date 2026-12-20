@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { semanticKey } from "./claim-semantics.ts";
 import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema, discoveryAuditSchema } from "./sourced-evidence.ts";
-import { contextObservationSchema, refinementQuestionSchema } from "./search-context.ts";
+import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema } from "./search-context.ts";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
 import { rawEvidenceBatchSchema, type RawEvidence } from "./raw-evidence.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -35,7 +35,7 @@ const listingSchema=z.object({
 }).strict();
 export const lightweightBatchSchema=z.object({
   listings:z.array(listingSchema).min(1).max(100),
-  searchContext:z.object({observations:z.array(contextObservationSchema).max(24).optional(),questions:z.array(refinementQuestionSchema).max(5).optional()}).strict().optional(),
+  searchContext:z.object({observations:z.array(contextObservationSchema).max(24).optional(),questions:z.array(refinementQuestionSchema).max(5).optional(),geography:geographicScopeSchema.nullable().optional()}).strict().optional(),
   discoveryPasses:discoveryPassesSchema.optional().describe("Optional actual pass trace, only if available. Never manufacture a trace.")
 }).strict();
 export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
