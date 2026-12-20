@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { debugEntryLabel } from "../../../packages/application/src/chatgpt-debug.ts";
-import { getHomeWorkspace, getWorkspaceInputSchema, getHomeDiscoveryDebug, getDiscoveryDebugInputSchema } from "../../../packages/application/src/home-workspace.ts";
+import { getHomeWorkspace, getWorkspaceInputSchema, getHomeDiscoveryDebug, getHomeInputDebug, getDiscoveryDebugInputSchema } from "../../../packages/application/src/home-workspace.ts";
 
 export const VERSION: string = JSON.parse(readFileSync(new URL("../../../plugins/homelens/plugin.json",import.meta.url),"utf8")).version;
 const configuredCommit=process.env.HOMELENS_BUILD_COMMIT??process.env.RENDER_GIT_COMMIT;
@@ -14,7 +14,7 @@ type WorkspaceResult = ReturnType<typeof getHomeWorkspace>;
 export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false) {
   const s=result.structuredContent;
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
-    " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Exact comparison available via get_home_comparison for this session and revision.";
+    " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
   const debugBlocks:{type:"text";text:string}[]=[];
   if(includeLatestDebug&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
     const debug=getHomeDiscoveryDebug({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision});
@@ -50,6 +50,11 @@ export function getSavedDiscoveryDebug(input:z.infer<typeof getDiscoveryDebugInp
     if(entry.text!==null)content.push({type:"text",text:entry.text});
   }
   return {content,structuredContent:{kind:"chatgpt-discovery-debug" as const,...result,runtimeReceipt}};
+}
+export function getSavedInputDebug(input:z.infer<typeof getDiscoveryDebugInputSchema>){
+  const result=getHomeInputDebug(input);
+  return {content:[{type:"text" as const,text:"HomeLens accepted argument archive and fact lineage · revision "+result.workspace.revision+" · exact caller-submitted JSON values only, not hidden search or final host reply.\n"+JSON.stringify(result,null,2)}],
+    structuredContent:{kind:"home-input-debug" as const,...result,runtimeReceipt}};
 }
 export function workspaceError(input:{sessionId:string;expectedRevision?:number},error:unknown) {
   const reason=error instanceof Error?error.message:"";

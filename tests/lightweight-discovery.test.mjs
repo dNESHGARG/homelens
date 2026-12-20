@@ -234,7 +234,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.38");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.39");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -278,9 +278,9 @@ test("ChatGPT discovery debug archive preserves verbatim text per search without
   const debug={status:"complete",provenance:"native-draft",text:original,retentionAuthorized:true};
   const request={criteria,reviewedAt:time,listings:[listing]};
   const omitted=await call("submit_discovered_homes",request);
-  assert.equal(omitted.isError,true);
+  assert.ok(!omitted.isError);
   const schema=(await client.listTools()).tools.find(t=>t.name==="submit_discovered_homes").inputSchema;
-  assert.ok(schema.required.includes("chatgptResponse"));
+  assert.ok(!schema.required.includes("chatgptResponse"));
   const baseline=await call("submit_discovered_homes",{...request,chatgptResponse:unavailableDebug});
   assert.ok(!baseline.isError,JSON.stringify(baseline));
   const started=await call("submit_discovered_homes",{...request,chatgptResponse:debug});
@@ -317,12 +317,9 @@ test("ChatGPT discovery debug archive preserves verbatim text per search without
   assert.equal(denied.isError,true);
   const post=await call("get_home_workspace",{sessionId:args.sessionId});
   assert.deepEqual(post.structuredContent,refine.structuredContent);
-  const blocked=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}]});
-  assert.equal(blocked.isError,true);assert.equal(blocked.structuredContent.code,"CHATGPT_DEBUG_REQUIRED");assert.equal(blocked.structuredContent.currentRevision,3);
-  assert.deepEqual((await call("get_home_workspace",{sessionId:args.sessionId})).structuredContent,refine.structuredContent);
-  const unavailable=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}],chatgptResponse:unavailableDebug});
-  assert.ok(!unavailable.isError);
-  assert.equal(unavailable.structuredContent.chatgptDebugReceipt.entries.at(-1).status,"unavailable");
+  const optional=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}]});
+  assert.ok(!optional.isError);
+  assert.equal(optional.structuredContent.chatgptDebugReceipt.entries.at(-1).status,"not-supplied");
   const final=await call("get_home_discovery_debug",{...args,expectedRevision:4});
   assert.equal(final.structuredContent.archive[2].text,null);
   assert.equal(final.structuredContent.archive[0].sha256,read.structuredContent.archive[0].sha256);
@@ -346,4 +343,52 @@ test("debug response size and authorization limits never silently truncate or re
  for(let i=2;i<=4;i++)full=appendChatGPTDebug(full,i,"additional-discovery",valid);
  assert.throws(()=>appendChatGPTDebug(full,5,"additional-discovery",valid),/DEBUG_ARCHIVE_CAPACITY/);
  assert.equal(full.length,4);assert.equal(full[0].text,input.text);
+});
+
+test("exact pre-normalization accepted packet and all 42 submitted facts survive; generic sale price is evaluated",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"input-archive",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=(name,args)=>client.callTool({name,arguments:args});
+  const budget={id:"budget",field:"askingPrice",comparison:"at-most",threshold:1749999,userText:"under $1.75 million",target:"property",importance:"must"};
+  const listings=Array.from({length:7},(_,i)=>({...listing,address:i+" Example Rd",source:{...source,url:source.url+"/"+i},facts:[
+    {label:" Price ",value:"$1,498,000"},{label:"Beds",value:4},{label:"Baths",value:3},{label:"Status",value:"For sale"},
+    {label:"Assigned elementary",value:"Example Elementary 1.2mi"},{label:"Outdoor",value:"Landscaping front and back"}]}));
+  const request={criteria:[budget,...criteria],reviewedAt:time,listings};
+  const result=await call("submit_discovered_homes",request);assert.ok(!result.isError,JSON.stringify(result));
+  const s=result.structuredContent;
+  assert.equal(s.textPresentation.inventory.length,7);
+  assert.ok(s.textPresentation.inventory.every(r=>r.price.includes("1,498,000")));
+  assert.ok(s.textPresentation.properties.every(r=>r.criteria.find(c=>c.id==="budget").status==="verified"));
+  assert.ok(s.textPresentation.properties.every(r=>r.criteria.find(c=>c.id==="school").status==="unknown"));
+  const args={sessionId:s.workspace.sessionId,expectedRevision:1};
+  const debug=await call("get_home_input_debug",args);assert.ok(!debug.isError,JSON.stringify(debug));
+  const d=debug.structuredContent;
+  assert.deepEqual(d.archive[0].arguments,request);
+  assert.equal(d.lineage.received,42);assert.equal(d.lineage.canonicalPreserved,42);assert.equal(d.lineage.presentationPreserved,42);
+  const updated=await call("refine_home_workspace",{...args,operations:[{type:"ingest-discovery",listings:[{...listings[0],facts:[{label:"School rating",value:"8/10"}]}]}]});
+  assert.ok(!updated.isError,JSON.stringify(updated));
+  const after=await call("get_home_input_debug",{...args,expectedRevision:2});
+  assert.equal(after.structuredContent.lineage.received,43);assert.equal(after.structuredContent.lineage.presentationPreserved,43);
+  assert.deepEqual(after.structuredContent.archive[0].arguments,request);
+  assert.equal((await call("get_home_input_debug",args)).isError,true);
+ }finally{await client.close();await server.close();}
+});
+test("generic Price must not become an asking price without consistent reported sale status",()=>{
+ for(const statuses of [[],[{label:"Status",value:"Sold"}],[{label:"Status",value:"For rent"}],
+  [{label:"Status",value:"Active"}],[{label:"Status",value:"For sale"},{label:"Status",value:"Sold",qualifier:"conflicting"}],
+  [{label:"Status",value:"For sale",qualifier:"historical"}]]){
+  const p=normalizeLightweightBatch({listings:[{...listing,facts:[{label:"Price",value:"$1,000,000"},...statuses]}]}).properties[0];
+  assert.equal(p.dossier.claims[0].key,"sourceFact");
+ }
+});
+test("input archive capacity is explicit and retains earlier accepted arguments",async()=>{
+ const {appendInputArchive,inputArchiveReceipt}=await import("../packages/application/src/input-archive.ts");
+ const small={text:" original "},first=appendInputArchive([],1,"submit_discovered_homes",small);
+ const second=appendInputArchive(first,2,"refine_home_workspace",{text:"x".repeat(2*1024*1024)});
+ assert.deepEqual(second[0].arguments,small);
+ assert.equal(second[1].status,"capacity-omitted");assert.equal(second[1].arguments,null);
+ assert.equal(inputArchiveReceipt(second).entries[1].sha256.length,64);
+ assert.equal("arguments" in inputArchiveReceipt(second).entries[0],false);
 });

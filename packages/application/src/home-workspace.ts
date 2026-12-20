@@ -1,3 +1,4 @@
+import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
 import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
 import { buildTextPresentation } from "./text-presentation.ts";
 import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
@@ -31,7 +32,7 @@ type InvestigationAttempt = {
 };
 type Workspace = {
   state: CanonicalWorkspaceState; originalCriteria: SourcedRankingInput["criteria"];
-  revision: number; attempts: InvestigationAttempt[]; chatgptDebug:ChatGPTDebugArchive;
+  revision: number; attempts: InvestigationAttempt[]; chatgptDebug:ChatGPTDebugArchive; inputArchive:InputArchive;
   phase: "collecting" | "ready" | "partial";
   discoveryLimitation?: string;
 };
@@ -288,6 +289,7 @@ function output(id: string, workspace: Workspace) {
       decisionSummary,
       textPresentation: buildTextPresentation(ranked.structuredContent),
       chatgptDebugReceipt:chatgptDebugReceipt(workspace.chatgptDebug),
+      inputArchiveReceipt:inputArchiveReceipt(workspace.inputArchive),
       visualHandoff: {
         retainedRecords: input.properties.length,
         authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true).length,
@@ -349,13 +351,13 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
   return issues;
 }
 
-export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>) {
+export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>, capture={tool:"submit_home_search",arguments:raw as unknown}) {
   const { discoveryLimitation, rawEvidence, chatgptResponse, ...input } = submitHomeSearchInputSchema.parse(raw);
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], chatgptDebug:appendChatGPTDebug([],1,"initial-search",chatgptResponse), phase: "ready"};
+    revision: 1, attempts: [], inputArchive:appendInputArchive([],1,capture.tool,capture.arguments), chatgptDebug:appendChatGPTDebug([],1,"initial-search",chatgptResponse), phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
   if (discoveryLimitation || issues.length) {
@@ -370,11 +372,11 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
 
 /** Default entry: caller reports facts, HomeLens constructs canonical claims.
  * No independent discovery ledger is invented from the received packet. */
-export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>){
+export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>,submitted:unknown=raw){
   const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...batch}=lightweightSearchInputSchema.parse(raw);
   const normalized=normalizeLightweightBatch(batch);
   return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...normalized,
-    discoveryLimitation:"Lightweight discovery; only supplied records and observations are known."});
+    discoveryLimitation:"Lightweight discovery; only supplied records and observations are known."},{tool:"submit_discovered_homes",arguments:submitted});
 }
 
 export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
@@ -382,7 +384,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], chatgptDebug:appendChatGPTDebug([],1,"legacy-search"), phase: staged ? "collecting" : "partial",
+    revision: 1, attempts: [], inputArchive:appendInputArchive([],1,"start_home_workspace",raw), chatgptDebug:appendChatGPTDebug([],1,"legacy-search"), phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);
   sessions.create(id, { ...session, snapshot });
@@ -479,13 +481,35 @@ export function getHomeDiscoveryDebug(raw:z.input<typeof getDiscoveryDebugInputS
   if(current.revision!==data.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting its debug archive.");
   return {workspace:current.snapshot.structuredContent.workspace,archive:clone(current.chatgptDebug),receipt:chatgptDebugReceipt(current.chatgptDebug)};
 }
+/** Audit received lightweight facts against current canonical and presentation models. */
+export function getHomeInputDebug(raw:z.input<typeof getDiscoveryDebugInputSchema>){
+  const data=getDiscoveryDebugInputSchema.parse(raw),current=requireWorkspace(data.sessionId);
+  if(current.revision!==data.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting its input archive.");
+  const snapshot=current.snapshot.structuredContent;
+  const stored=new Map(snapshot.properties.flatMap(p=>p.dossier?.claims??[]).map(c=>[c.observationId,c]));
+  const shown=new Map(snapshot.textPresentation.properties.flatMap(p=>p.observations).map(c=>[c.observationId,c]));
+  const lineage=current.inputArchive.flatMap(entry=>{
+    if(entry.status!=="retained")return [];
+    const batches=entry.tool==="submit_discovered_homes"?[lightweightSearchInputSchema.parse(entry.arguments)]:
+      entry.tool==="refine_home_workspace"?refineWorkspaceInputSchema.parse(entry.arguments).operations.filter(op=>op.type==="ingest-discovery"):[];
+    return batches.flatMap(batch=>normalizeLightweightBatch({listings:batch.listings}).properties.flatMap(p=>(p.dossier?.claims??[]).map(c=>{
+      const saved=stored.get(c.observationId),presented=shown.get(c.observationId??null);
+      return {revision:entry.revision,address:p.address,observationId:c.observationId,label:c.label,originalValue:c.originalValue,
+        normalizedKey:c.key,canonical:!saved?"missing":saved.originalValue===c.originalValue&&saved.label===c.label&&saved.originalUnits===c.originalUnits&&saved.qualifier===c.qualifier&&saved.sourceText===c.sourceText&&saved.effectiveDate===c.effectiveDate&&saved.listingEventId===c.listingEventId&&sourceIdentity(saved.source)===sourceIdentity(c.source)&&saved.source.url===c.source.url&&saved.source.observedAt===c.source.observedAt?"preserved":"changed",
+        presentation:!presented?"missing":presented.value===c.originalValue&&presented.label===c.label&&presented.units===(c.originalUnits??c.units??null)&&presented.qualifier===c.qualifier&&presented.sourceText===(c.sourceText??null)&&presented.effectiveDate===(c.effectiveDate??null)&&presented.listingEventId===(c.listingEventId??null)&&sourceIdentity(presented.source)===sourceIdentity(c.source)&&presented.source.url===c.source.url&&presented.source.observedAt===c.source.observedAt?"preserved":"changed"};
+    })));
+  });
+  return {workspace:snapshot.workspace,archive:clone(current.inputArchive),receipt:inputArchiveReceipt(current.inputArchive),
+    lineage:{scope:"retained lightweight submissions compared with current canonical state and full text model; not host final prose",received:lineage.length,
+      canonicalPreserved:lineage.filter(f=>f.canonical==="preserved").length,presentationPreserved:lineage.filter(f=>f.presentation==="preserved").length,facts:lineage}};
+}
 export function showHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const response = getHomeWorkspace(raw);
   if (response.structuredContent.workspace.phase === "collecting")
     throw new Error("DISCOVERY_IN_PROGRESS: reconcile batches and complete-discovery before showing.");
   return response;
 }
-export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>) {
+export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>,submitted:unknown=raw) {
   const data = refineWorkspaceInputSchema.parse(raw);
   const current = requireWorkspace(data.sessionId);
   if (current.revision !== data.expectedRevision) {
@@ -497,6 +521,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   // an archive entry. Criteria-only edits never overwrite the prior response.
   if(discovered||data.chatgptResponse)updated.chatgptDebug=appendChatGPTDebug(current.chatgptDebug,updated.revision,
     discovered?"additional-discovery":"refinement",data.chatgptResponse);
+  updated.inputArchive=appendInputArchive(current.inputArchive,updated.revision,"refine_home_workspace",submitted);
   const snapshot = output(data.sessionId, updated);
   if (updated.phase === "ready" && handoffIssues(snapshot, selectWorkspaceInput(updated.state)).length) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
@@ -697,5 +722,5 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   }
   const valid = accumulatedRankingInputSchema.parse(next);
   return { state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
-    revision: current.revision + 1, attempts, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug };
+    revision: current.revision + 1, attempts, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug,inputArchive:current.inputArchive };
 }

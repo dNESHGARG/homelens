@@ -1,7 +1,7 @@
 import { chatgptDebugSchema } from "./chatgpt-debug.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { semanticKey } from "./claim-semantics.ts";
+import { semanticKey, marketValue } from "./claim-semantics.ts";
 import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema, discoveryAuditSchema } from "./sourced-evidence.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema } from "./search-context.ts";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
@@ -68,7 +68,7 @@ const physical:Record<string,string>={
   garagespaces:"garageSpaces",garagecapacity:"garageSpaces"
 };
 const areaKeys=new Set(["listingArea","squareFeet","combinedArea"]);
-function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:number):Claim{
+function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:number,salePriceContext:boolean):Claim{
   const labelKey=semanticKey(fact.label);
   let key="sourceFact",category:Claim["category"]="other",value=fact.value,units=fact.units;
   if(Object.hasOwn(physical,labelKey)){
@@ -85,7 +85,7 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
     // Bare living-area labels don't establish units; explicit sq ft labels do.
     if(area && !units && (["sqft","squarefeet","livingareasqft","primarylivingareasqft"].includes(labelKey) ||
       typeof fact.value==="string"&&/(?:sq\.?\s*ft\.?|sqft|square feet)$/i.test(fact.value.trim())))units="sq ft";
-  }else if(["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"].includes(labelKey)){
+  }else if(["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"].includes(labelKey)||(labelKey==="price"&&salePriceContext&&fact.qualifier==="reported")){
     key="askingPrice";category="price";
   }else if(["listingstatus","marketstatus","status"].includes(labelKey)){
     key="listingStatus";category="market";
@@ -108,9 +108,11 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
 }
 function normalizeListing(listing:Listing){
   const source=sourceSchema.parse({...listing.source,recordId:listing.source.recordId??"url:"+digest(listing.source.url)});
+  const statuses=listing.facts.filter(f=>["listingstatus","marketstatus","status"].includes(semanticKey(f.label))&&f.qualifier!=="historical");
+  const salePriceContext=statuses.length>0&&statuses.every(f=>f.qualifier==="reported"&&marketValue(f.value)==="sale-reported");
   const occurrences=new Map<string,number>();
   const claims=listing.facts.map(f=>{
-    const key=digest(f),n=occurrences.get(key)??0;occurrences.set(key,n+1);return normalizeFact(f,source,n);
+    const key=digest(f),n=occurrences.get(key)??0;occurrences.set(key,n+1);return normalizeFact(f,source,n,salePriceContext);
   });
   const property=suppliedSourcePropertySchema.parse({address:listing.address,city:listing.city,state:listing.state,source,
     ...(listing.photo?{photo:listing.photo}:{}),
