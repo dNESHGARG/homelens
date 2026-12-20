@@ -224,3 +224,45 @@ test("explicit region classification supports exact criterion; missing or contra
   assert.notEqual(next.structuredContent.textPresentation.properties[0].criteria[0].status,"verified");
  }finally{await client.close();await server.close();}
 });
+
+test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/refinement receipts are truthful",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"comparison-receipt",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=(name,args={})=>client.callTool({name,arguments:args});
+  const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const runtime=await ok("get_homelens_runtime");
+  assert.equal(runtime.version,"0.2.36");assert.equal(runtime.persistence,"process-local");
+  const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
+  const start=await ok("submit_discovered_homes",{criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
+  assert.deepEqual(start.runtimeReceipt,runtime);
+  const args={sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision};
+  const a=await ok("get_home_comparison",args);
+  assert.deepEqual(a,await ok("get_home_comparison",args));
+  assert.deepEqual(a.comparison,start.textPresentation.comparison);
+  assert.equal(a.comparison.rows.length,40);
+  assert.ok(a.comparison.rows.every(row=>row.cells.length===a.comparison.columns.length));
+  assert.equal(new Set(a.comparison.rows.map(r=>r.id)).size,40);
+  assert.ok(start.textPresentation.text.includes(a.comparison.markdown));
+  assert.ok(a.markdown.includes(a.comparison.markdown));
+  assert.deepEqual(await ok("get_home_workspace",{sessionId:args.sessionId}),start);
+  const next=await ok("refine_home_workspace",{...args,operations:[{type:"update-search-context",geography:{anchor:"Example Center",radius:{distance:25,unit:"mi"}}}]});
+  assert.equal(next.workspace.revision,args.expectedRevision+1);
+  assert.equal(next.searchContext.geography.radius.distance,25);
+  assert.deepEqual(next.properties,start.properties);
+  assert.deepEqual(next.runtimeReceipt,runtime);
+  for(const name of ["get_home_comparison","refine_home_workspace"]){
+    const stale=await call(name,name==="get_home_comparison"?args:{...args,operations:[{type:"update-search-context",geography:{anchor:"Example Center",radius:{distance:15,unit:"mi"}}}]});
+    assert.equal(stale.isError,true);
+    assert.equal(stale.structuredContent.code,"STALE_WORKSPACE_REVISION");
+    assert.equal(stale.structuredContent.saved,false);
+    assert.equal(stale.structuredContent.currentRevision,next.workspace.revision);
+  }
+  const unknown=await call("refine_home_workspace",{sessionId:"00000000-0000-4000-8000-000000000001",expectedRevision:1,operations:[{type:"update-search-context",geography:{anchor:"Example Center"}}]});
+  assert.equal(unknown.isError,true);assert.equal(unknown.structuredContent.code,"WORKSPACE_UNAVAILABLE");assert.equal(unknown.structuredContent.saved,false);
+  assert.deepEqual(await ok("get_home_workspace",{sessionId:args.sessionId}),next);
+  const revised=await ok("get_home_comparison",{...args,expectedRevision:next.workspace.revision});
+  assert.equal(revised.workspace.revision,next.workspace.revision);assert.deepEqual(revised.comparison,next.textPresentation.comparison);
+ }finally{await client.close();await server.close();}
+});

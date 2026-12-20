@@ -570,3 +570,14 @@ body.consumer-ranking .explorer-count{font-size:21px;letter-spacing:-.035em;marg
 .context-choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .context-choices button{min-height:40px;white-space:normal;text-align:left;font-size:12px}
 .context-question .helper:empty{display:none}
+
+/* Explicit text-first comparison fallback; never changes the search workspace. */
+#saved-comparison{display:none}
+body.saved-comparison-mode main{display:none}
+body.saved-comparison-mode #saved-comparison{display:block;padding:12px}
+.saved-inventory-scroll{overflow:auto;max-height:60vh}
+.saved-inventory-table{border-collapse:collapse;width:100%;font-size:12px}
+.saved-inventory-table th,.saved-inventory-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--color-border-primary, #8885);vertical-align:top;min-width:88px}
+.saved-inventory-table th:first-child,.saved-inventory-table td:first-child{min-width:180px}
+.saved-inventory-table th{font-weight:600}
+.saved-inventory-markdown{width:100%;box-sizing:border-box;font:inherit;margin-top:8px}

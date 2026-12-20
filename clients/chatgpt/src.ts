@@ -99,7 +99,8 @@ type RankingOutput = {
     reasons: string[]; askingPrice?: ResolvedAsk; livingArea?: number | null; dwelling?: ReturnType<typeof dwellingContext>; listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   }[];
 };
-type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput };
+type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
+type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -1524,9 +1525,57 @@ async function refreshSavedResults(): Promise<void> {
   }
 }
 
+function showSavedComparison(response:SavedComparison):void {
+  document.body.classList.add("saved-comparison-mode");
+  const panel=$<HTMLElement>("#saved-comparison");
+  const heading=element("h2","","All saved homes");
+  const revision=element("p","helper","HomeLens "+response.runtimeReceipt.version+" · Saved revision "+response.workspace.revision);
+  const notes=response.comparison.notes.map(note=>element("p","helper",note));
+  const table=element("table","saved-inventory-table");
+  const head=element("thead",""),header=element("tr","");
+  for(const label of response.comparison.columns)header.append(element("th","",label));
+  head.append(header);table.append(head);
+  const body=element("tbody","");
+  for(const row of response.comparison.rows){
+    const tr=element("tr","");
+    row.cells.forEach((value,index)=>{
+      const td=element("td","",value);
+      if(index===0&&row.sourceUrl.startsWith("https://")){
+        const link=element("a","",value);link.href=row.sourceUrl;link.target="_blank";link.rel="noopener noreferrer";
+        td.replaceChildren(link);
+      }
+      tr.append(td);
+    });
+    body.append(tr);
+  }
+  table.append(body);
+  const scroll=element("div","saved-inventory-scroll");scroll.append(table);
+  const exportDetails=element("details","");exportDetails.append(element("summary","","Exact Markdown comparison"));
+  const markdown=element("textarea","saved-inventory-markdown");markdown.value=response.markdown;markdown.readOnly=true;markdown.rows=8;
+  exportDetails.append(markdown);
+  panel.replaceChildren(heading,revision,...notes,scroll);
+  if(response.metadataOnly.length){
+    const leads=element("details","");leads.append(element("summary","","Metadata-only leads ("+response.metadataOnly.length+")"));
+    for(const lead of response.metadataOnly)leads.append(element("p","helper",lead.address+" — "+(lead.reason??"not fully acquired")));
+    panel.append(leads);
+  }
+  if(response.unaccounted.length)panel.append(element("p","helper",response.unaccounted.length+" additional traced identities without saved records."));
+  panel.append(exportDetails);
+}
+
 function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  if ("kind" in response && response.kind==="workspace-operation-error") {
+    document.body.classList.add("saved-comparison-mode");
+    $<HTMLElement>("#saved-comparison").replaceChildren(element("h2","","Workspace unavailable or outdated"),element("p","",response.message),element("p","helper","No changes saved. "+(response.currentRevision===null?"Read or recover the workspace before retrying.":"Current saved revision: "+response.currentRevision)));
+    return;
+  }
+  if ("kind" in response && response.kind==="saved-home-comparison") {
+    showSavedComparison(response);
+    return;
+  }
+  document.body.classList.remove("saved-comparison-mode");
   // Host-supplied data may arrive after the iframe mounts; avoid briefly
   // displaying the generic search preview as though it were the active workspace.
   document.body.classList.add("workspace-ready");

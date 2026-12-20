@@ -84,8 +84,26 @@ function relatedSummary(c:Model["inventory"][number]["criterionComparison"][numb
   if(!c.evidenceCount)return criterionStatus(c.status);
   return criterionStatus(c.status)+"; related: "+short(c.preview)+(c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
 }
-export function buildTextPresentation(s:Snapshot) { const model=buildModel(s); return {...model,text:renderTextPresentation(model)}; }
-function renderTextPresentation(model:Model):string {
+export function buildTextPresentation(s:Snapshot) {
+  const model=buildModel(s);
+  const comparison=buildCompactComparison(model);
+  return {...model,comparison,text:renderTextPresentation(model,comparison.markdown)};
+}
+/** One compact table, consumed verbatim by text and the explicit comparison view. */
+function buildCompactComparison(model:Model) {
+  const columns=["Address","Asking price","Beds","Baths","Sq ft","Market status","Decision group","Must-haves supported","Records",
+    ...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
+  const rows=model.inventory.map(p=>({id:p.id,sourceUrl:p.source.url,cells:
+    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount),...p.criterionComparison.map(relatedSummary)]}));
+  const notes=[model.inventory.length+" property entries from "+model.retainedSourceRecords+" saved listing records, including the featured homes. Grouped source records may describe the same property; unresolved identities may still overlap. — means not established. Reported listing facts, not independently verified.",
+    "Related evidence is not criterion support; shortened cells refer to the full retained observations in the canonical model."];
+  const markdown=["All saved properties — compact comparison (debug)",...notes,
+    "| "+columns.map(cell).join(" | ")+" |",
+    "|"+columns.map(()=>" --- |").join(""),
+    ...rows.map(row=>"| "+row.cells.map(cell).join(" | ")+" |")].join("\n");
+  return {formatVersion:1 as const,columns,rows,notes,markdown};
+}
+function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
   const lines=["HomeLens — saved home search",model.retainedSourceRecords+" listing records retained. Market coverage unknown.",
     "Listing observations are source-reported, not independently verified.","","Your requirements:",
     ...model.criteria.filter(c=>c.importance==="must").map(c=>"- "+clean(c.userText)),
@@ -166,11 +184,6 @@ function renderTextPresentation(model:Model):string {
   if(model.discoveryReceipt.traceReported)for(const p of model.discoveryReceipt.passes)
     lines.push("- "+clean(p.sourceLabel)+" ("+p.kind+", "+p.outcome+"): "+p.encountered+" encountered, "+p.accounted+" accounted"+(p.query?" — "+clean(p.query):"")+(p.limitation?" — "+clean(p.limitation):""));
   lines.push("","Saved inventory by reported location (not search coverage): "+[...cities].sort((a,b)=>b[1]-a[1]).map(([city,n])=>clean(city)+": "+n).join("; ")+".");
-  lines.push("","All saved properties — compact comparison (debug)",
-    model.inventory.length+" property entries from "+model.retainedSourceRecords+" saved listing records, including the featured homes. Grouped source records may describe the same property; unresolved identities may still overlap. — means not established. Reported listing facts, not independently verified.",
-    "Related evidence is not criterion support; shortened cells refer to the full retained observations in the canonical model.",
-    "| Address | Asking price | Beds | Baths | Sq ft | Market status | Decision group | Must-haves supported | Records |"+model.comparisonColumns.map(c=>" "+cell(c.label)+(c.importance==="prefer"?" (preferred)":"")+" |").join(""),
-    "|"+Array.from({length:9+model.comparisonColumns.length},()=>" --- |").join(""));
-  for(const p of model.inventory) lines.push("| "+[p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,p.sourceRecordCount,...p.criterionComparison.map(relatedSummary)].map(cell).join(" | ")+" |");
+  lines.push("",comparisonMarkdown);
   return lines.join("\n");
 }
