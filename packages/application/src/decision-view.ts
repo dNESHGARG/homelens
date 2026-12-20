@@ -175,6 +175,48 @@ export function buildConsumerSections(ordered: readonly Candidate[], intent: "bu
   return {sections, budgetOverages, otherSaved, numericTradeoffs};
 }
 
+export type BrowseSection = { id:string; label:string; description:string; ids:string[] };
+/** A complete, disjoint browse projection. Fit/recommendation classification
+ * remains unchanged: the remainder is visible in explicitly non-recommended
+ * sections, including terminal status and other-transaction records. */
+export function buildBrowseSections(
+  groups: Partial<Record<PrimaryGroup, readonly string[]>>,
+  consumer: Pick<ConsumerSections,"sections"> | undefined,
+  allIds: readonly string[],
+  recommendationOrder: readonly string[] = groups.recommended ?? []
+): BrowseSection[] {
+  const known=new Set(allIds), shown=new Set<string>(), sections:BrowseSection[]=[];
+  const add=(id:string,label:string,description:string,ids:readonly string[])=>{
+    const remaining=ids.filter(key=>{
+      if(!known.has(key)||shown.has(key))return false;
+      shown.add(key);return true;
+    });
+    if(remaining.length)sections.push({id,label,description,ids:remaining});
+  };
+  // Top membership always comes from the actual recommended group; sorting
+  // may change its order, never promote any other record.
+  const top=new Set(groups.recommended??[]);
+  add("top","Top Recommendations","Meet your must-haves, based on listing details.",
+    [...recommendationOrder,...top].filter(id=>top.has(id)));
+  add("closer-look","Worth a Closer Look","Promising homes with details still to confirm.",consumer?.sections["closer-look"]??[]);
+  add("alternatives","Great Alternatives","Consider the trade-offs before widening your search.",consumer?.sections.alternatives??[]);
+  add("stretch-budget","If You Stretch Your Budget","Meet your other must-haves, but exceed your purchase budget.",consumer?.sections["stretch-budget"]??[]);
+  const remainder: [PrimaryGroup,string,string][]=[
+    ["unverified","More Homes to Review","Missing supporting details; not recommended yet."],
+    ["unknown-status","Availability Unclear","Listing status or transaction is uncertain; not recommended."],
+    ["known-mismatch","Other Trade-offs","Do not meet one or more must-haves; not recommended."],
+    ["pending","Pending","Reported pending; not a current recommendation."],
+    ["sold","Sold","Reported sold; retained for reference only."],
+    ["off-market","Off Market","Reported off market; retained for reference only."],
+    ["other-transaction","Other Transactions","Different transaction type from your search."],
+    ["proposed-or-land-only","Projects & Land","Not established as an existing-home opportunity."],
+    ["excluded","Excluded Properties","Do not qualify; retained for reference only."]
+  ];
+  for(const [id,label,description] of remainder)add(id,label,description,groups[id]??[]);
+  add("other-saved","Other Saved Records","Not classified for recommendation; review the reported details.",allIds);
+  return sections;
+}
+
 export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
   const groups:Record<PrimaryGroup,string[]>={recommended:[],unverified:[],excluded:[],"known-mismatch":[],sold:[],"off-market":[],
     pending:[],"unknown-status":[],"other-transaction":[],"proposed-or-land-only":[]};
@@ -195,13 +237,16 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
     ? decisionIdentity(orderedComparable[0]):null;
   const ordered=[...candidates].sort((a,b)=>compareCandidates(a,b,"best-match"));
   const explanations=ordered.map(explainCandidate);
+  const consumer=buildConsumerSections(ordered,intent);
+  const browse=buildBrowseSections(groups,consumer,ordered.map(decisionIdentity),orders["best-match"]);
   const defaultGroup=chooseGalleryGroup<GalleryGroup>([...Object.entries(groups).map(([id,ids])=>({id:id as PrimaryGroup,count:ids.length})),{id:"all",count:candidates.length}]);
   const recommendedEligible=recommended.length;
   const matchHeadline=recommended.length
     ? recommended.length+" recommended source-reported "+(recommended.length===1?"opportunity":"opportunities")+"; "+recommendedEligible+" with all mandatory requirements supported."
     : "No recommended source-reported opportunities yet. "+candidates.length+" saved "+(candidates.length===1?"candidate remains":"candidates remain")+" available for review.";
   const headline=matchHeadline+(groups.unverified.length?" "+groups.unverified.length+" unverified candidate"+(groups.unverified.length===1?"":"s")+" requiring further evidence (not recommended).":"");
-  const highlights=explanations.filter(x=>defaultGroup==="all"||x.group===defaultGroup).slice(0,2);
+  const highlightIds=browse.flatMap(section=>section.ids).slice(0,2);
+  const highlights=highlightIds.map(id=>explanations.find(x=>x.id===id)!);
   const summary=[headline,...highlights.map(x=>x.address+" — "+(x.group==="recommended"?"Recommended source-reported opportunity":x.group==="unverified"?"Candidate requiring verification; not recommended":"Saved alternative, not recommended")+
       (intent==="buy" && x.askingPrice.amount!==null ? (x.askingPrice.status==="resolved"?", reported ask "+x.askingPrice.currency+" "+x.askingPrice.amount+(x.askingPrice.currencyAssumed?" (USD assumed)":""):", reported amount "+(x.askingPrice.reportedDisplay??x.askingPrice.amount)+"; currency unknown"):"")+
       (x.physicalFacts?"; "+[
@@ -224,7 +269,7 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
       (x.dwellingDescription?" "+x.dwellingDescription+".":"") ),
     "Current listing availability is not independently confirmed."].join("\n");
   return {
-    groups, consumer:buildConsumerSections(ordered,intent), orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
+    groups, consumer, browse, orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
     presentation:{defaultGroup,headline,summary,explanations,recommendedEligible},
     valueComparableCount:comparable.length,
     counts:{evaluated:candidates.length,unverified:groups.unverified.length,disqualified:groups.excluded.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,

@@ -8,7 +8,7 @@ import { groupResearchChecks, relatedRecordClusters } from "./property-evidence.
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
-import { type ConsumerSectionId, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
+import { buildBrowseSections, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -63,6 +63,8 @@ type RankingOutput = {
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
+  acquisitionReceipt?:{declaredRecords:number;declaredObservations:number;retained:number;missing:number;ambiguous:number;declaredOmissions:number};
+  handoffQuality?:{addressOnlyEntries:string[];zeroObservationEntries:number};
   evidenceExtraction?:{observationCount:number;suppliedEntryCount:number;usableEntryCount:number;zeroObservationEntryCount:number;zeroObservationDiagnostics?:Record<string,number>};
   identityResolution?:{possibleLinks:{sourceRecordIds:string[]}[];groups:{sourceRecordIds:string[];status:string}[]};
   discoveryHandoff?: {counts:{reportedIdentities:number;retainedIdentities:number;missingManifest:number;missingPassTrace:number;traceOnly:number;rawSupplied:number;rawOmittedOnly:number;rawNotReported:number};unlinkedEvidence:{evidenceId:string;reason:string}[];records:{sourceRecordId:string;rawStatus:"supplied"|"omitted"|"not-reported";omittedEvidence:{reason:string}[]}[]};
@@ -72,7 +74,7 @@ type RankingOutput = {
     unaccounted: {publisher: string; recordId: string}[];
     unreportedPassKinds: string[];
     passes: {id: string; kind: string; sourceLabel: string; outcome: string;
-      limitation?: string; encountered: number; accounted: number}[];
+      limitation?: string; query?:string; encountered: number; accounted: number}[];
   };
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
@@ -405,22 +407,13 @@ function renderRanking(): void {
       {id:"known-mismatch",label:"Falls short",items:transactionVisible.filter(r=>r.eligibility==="known-mismatch"||r.eligibility==="excluded")},
       {id:"all",label:"All saved",items:canonicalCards}
     ];
-  const consumerLabels: Record<ConsumerSectionId,string> = {
-    top:"Top Recommendations", "closer-look":"Worth a Closer Look",
-    alternatives:"Great Alternatives", "stretch-budget":"If You Stretch Your Budget"
-  };
-  const consumerDescriptions: Record<ConsumerSectionId,string> = {
-    top:"Meet your must-haves, based on listing details.",
-    "closer-look":"Promising homes with details still to confirm.",
-    alternatives:"Consider the trade-offs before widening your search.",
-    "stretch-budget":"Meet your other must-haves, but exceed your purchase budget."
-  };
-  const consumerSectionIds: ConsumerSectionId[] = ["top","closer-look","alternatives","stretch-budget"];
-  // Old saved payloads may lack the new projection; do not invent sections.
-  const browseSections = consumerSectionIds.map(id=>({
-    id,label:consumerLabels[id],description:consumerDescriptions[id],
-    items:id==="top"?recommended:fromIds(view?.consumer?.sections[id]??[])
-  })).filter(section=>section.items.length);
+  // Use the canonical browse projection, including the non-recommended
+  // remainder. Reapply only the chosen recommendation sort; old payloads
+  // without browse metadata use the same pure projection and safe fallback.
+  const browsePlan=view?.browse??buildBrowseSections(view?.groups??{recommended:recommended.map(identity)},
+    view?.consumer,canonicalCards.map(identity),recommended.map(identity));
+  const browseSections=browsePlan.map(section=>({...section,items:section.id==="top"?recommended:fromIds(section.ids)}))
+    .filter(section=>section.items.length);
   if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&s.items.length))activePropertyGroup="browse";
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
   const visibleResults=activePropertyGroup==="browse"?browseSections.flatMap(s=>s.items):availableSection?.items??[];
@@ -536,10 +529,11 @@ function renderRanking(): void {
       transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
-    const eligibility = result.eligibility === "eligible" ? "Meets requirements" :
+    const recommendedCard=recommended.some(r=>identity(r)===identity(result));
+    const eligibility = result.eligibility === "eligible" ? (recommendedCard?"Meets requirements":"Requirements supported · not recommended") :
       result.eligibility === "needs-verification" ? "Needs a closer look" :
       result.eligibility === "known-mismatch" ? "Falls short" : "Excluded";
-    head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
+    head.append(address, element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
     if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))technical.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
     
@@ -984,7 +978,7 @@ function renderRanking(): void {
   if(activePropertyGroup==="browse"){
     for(const section of browseSections)renderGallery(section.label,section.description,section.items);
   }else if(availableSection)renderGallery(availableSection.label,"",availableSection.items);
-  if(!visibleResults.length)galleryHost.append(element("p","helper","No homes qualify for these sections. Review all saved homes in the filters."));
+  if(!visibleResults.length)galleryHost.append(element("p","helper","No saved properties in this view."));
   const focusCard=(index:number)=>{
     const result=visibleResults[index];if(!result)return;
     const location=cardLocations.get(identity(result));if(!location)return;
@@ -1088,6 +1082,7 @@ function renderRanking(): void {
         coverage.append(element("p", "helper", pass.kind + " · " + pass.sourceLabel +
           " · " + pass.outcome + " · " + pass.accounted + "/" + pass.encountered +
           " reported records saved" + (pass.limitation ? " · " + pass.limitation : "")));
+        if(pass.query)coverage.append(element("p","helper","Query: "+pass.query));
       }
       if (receipt.unreportedPassKinds.length) coverage.append(element("p", "helper",
         "Unreported search passes: " + receipt.unreportedPassKinds.join(", ")));
@@ -1102,6 +1097,13 @@ function renderRanking(): void {
           " missing manifest entries · " + c.missingPassTrace + " without pass trace · " + c.traceOnly +
           " traced but not saved · " + handoff.unlinkedEvidence.length + " unlinked evidence entries."));
     }
+    const acquisition=ranking.acquisitionReceipt;
+    if(acquisition)coverage.append(element("p",acquisition.missing||acquisition.ambiguous?"property-warning":"helper",
+      acquisition.declaredObservations?("Acquired observations: "+acquisition.retained+"/"+acquisition.declaredObservations+
+        " retained · "+acquisition.missing+" missing · "+acquisition.ambiguous+" ambiguous · "+acquisition.declaredOmissions+" declared omissions. Caller-reported."):
+        "No acquired observations declared; acquisition completeness unknown."));
+    if(ranking.handoffQuality?.addressOnlyEntries.length)coverage.append(element("p","property-warning",
+      ranking.handoffQuality.addressOnlyEntries.length+" address-only excerpts; no substantive property facts in those excerpts."));
     const extraction=ranking.evidenceExtraction;
     if(extraction)coverage.append(element("p",extraction.zeroObservationEntryCount?"property-warning":"helper",
       "Evidence extraction: "+extraction.usableEntryCount+"/"+extraction.suppliedEntryCount+" supplied excerpts produced "+extraction.observationCount+" usable observations; "+extraction.zeroObservationEntryCount+" produced none."));
