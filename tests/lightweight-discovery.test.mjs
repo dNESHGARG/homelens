@@ -101,10 +101,13 @@ test("MCP geographic refinement is optional, preserves evidence and orders regio
   const s=await call("submit_discovered_homes",{criteria,reviewedAt:time,listings:[listing],searchContext:{geography:{region:"Example Region",anchor:"Example Center"},observations:[east,other,west]}});
   assert.match(s.textPresentation.text,/15 \/ 30 \/ 50 miles/);
   assert.equal(s.searchContext.geography.radius,undefined);
+  assert.deepEqual(s.textPresentation.defaultDiscoveryRadius,{distance:30,unit:"mi",anchor:"Example Center",origin:"default"});
+  assert.match(s.textPresentation.text,/Discovery starting radius: 30 mi/);
   const revise=(current,operations)=>call("refine_home_workspace",{sessionId:current.workspace.sessionId,expectedRevision:current.workspace.revision,operations});
   const geo={...s.searchContext.geography,radius:{distance:30,unit:"mi"},directions:["west"],areas:["Custom Fixture"],commute:{destination:"Example Center",minutes:45,mode:"transit"}};
   const next=await revise(s,[{type:"update-search-context",geography:geo}]);
   assert.deepEqual(next.searchContext.geography,geo);
+  assert.equal(next.textPresentation.defaultDiscoveryRadius,null);
   assert.deepEqual(next.searchContext.observations,s.searchContext.observations);
   assert.deepEqual(next.properties,s.properties);
   assert.deepEqual(next.criteria,s.criteria);
@@ -127,9 +130,37 @@ test("MCP geographic refinement is optional, preserves evidence and orders regio
   assert.equal(same.workspace.revision,appended.workspace.revision);
   const flexible=await revise(same,[{type:"update-search-context",geography:{region:"Example Region",anchor:"Example Center",radius:null,directions:[],commute:null}}]);
   assert.match(flexible.textPresentation.text,/Radius: Flexible/);
+  assert.equal(flexible.textPresentation.defaultDiscoveryRadius,null);
   assert.doesNotMatch(flexible.textPresentation.text,/15 \/ 30 \/ 50 miles/);
   const cleared=await revise(flexible,[{type:"update-search-context",geography:null}]);
   assert.equal(cleared.searchContext.geography,null);
   assert.deepEqual(cleared.searchContext.observations,flexible.searchContext.observations);
+ }finally{await client.close();await server.close();}
+});
+
+test("MCP comparison inventory includes all 40 saved records, not merely featured leads",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"inventory-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const listings=Array.from({length:40},(_,i)=>({...listing,address:(100+i)+" Synthetic Fixture Rd",source:{...source,url:"https://example.org/listing/"+i},
+    facts:i===39?[{label:"Listing status",value:"Sold"}]:listing.facts}));
+  const result=await client.callTool({name:"submit_discovered_homes",arguments:{criteria,reviewedAt:time,listings}});
+  assert.ok(!result.isError,JSON.stringify(result));
+  const s=result.structuredContent, text=result.content[0].text;
+  assert.equal(s.properties.length,40);
+  assert.equal(s.textPresentation.inventory.length,40);
+  assert.equal(s.textPresentation.defaultDiscoveryRadius,null);
+  const table=text.split("All saved properties — compact comparison (debug)")[1];
+  const rows=table.split("\n").filter(l=>/^\| \d+ Synthetic Fixture Rd/.test(l));
+  assert.equal(rows.length,40);
+  assert.equal(new Set(rows).size,40);
+  assert.equal(s.textPresentation.inventory.reduce((n,p)=>n+p.sourceRecordCount,0),40);
+  assert.match(table,/40 property entries from 40 saved listing records/);
+  assert.match(table,/\$895,000 \| 4 \| 3 \| 2,100 \| For sale/);
+  assert.match(table,/139 Synthetic Fixture Rd.*\| — \| — \| — \| — \| Sold/);
+  assert.equal(text,s.textPresentation.text);
+  const get=await client.callTool({name:"get_home_workspace",arguments:{sessionId:s.workspace.sessionId}});
+  assert.deepEqual(get.structuredContent.textPresentation.inventory,s.textPresentation.inventory);
  }finally{await client.close();await server.close();}
 });
