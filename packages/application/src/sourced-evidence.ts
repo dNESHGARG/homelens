@@ -1,3 +1,4 @@
+import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
 import { bathroomBreakdown, bathroomCountKey } from "./bathroom-counts.ts";
@@ -416,7 +417,8 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   discoveryAudit: discoveryAuditSchema.describe("Independent manifest of every known candidate identity, full or metadata-only. Mark coverageIncomplete when inventory is partial; do not omit known leads.").optional(),
   discoveryPasses: discoveryPassesSchema.describe("Actual discovery passes and every encountered identifiable listing, independent of the shortlist; report limited/unavailable passes honestly.").optional(),
   transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
-  transactionIntentConfirmedByUser: z.boolean().optional()
+  transactionIntentConfirmedByUser: z.boolean().optional(),
+  searchContext: searchContextSchema.optional()
 });
 
 export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
@@ -554,6 +556,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
       properties: data.properties,
       reviewedAt: data.reviewedAt,
       discoveryAudit: audit,
+      searchContext: data.searchContext,
       discoveryReceipt: reconcileDiscovery(data.properties.map(p => p.source),
         data.discoveryAudit?.candidates ?? [], data.discoveryPasses),
       transactionIntent: data.transactionIntent,

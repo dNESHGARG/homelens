@@ -1,3 +1,4 @@
+import { contextObservationSchema, refinementQuestionSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
 import { decisionIdentity } from "./decision-view.ts";
@@ -242,7 +243,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " source records retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + " Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
+      ". " + discoverySummary + " Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Every claim about a property or preference must agree with its canonical decision status; if garage/room/price/availability is unknown or conflicting, do not assert it even if discovery prose suggested it. Attach attributable facts and recompute before claiming support. Search context is separately attributed research, NOT evidence of property fit. Preserve it and unresolved clarification questions; if the widget is stale after a repair, explicitly ask the user to refresh the saved results. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
@@ -259,6 +260,14 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
+      visualHandoff: {
+        retainedRecords: input.properties.length,
+        authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true).length,
+        sameRecordCoordinates: input.properties.filter(p=>p.dossier?.coordinates &&
+          p.dossier.coordinates.source.publisher===p.source.publisher &&
+          p.dossier.coordinates.source.recordId===p.source.recordId &&
+          p.dossier.coordinates.source.url===p.source.url).length
+      },
       rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
         extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied", usableEntryCount:evidenceExtraction.usableEntryCount, zeroObservationEntryCount:evidenceExtraction.zeroObservationEntryCount, observationCount:evidenceExtraction.observationCount },
@@ -374,6 +383,18 @@ const attachClaim = z.object({
   propertyPublisher: z.string().trim().min(1),
   claim: dossierClaimSchema
 }).strict();
+const attachVisuals = z.object({
+  type: z.literal("attach-property-visuals"),
+  propertySourceId: z.string().trim().min(1),
+  propertyPublisher: z.string().trim().min(1),
+  photo: suppliedSourcePropertySchema.shape.photo,
+  coordinates: suppliedSourcePropertySchema.shape.dossier.unwrap().shape.coordinates
+}).strict().refine(op => op.photo !== undefined || op.coordinates !== undefined, "Supply at least one authorized visual");
+const updateContext = z.object({
+  type: z.literal("update-search-context"),
+  observations: z.array(contextObservationSchema).max(24).optional(),
+  questions: z.array(refinementQuestionSchema).max(5).optional()
+}).strict().refine(op => op.observations !== undefined || op.questions !== undefined, "Context update requires observations or questions");
 const appendRaw = z.object({type:z.literal("append-raw-evidence"), entries:rawEvidenceBatchSchema.min(1)}).strict();
 const recordAttempt = z.object({
   type: z.literal("record-investigation-attempt"),
@@ -392,7 +413,7 @@ const appendDiscovery = z.object({
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -435,7 +456,25 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   const attempts = clone(current.attempts);
   let rawEvidence = clone(current.state.rawEvidence);
   for (const operation of operations) {
-    if (operation.type === "append-raw-evidence") {
+    if (operation.type === "update-search-context") {
+      next.searchContext = updateSearchContext(next.searchContext, operation);
+    } else if (operation.type === "attach-property-visuals") {
+      const property = next.properties.find(p => p.source.recordId === operation.propertySourceId && p.source.publisher === operation.propertyPublisher);
+      if (!property) throw new Error("Unknown property for visual evidence");
+      if (operation.coordinates) {
+        const source = operation.coordinates.source;
+        if (source.publisher !== property.source.publisher || source.recordId !== property.source.recordId || source.url !== property.source.url)
+          throw new Error("Coordinates must be attributed to the same property record");
+        if (property.dossier?.coordinates && JSON.stringify(property.dossier.coordinates) !== JSON.stringify(operation.coordinates))
+          throw new Error("Existing coordinates cannot be overwritten");
+        property.dossier = {...(property.dossier ?? {claims:[]}), coordinates:operation.coordinates};
+      }
+      if (operation.photo) {
+        if (property.photo && JSON.stringify(property.photo) !== JSON.stringify(operation.photo))
+          throw new Error("Existing photo cannot be overwritten");
+        property.photo=operation.photo;
+      }
+    } else if (operation.type === "append-raw-evidence") {
       rawEvidence = appendRawEvidence(rawEvidence, operation.entries);
     } else if (operation.type === "complete-discovery") {
       phase = operation.limitation ? "partial" : "ready";

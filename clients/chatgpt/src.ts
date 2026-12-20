@@ -1,3 +1,4 @@
+import type { SearchContext } from "../../packages/application/src/search-context.ts";
 import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
 import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
 import { MARKET_STATUS_RESEARCH_ID } from "../../packages/application/src/claim-semantics.ts";
@@ -58,6 +59,7 @@ type RankingOutput = {
       publisher: string; observedAt: string
     }[]
   }[];
+  searchContext?: SearchContext;
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
@@ -1288,12 +1290,13 @@ function renderRanking(): void {
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(visibleResults.length);
   const geography=element("details","location-panel");
+  geography.open=true;
   const points=visibleResults.flatMap((r,index)=>{
     const property=ranking!.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
     const point=property&&attributedLocation(property.source,property.dossier?.coordinates);
     return point?[{...point,index,address:r.decision.property.address}]:[];
   });
-  geography.append(element("summary","","Locations · "+points.length+" of "+visibleResults.length+" with sourced coordinates"));
+  geography.append(element("summary","","Explore locations · "+points.length+" of "+visibleResults.length+" mapped"));
   if(points.length){
     geography.append(element("p","helper","Reported locations · schematic, not a street map. Select a pin to view its card."));
     const plot=element("div","location-plot");
@@ -1310,6 +1313,58 @@ function renderRanking(): void {
     }
     geography.append(plot,legend);
   }else geography.append(element("p","helper","No source-backed coordinates were supplied. Open a property's address on a map using its card link."));
+  const contextPanel=element("section","consumer-context");
+  const context=ranking.searchContext;
+  if(context?.observations.length){
+    const topics=new Map<string,SearchContext["observations"]>();
+    for(const observation of context.observations){
+      const group=topics.get(observation.topic)??[];
+      group.push(observation);topics.set(observation.topic,group);
+    }
+    for(const [topic,observations] of topics){
+      const group=element("section","context-topic");
+      group.append(element("h3","consumer-section-title",topic));
+      const entries=element("div","context-entries");
+      for(const observation of observations){
+        const entry=element("article","context-entry");
+        const link=element("a","context-source",observation.source.publisher);
+        link.href=observation.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        entry.append(element("strong","",observation.title),element("p","",observation.detail),link);
+        entries.append(entry);
+      }
+      group.append(entries);contextPanel.append(group);
+    }
+  }
+  if(context?.questions.length){
+    const refine=element("section","context-topic");
+    refine.append(element("h3","consumer-section-title","Refine your search"));
+    for(const question of context.questions){
+      const row=element("div","context-question");
+      row.append(element("strong","",question.question));
+      if(question.choices?.length){
+        const choices=element("div","context-choices");
+        const feedback=element("p","helper","");
+        for(const choice of question.choices){
+          const button=element("button","",choice);button.type="button";
+          button.addEventListener("click",async()=>{
+            const buttons=choices.querySelectorAll("button");buttons.forEach(b=>b.disabled=true);
+            try{
+              const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"For my current HomeLens search, "+question.question+" My preference: "+choice+". Keep my other requirements unchanged."}]});
+              if(sent.isError)throw new Error("Message not accepted");
+              feedback.textContent="Sent to chat. Refresh saved results after the update.";
+            }catch{
+              feedback.textContent="Please reply in chat with: "+choice;
+              buttons.forEach(b=>b.disabled=false);
+            }
+          });
+          choices.append(button);
+        }
+        row.append(choices,feedback);
+      }else row.append(element("p","helper","Reply in chat to refine this preference."));
+      refine.append(row);
+    }
+    contextPanel.append(refine);
+  }
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
@@ -1317,7 +1372,7 @@ function renderRanking(): void {
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
   results.replaceChildren(heading, decisionNote, filterBar, galleryHost,
-    ...(points.length?[geography]:[]), controls, countNote, research);
+    ...(points.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);
   galleryRefreshes.forEach(refresh=>refresh());
