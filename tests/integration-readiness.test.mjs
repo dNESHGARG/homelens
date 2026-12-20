@@ -13,7 +13,7 @@ test("live HomeLens tool registry cannot route normal searches to a criteria-onl
   const server=read("../apps/mcp-server/src/server.ts");
   const widget=read("../clients/chatgpt/src.ts");
   const html=read("../clients/chatgpt/index.html");
-  assert.match(server,/registerAppTool\(server, "submit_home_search"/);
+  assert.match(server,/server\.registerTool\("submit_home_search"/);
   assert.match(server,/server\.registerTool\("refine_home_workspace"/);
   assert.match(server,/registerAppTool\(server, "show_home_workspace"/);
   assert.match(server,/registerAppResource\(server, WIDGET_URI/);

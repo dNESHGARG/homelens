@@ -1,6 +1,6 @@
 # HomeLens plugin
 
-One installable plugin: `plugin.json`, `mcp.json`, and `skills/`. The bundled HomeLens MCP server exposes the canonical workspace and widget; the skill explains when to use the tools. The shared search contract in `skills/home-search/references/search-contract.md` is also delivered during MCP initialization and in the submit_home_search tool metadata. The model still must use permitted discovery sources; tool instructions are not a guarantee of host compliance.
+One installable plugin: `plugin.json`, `mcp.json`, and `skills/`. The bundled HomeLens MCP server exposes the canonical workspace and widget; the skill explains when to use the tools. The default discovery contract in `skills/home-search/references/discovery-contract.md` is delivered during MCP initialization and in the submit_discovered_homes tool metadata. The separate home-research skill retains the advanced structured search contract and submit_home_search tool. Both use the same saved workspace. Default discovery returns organized text; explicitly request show_home_workspace to display the existing widget. The model still must use permitted discovery sources; tool instructions are not a guarantee of host compliance.
 
 The checked-in MCP configuration targets the repository's local server (`http://127.0.0.1:8787/mcp`), for supported local desktop clients. Run `npm run dev` from the repository before installing from the local marketplace. No separate skills-only installation is needed.
 

@@ -73,7 +73,7 @@ function validCriterion(c: PropertyCriterion): void {
 }
 
 export type ScopedNumericEvidence = Partial<Record<"bedrooms"|"bathrooms"|"squareFeet", {
-  status:"reported"|"unknown"|"conflicting"; value?:number; source?:PropertyEvidence<number>["source"]; caveat:string
+  status:"reported"|"unknown"|"conflicting"; value?:number; source?:PropertyEvidence<number>["source"]; caveat:string; reportedHeadline?:number; bathroomLayout?:{full:number;half:number}
 }>>;
 
 export function evaluatePropertyDecision(

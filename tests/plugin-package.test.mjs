@@ -43,7 +43,7 @@ test("basic home searches are a seamless host-discovery to HomeLens workspace ex
   assert.match(skill,/authorized public resources/);
   assert.match(skill,/Do not narrate local skill-file reads/);
   assert.match(server,/description: HOME_SEARCH_CONTRACT/);
-  assert.match(server,/registerAppTool\(server, "submit_home_search"/);
+  assert.match(server,/server\.registerTool\("submit_home_search"/);
   assert.doesNotMatch(server,/registerAppTool\(server, "preview_home_search"/);
 });
 
@@ -70,6 +70,7 @@ test("remote and local packaging retain a single identity, skill and shared work
       assert.equal(plugin.extensions["com.openai"].interface.displayName, "HomeLens");
       assert.deepEqual(Object.keys(mcp.mcpServers), ["homelens"]);
       assert.equal(mcp.mcpServers.homelens.url, endpoint ?? "http://127.0.0.1:8787/mcp");
+      assert.ok(existsSync(join(dest, "skills/home-research/SKILL.md")));
       assert.ok(existsSync(join(dest, plugin.extensions["com.openai"].onboardingSkill)));
       assert.equal(readFileSync(join(dest,"skills/supplier-selection/SKILL.md"),"utf8"),readFileSync(file("skills/supplier-selection/SKILL.md"),"utf8"));
       assert.equal(readFileSync(join(dest, "skills/home-search/references/search-contract.md"), "utf8"),
@@ -94,11 +95,13 @@ test("direct MCP connection gets the same contract as packaged skill without sta
   try {
     await client.connect(ct);
     const contract = readFileSync(file("skills/home-search/references/search-contract.md"), "utf8").trim();
-    assert.equal(client.getInstructions(), contract);
+    const defaultContract = readFileSync(file("skills/home-search/references/discovery-contract.md"), "utf8").trim();
+    assert.equal(client.getInstructions(), defaultContract);
     const {tools} = await client.listTools();
     assert.equal(tools.find(t=>t.name==="submit_home_search").description, contract);
+    assert.equal(tools.find(t=>t.name==="submit_discovered_homes").description, defaultContract);
     assert.equal(tools.some(t=>t.name==="start_home_workspace" || t.name==="begin_home_workspace"), false);
-    assert.deepEqual(tools.map(t=>t.name).sort(), ["submit_home_search","compare_property_evidence","evaluate_property_evidence","get_home_workspace","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
+    assert.deepEqual(tools.map(t=>t.name).sort(), ["get_homelens_runtime","get_home_discovery_debug","get_home_input_debug","get_home_comparison","submit_discovered_homes","submit_home_search","compare_property_evidence","evaluate_property_evidence","get_home_workspace","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
     assert.match(contract,/No separate begin, complete, or show call/);
     assert.match(contract,/canonical snapshot/);
     assert.doesNotMatch(readFileSync(new URL("../clients/chatgpt/index.html",import.meta.url),"utf8"),/Enhanced preview/);

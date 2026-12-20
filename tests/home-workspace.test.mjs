@@ -591,14 +591,14 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     await client.connect(clientTransport);
     const {tools} = await client.listTools();
     const byName = new Map(tools.map(tool => [tool.name,tool]));
-    for (const name of ["get_home_workspace","refine_home_workspace"]) {
+    for (const name of ["submit_home_search","submit_discovered_homes","get_home_comparison","get_home_workspace","refine_home_workspace"]) {
       assert.ok(byName.has(name));
       assert.equal(byName.get(name)._meta?.ui?.resourceUri, undefined);
       assert.equal(byName.get(name)._meta?.["ui/resourceUri"], undefined);
     }
     assert.equal(byName.has("start_home_workspace"),false);
     assert.equal(byName.has("begin_home_workspace"),false);
-    for (const name of ["submit_home_search","show_home_workspace"]) {
+    for (const name of ["show_home_workspace"]) {
       assert.equal(byName.get(name)._meta?.ui?.resourceUri, "ui://homelens/search.html");
     }
     const initialInput = original();
@@ -607,6 +607,7 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     const started = await client.callTool({name:"submit_home_search",arguments:initialInput});
     assert.equal(started.isError, undefined);
     const initial = started.structuredContent;
+    assert.equal(started.content[0].text,initial.textPresentation.text);
     assert.equal(initial.discoveryReceipt.reportedPassIdentities,3);
     assert.deepEqual(initial.discoveryReceipt.unaccounted,[]);
     const {sessionId,revision} = initial.workspace;

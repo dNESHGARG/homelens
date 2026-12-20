@@ -1,6 +1,7 @@
+import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
-import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
-import { bathroomBreakdown, bathroomCountKey } from "./bathroom-counts.ts";
+import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
+import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathroom-counts.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
@@ -34,6 +35,9 @@ export const sourceSchema = z.object({
  * Claims report what sources SAY; they are not automatically verified facts.
  */
 export const dossierClaimSchema = z.object({
+  originalValue: z.union([z.string().max(1600),z.number().finite(),z.boolean()]).optional(), // exact received scalar before deterministic normalization
+  originalUnits: z.string().max(40).optional(),
+  observationId: z.string().trim().min(1).max(120).describe("Stable acquisition ID for this exact observation, matching the pre-selection manifest when available.").optional(),
   key: z.string().trim().min(1).max(80),
   label: z.string().trim().min(1).max(120),
   value: z.union([z.string().trim().min(1).max(1600), z.number().finite(), z.boolean()]),
@@ -193,6 +197,19 @@ function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:rea
     const value=values.length===1&&valid.length===observations.length?values[0]:undefined;
     const conflict=observations.some(c=>c.qualifier==="conflicting")||values.length>1||
       value!==undefined&&primary!==undefined&&primary>value;
+    // An explicitly described full/half layout can resolve a generic listing
+    // headline's room-count convention, while the raw headline remains intact.
+    if(field==="bathrooms"&&value!==undefined&&!conflict&&!total.evidence.length&&input.bathrooms===undefined&&!claims.some(c=>claimSemantic(c)==="bathrooms"&&c.qualifier!=="historical")){
+      const layout=listingBathLayout(claims,value);
+      if(layout){
+        const source=headline[0]?.source??input.source;
+        out[field]=layout.status==="conflicting"?{status:"conflicting",caveat:"Explicit bathroom layout and counts disagree; reconcile source evidence."}:
+          {status:"reported",value:layout.equivalent,source:{provider:source.publisher,recordId:source.recordId,observedAt:source.observedAt},
+            reportedHeadline:layout.headline,bathroomLayout:{full:layout.full,half:layout.half},
+            caveat:"Listing headline: "+layout.headline+" baths; explicit layout: "+layout.full+" full + "+layout.half+" half = "+layout.equivalent+" bath equivalents. Dwelling allocation not established."};
+        continue;
+      }
+    }
     const label=field==="squareFeet"?"living area":field;
     const chosen=valid[0]?.source??input.source;
     out[field]={status:conflict?"conflicting":value===undefined?"unknown":"reported",value,
@@ -206,7 +223,47 @@ function bathroomCaveat(input:SourcedEvidenceInput["properties"][number]){
  if(b.conflict||b.fullCount===null||b.halfCount===null&&b.partialCount===null)return undefined;
  return "Reported breakdown: "+b.fullCount+" full"+(b.halfCount!==null?", "+b.halfCount+" half":"")+(b.partialCount!==null?", "+b.partialCount+" partial (type unspecified)":"")+". Check whether this layout suits your needs.";
 }
-function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
+// Narrow objective classification, not an amenity matcher. Derived evidence
+// is explicitly labelled as an interpretation of a retained observation.
+function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>c.key==="propertyType"&&sameAssessmentRecord(c.source,p.source)&&
+    (c.qualifier==="reported"||c.qualifier==="conflicting"));
+  const singleFamily=(c:ReturnType<typeof types>[number])=>c.qualifier==="reported"&&typeof c.value==="string"&&
+    /^(single[- ]family(?: (?:home|house|residence|detached))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(c.value.trim());
+  const current=types(input);
+  if(!current.length||!current.every(singleFamily)||related.some(p=>types(p).some(c=>!singleFamily(c))))return [];
+  // Only a simple type request. Compound geography, detached-only and all
+  // unrelated qualitative requests remain unresolved unless explicitly assessed.
+  return criteria.filter(c=>c.field==="qualitative"&&/^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(c.userText.trim())&&
+    /^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(c.target.trim())&&
+    !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
+    .flatMap(c=>current.map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",
+      sourceText:"Derived from reported property classification: "+o.label+" = "+String(o.value),
+      sameRecordStructured:true,derivedFromObservationId:o.observationId,
+      source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
+}
+// Exact source-reported geographic classifications only. A city/state address,
+// user-selected search area or proximity preference never proves a broader region.
+function objectiveLocationReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const labels=new Set(["region","propertyregion","geographicregion","city","county","state","neighborhood"]);
+  const label=(v:string)=>v.toLowerCase().replace(/[^a-z]/g,"").replace(/^(?:property|geographic)region$/,"region");
+  const normalized=(v:unknown)=>typeof v==="string"?v.trim().toLowerCase().replace(/\s+/g," "):"";
+  const claims=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>labels.has(label(c.label))&&sameAssessmentRecord(c.source,p.source)&&
+    (c.qualifier==="reported"||c.qualifier==="conflicting")&&!c.assessment);
+  const own=claims(input);
+  return criteria.filter(c=>c.field==="qualitative"&&normalized(c.userText)===normalized(c.target)&&
+    !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
+    .flatMap(c=>own.filter(o=>o.qualifier==="reported"&&normalized(o.value)===normalized(c.target)&&
+      [...own,...related.flatMap(claims)].filter(other=>label(other.label)===label(o.label))
+        .every(other=>other.qualifier==="reported"&&normalized(other.value)===normalized(o.value)))
+      .map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",sameRecordStructured:true,
+        derivedFromObservationId:o.observationId,sourceText:"Derived from reported location classification: "+o.label+" = "+String(o.value),
+        source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
+}
+function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:readonly PropertyCriterion[]=[],
+  related:readonly SourcedEvidenceInput["properties"][number][]=[]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
   const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
@@ -215,12 +272,12 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: (input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       return [{key:assessmentKey(c.assessment),label:c.label,value:c.assessment.polarity==="unknown"?"unknown":c.assessment.polarity==="supports",
         qualifier:c.qualifier,sourceText:c.sourceText,sameRecordStructured:true,
         source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}}];
-    }),
+    })],
     ...(numericSourceConflicts(input).length ? {quality: {
       status: "partial" as const, availabilityConfidence: "unknown" as const,
       fetchedAt: input.source.observedAt, missingFields: [],
@@ -302,11 +359,17 @@ export const discoveryCandidateSchema = z.object({
   publisher: z.string().trim().min(1).max(100),
   recordId: z.string().trim().min(1).max(120),
   discoveredFields: z.array(z.string().trim().min(1).max(80)).max(100).default([]).describe("Actual discovered field names before ranking, including material status, price and identity fields; not just the fields selected for handoff."),
+  acquiredClaims: z.array(z.object({
+    id:z.string().trim().min(1).max(120),
+    key:z.string().trim().min(1).max(80),
+    disposition:z.enum(["transferable","not-authorized","capacity","not-transmitted"])
+  }).strict()).max(160).refine(items=>new Set(items.map(x=>x.id)).size===items.length,"Duplicate acquired observation ID")
+    .describe("Caller-reported exact dossier observation inventory before selection. Metadata only; do not include restricted content. Repeated keys require distinct IDs.").optional(),
   omittedReason: z.string().trim().min(1).max(500).optional(),
   sourceUrl: sourceSchema.shape.url.optional(),
   observedAt: sourceSchema.shape.observedAt.optional()
 }).strict();
-const discoveryAuditSchema = z.object({
+export const discoveryAuditSchema = z.object({
   coverageIncomplete: z.boolean().optional(),
   candidates: z.array(discoveryCandidateSchema).max(100).refine(items =>
     new Set(items.map(c => sourceIdentity(c))).size === items.length,
@@ -337,7 +400,7 @@ function summarizeDiscovery(
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),
-      ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key]) ?? [])
+      ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key,x.label]) ?? [])
     ] : [];
     const uniqueRetainedFields = [...new Set(retainedFields)];
     const discoveredFields = [...new Set(c.discoveredFields)];
@@ -416,7 +479,8 @@ export const sourcedRankingInputSchema = sourcedEvidenceInputSchema.safeExtend({
   discoveryAudit: discoveryAuditSchema.describe("Independent manifest of every known candidate identity, full or metadata-only. Mark coverageIncomplete when inventory is partial; do not omit known leads.").optional(),
   discoveryPasses: discoveryPassesSchema.describe("Actual discovery passes and every encountered identifiable listing, independent of the shortlist; report limited/unavailable passes honestly.").optional(),
   transactionIntent: z.enum(["buy","rent","both"]).default("buy"),
-  transactionIntentConfirmedByUser: z.boolean().optional()
+  transactionIntentConfirmedByUser: z.boolean().optional(),
+  searchContext: searchContextSchema.optional()
 });
 
 export type SourcedRankingInput = z.infer<typeof sourcedRankingInputSchema>;
@@ -460,7 +524,9 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     return [key,ask];
   }));
   const decisions = data.properties.map(item => {
-    const record = toRecord(item);
+    const group=identity.groups.find(g=>g.sourceRecordIds.includes(sourceIdentity(item.source)));
+    const related=data.properties.filter(p=>p!==item&&group?.sourceRecordIds.includes(sourceIdentity(p.source)));
+    const record = toRecord(item,criteria,related);
     const scope=dwellingContext(item.dossier?.claims ?? []);
     if(scope.scope==="proposed-or-land-only"){
       // Proposed specifications must not establish current physical attributes.
@@ -511,9 +577,10 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
       field, result.decision.classification==="excluded" || guard?.physicalFields.includes(field) || conflicts.some(c=>c.startsWith(field+" ")) ||
       result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : sameRecordNumeric(property,field)??null]));
     const breakdown=reportedBreakdown(property);
-    const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
+    const listingBath=scoped.get(key)?.bathrooms;
+    const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),listingBathroomLayout:listingBath?.bathroomLayout&&listingBath.value!==undefined?{...listingBath.bathroomLayout,equivalent:listingBath.value,headline:listingBath.reportedHeadline!}:null,bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
     const listingTotals=Object.fromEntries(Object.entries(scoped.get(key)??{}).map(([field,fact])=>[field,
-      result.decision.classification==="excluded"||fact.status!=="reported"||guard?.physicalFields.includes(field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea")||guard?.physicalFields.includes(field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea")?null:fact.value??null]));
+      result.decision.classification==="excluded"||fact.status!=="reported"||guard?.physicalFields.includes(field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea")||guard?.physicalFields.includes(field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea")?null:fact.reportedHeadline??fact.value??null]));
     return {...result, dwelling, listingTotals, opportunity: opportunities.get(key)!,
       askingPrice:asks.get(key)!, 
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
@@ -554,6 +621,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
       properties: data.properties,
       reviewedAt: data.reviewedAt,
       discoveryAudit: audit,
+      searchContext: data.searchContext,
       discoveryReceipt: reconcileDiscovery(data.properties.map(p => p.source),
         data.discoveryAudit?.candidates ?? [], data.discoveryPasses),
       transactionIntent: data.transactionIntent,

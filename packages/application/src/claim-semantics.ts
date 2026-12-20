@@ -39,7 +39,13 @@ export function marketValue(value:unknown):MarketValue|null {
   if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
   // The exact source label "Sold for" denotes a reported completed sale, not an asking price.
   if(v==="sold for"||/^sold for\s+\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))return "sold";
-  if(/^(sold|closed)(?:\s+(?:(?:on\s+)?\d{4}\s\d{2}\s\d{2}|[a-z]+\s+\d{4}))?$/.test(v))return "sold";
+  // Recognize only complete, terminal status badges, not incidental sale history prose.
+  // A date or amount in a badge does not become an effective date or asking price.
+  const month="(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+  const date=String.raw`(?:\d{4} \d{2} \d{2}|${month} (?:\d{1,2},? )?\d{4})`;
+  const amount=String.raw`\$(?:\d+(?:\.\d+)?[km]|(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?)`;
+  if(new RegExp(String.raw`^(?:sold|closed)(?: (?:on )?${date})?(?: for ${amount})?$`).test(v))return "sold";
+  if(new RegExp(String.raw`^off market(?: (?:on )?${date})?(?: for ${amount})?$`).test(v))return "off-market";
   if(/^(off market|not listed|removed|listing removed|withdrawn|expired)$/.test(v))return "off-market";
   if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale|coming soon)$/.test(v))return "unknown";
   return null;

@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { submitHomeSearch, refineHomeWorkspace, getHomeWorkspace, showHomeWorkspace } from "../packages/application/src/home-workspace.ts";
+import { reviewFixture } from "./fixtures/hl017-case.mjs";
+import { searchContextSchema } from "../packages/application/src/search-context.ts";
+const observation={topic:"Schools to investigate",title:"Fixture Elementary",detail:"Published rating 8/10; assignment not established.",source:{publisher:"Fixture school directory",url:"https://example.org/schools",observedAt:"2026-12-18T18:00:00.000Z"}};
+const question={question:"What commute time is acceptable?",choices:["30 minutes","45 minutes","Flexible"]};
+const revise=(s,operations)=>refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations}).structuredContent;
+test("query-specific context is retained and never changes canonical eligibility",()=>{
+  const fixture=reviewFixture();
+  const plain=submitHomeSearch(fixture).structuredContent;
+  let s=submitHomeSearch({...fixture,searchContext:{observations:[observation],questions:[question]}}).structuredContent;
+  assert.deepEqual(s.decisionView,plain.decisionView);
+  assert.deepEqual(s.searchContext,{observations:[observation],questions:[question]});
+  s=revise(s,[{type:"set-importance",criterionId:fixture.criteria[0].id,importance:"prefer"}]);
+  assert.deepEqual(s.searchContext,{observations:[observation],questions:[question]});
+  assert.deepEqual(showHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.searchContext,s.searchContext);
+  const other={...observation,topic:"Places to explore",title:"Fixture neighborhood",detail:"Source-reported park access."};
+  s=revise(s,[{type:"update-search-context",observations:[observation,other],questions:[]}]);
+  assert.deepEqual(s.searchContext,{observations:[observation,other],questions:[]});
+});
+test("context is bounded and requires attributable HTTPS sources; no silent loss",()=>{
+  assert.throws(()=>searchContextSchema.parse({observations:[{...observation,source:{...observation.source,url:"javascript:alert(1)"}}]}));
+  assert.throws(()=>searchContextSchema.parse({questions:[{question:"Test",choices:["Same","Same"]}]}));
+  const s=submitHomeSearch({...reviewFixture(),searchContext:{observations:Array.from({length:24},(_,i)=>({...observation,title:"Fixture "+i}))}}).structuredContent;
+  assert.throws(()=>revise(s,[{type:"update-search-context",observations:[observation]}]));
+  assert.deepEqual(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.searchContext,s.searchContext);
+});
+test("missing authorized visuals can be repaired without replacing property facts",()=>{
+  const input=reviewFixture();
+  const p=input.properties[0];delete p.photo;delete p.dossier.coordinates;
+  let s=submitHomeSearch(input).structuredContent;
+  const original=s.decisionView;
+  const photo={url:"https://example.org/photo.jpg",sourceUrl:p.source.url,attribution:"Fixture",displayAuthorized:true};
+  const coordinates={latitude:37.8,longitude:-122.2,source:p.source};
+  const op={type:"attach-property-visuals",propertySourceId:p.source.recordId,propertyPublisher:p.source.publisher,photo,coordinates};
+  assert.throws(()=>revise(s,[{...op,coordinates:{...coordinates,source:{...p.source,recordId:"different"}}}]),/same property record/);
+  assert.throws(()=>revise(s,[{...op,photo:{...photo,displayAuthorized:false}}]));
+  s=revise(s,[op]);
+  assert.deepEqual(s.decisionView,original);
+  const retained=s.properties.find(x=>x.source.recordId===p.source.recordId);
+  assert.deepEqual(retained.photo,photo);
+  assert.deepEqual(retained.dossier.coordinates,coordinates);
+  assert.ok(s.visualHandoff.authorizedPhotos>=1);
+  assert.ok(s.visualHandoff.sameRecordCoordinates>=1);
+  assert.throws(()=>revise(s,[{...op,coordinates:{...coordinates,latitude:38}}]),/cannot be overwritten/);
+});

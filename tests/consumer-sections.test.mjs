@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRankedSourcedProperties } from "../packages/application/src/sourced-evidence.ts";
-import { buildConsumerSections } from "../packages/application/src/decision-view.ts";
+import { buildConsumerSections, buildBrowseSections } from "../packages/application/src/decision-view.ts";
 import { reviewFixture } from "./fixtures/hl017-case.mjs";
 
 const key=id=>JSON.stringify(["Fixture listings",id]);
@@ -64,4 +64,37 @@ test("classification is stable across source input order and recomputed when cei
   const b=buildRankedSourcedProperties(input).structuredContent.decisionView.consumer;
   assert.ok(b.sections.top.includes(key("stretch")));
   assert.ok(!b.sections["stretch-budget"].includes(key("stretch")));
+});
+
+test("all saved properties are in the default browse projection exactly once, including inactive and mismatches",()=>{
+  const s=buildRankedSourcedProperties(scenario()).structuredContent;
+  const view=s.decisionView;
+  const ids=view.browse.flatMap(section=>section.ids);
+  assert.equal(ids.length,s.propertyResults.length);
+  assert.equal(new Set(ids).size,ids.length);
+  assert.deepEqual(view.browse.find(g=>g.id==="top").ids,view.groups.recommended);
+  assert.deepEqual(view.browse.find(g=>g.id==="sold").ids,[key("sold")]);
+  assert.deepEqual(view.browse.find(g=>g.id==="pending").ids,[key("pending")]);
+  assert.deepEqual(new Set(view.browse.find(g=>g.id==="known-mismatch").ids),new Set([key("weak"),key("overAndShort")]));
+});
+test("nonempty inventory with zero curated sections no longer yields a blank browse view",()=>{
+  const input=scenario();
+  input.properties=input.properties.slice(0,5).map(p=>{
+    p.dossier.claims=p.dossier.claims.filter(c=>c.key!=="listingStatus");
+    return p;
+  });
+  const s=buildRankedSourcedProperties(input).structuredContent;
+  const view=s.decisionView;
+  assert.equal(view.counts.recommended,0);
+  assert.ok(Object.values(view.consumer.sections).every(ids=>ids.length===0));
+  assert.equal(view.browse.length,1);
+  assert.equal(view.browse[0].id,"unknown-status");
+  assert.equal(view.browse[0].ids.length,5);
+  assert.match(view.browse[0].description,/not recommended/);
+  assert.equal(buildBrowseSections(view.groups,view.consumer,s.propertyResults.map(r=>JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]))).flatMap(g=>g.ids).length,5);
+});
+test("legacy and partial projections preserve unmatched saved records without claiming recommendations",()=>{
+  const out=buildBrowseSections({recommended:["a"],"off-market":["b"]},undefined,["a","b","c"],["c","a","a"]);
+  assert.deepEqual(out.map(g=>[g.id,g.ids]),[["top",["a"]],["off-market",["b"]],["other-saved",["c"]]]);
+  assert.deepEqual(buildBrowseSections({},undefined,[]),[]);
 });

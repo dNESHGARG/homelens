@@ -1,3 +1,8 @@
+import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
+import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
+import { buildTextPresentation } from "./text-presentation.ts";
+import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
+import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
 import { decisionIdentity } from "./decision-view.ts";
@@ -27,7 +32,7 @@ type InvestigationAttempt = {
 };
 type Workspace = {
   state: CanonicalWorkspaceState; originalCriteria: SourcedRankingInput["criteria"];
-  revision: number; attempts: InvestigationAttempt[];
+  revision: number; attempts: InvestigationAttempt[]; chatgptDebug:ChatGPTDebugArchive; inputArchive:InputArchive;
   phase: "collecting" | "ready" | "partial";
   discoveryLimitation?: string;
 };
@@ -49,6 +54,29 @@ function output(id: string, workspace: Workspace) {
   const input = selectWorkspaceInput(workspace.state);
   const handoff = discoveryHandoff(input,workspace.state.rawEvidence);
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
+  const propertyByIdentity = new Map(input.properties.map(p=>[sourceIdentity(p.source),p]));
+  // An external caller's acquisition declaration is not an independent provider log.
+  const acquired = (input.discoveryAudit?.candidates??[]).flatMap(c=>{
+    const p=propertyByIdentity.get(sourceIdentity(c));
+    return (c.acquiredClaims??[]).map(o=>{
+      const matched=(p?.dossier?.claims??[]).filter(claim=>claim.observationId===o.id &&
+        claim.key===o.key && sourceIdentity(claim.source)===sourceIdentity(c));
+      return {...o,sourceRecordId:sourceIdentity(c),address:c.address,
+        status:matched.length===1?"retained":matched.length>1?"ambiguous":o.disposition==="transferable"?"missing":"declared-omission"};
+    });
+  });
+  const acquisitionReceipt={
+    declaredRecords:(input.discoveryAudit?.candidates??[]).filter(c=>c.acquiredClaims!==undefined).length,
+    declaredObservations:acquired.length, retained:acquired.filter(o=>o.status==="retained").length,
+    missing:acquired.filter(o=>o.status==="missing").length, ambiguous:acquired.filter(o=>o.status==="ambiguous").length,
+    declaredOmissions:acquired.filter(o=>o.status==="declared-omission").length, observations:acquired,
+    provenance:"caller-reported" as const
+  };
+  const simplify=(s:string)=>s.trim().toLowerCase().replace(/\s+/g," ");
+  const addressOnlyEntries=workspace.state.rawEvidence.filter(e=>{
+    const p=propertyByIdentity.get(sourceIdentity(e.source));
+    return e.contentStatus==="supplied" && p && simplify(e.content)===simplify(p.address);
+  }).map(e=>e.evidenceId);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
   const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries);
@@ -242,7 +270,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " source records retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + " Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
+      ". " + discoverySummary + " Acquired dossier observations (caller-reported): "+acquisitionReceipt.retained+"/"+acquisitionReceipt.declaredObservations+" retained; "+acquisitionReceipt.missing+" missing; "+acquisitionReceipt.ambiguous+" ambiguous; "+addressOnlyEntries.length+" address-only excerpts. Repair from existing authorized context; zero declared observations means acquisition completeness unknown. Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision: decisionView.browse lists every saved candidate by display section. Use its order and labels for non-recommended candidates; orders[best-match] is recommendation-only. Do not create a separate ranked shortlist. Say saved candidates or trade-offs, not matches, for non-top groups. Every claim about a property or preference must agree with its canonical decision status; if garage/room/price/availability is unknown or conflicting, do not assert it even if discovery prose suggested it. Attach attributable facts and recompute before claiming support. Search context is separately attributed research, NOT evidence of property fit. Preserve it and unresolved clarification questions; if the widget is stale after a repair, explicitly ask the user to refresh the saved results. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
@@ -259,9 +287,23 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
+      textPresentation: buildTextPresentation(ranked.structuredContent,workspace.discoveryLimitation),
+      chatgptDebugReceipt:chatgptDebugReceipt(workspace.chatgptDebug),
+      inputArchiveReceipt:inputArchiveReceipt(workspace.inputArchive),
+      visualHandoff: {
+        retainedRecords: input.properties.length,
+        authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true).length,
+        sameRecordCoordinates: input.properties.filter(p=>p.dossier?.coordinates &&
+          p.dossier.coordinates.source.publisher===p.source.publisher &&
+          p.dossier.coordinates.source.recordId===p.source.recordId &&
+          p.dossier.coordinates.source.url===p.source.url).length
+      },
       rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
         extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied", usableEntryCount:evidenceExtraction.usableEntryCount, zeroObservationEntryCount:evidenceExtraction.zeroObservationEntryCount, observationCount:evidenceExtraction.observationCount },
+      acquisitionReceipt,
+      handoffQuality:{addressOnlyEntries,zeroObservationEntries:evidenceExtraction.zeroObservationEntryCount},
+      ingestionReceipt:{receivedFacts:input.properties.flatMap(p=>p.dossier?.claims??[]).filter(c=>c.observationId?.startsWith("ingest:")&&c.originalValue!==undefined).length,provenance:"submitted-facts-only" as const},
       discoveryHandoff: handoff,
       evidenceExtraction,
       reconciliation,
@@ -282,6 +324,7 @@ function output(id: string, workspace: Workspace) {
  * The caller still owns authorized discovery; its reported manifest is not a
  * market coverage guarantee. Do not publish a collecting or intermediate row. */
 export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
+  chatgptResponse:chatgptDebugSchema.optional(),
   discoveryLimitation: z.string().trim().min(1).max(300).optional(),
   rawEvidence: rawEvidenceBatchSchema.describe("For each retained source identity submit a minimized authorized original excerpt, or explicitly authorized omission metadata with actual reason. Leave unreported if neither is authorized/known; never fabricate source content. Legacy callers may omit.").optional()
 }).strict();
@@ -299,6 +342,8 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
   if (receipt.metadataOnly) issues.push(receipt.metadataOnly + " metadata-only identities not evaluated");
   if (snapshot.structuredContent.handoffWarnings.length)
     issues.push(snapshot.structuredContent.handoffWarnings.length + " unresolved handoff evidence warnings");
+  if(snapshot.structuredContent.acquisitionReceipt.missing || snapshot.structuredContent.acquisitionReceipt.ambiguous) issues.push("Acquired observations missing or ambiguous");
+  if(snapshot.structuredContent.handoffQuality.addressOnlyEntries.length) issues.push("Address-only excerpts do not establish property facts");
   if (input.discoveryPasses?.some(pass => pass.outcome === "limited" || pass.outcome === "unavailable"))
     issues.push("Limited or unavailable discovery passes");
   if (snapshot.structuredContent.discoveryAudit.candidates.some(c => c.disposition === "retained" && c.missingFields.length))
@@ -306,13 +351,13 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
   return issues;
 }
 
-export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>) {
-  const { discoveryLimitation, rawEvidence, ...input } = submitHomeSearchInputSchema.parse(raw);
+export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>, capture={tool:"submit_home_search",arguments:raw as unknown}) {
+  const { discoveryLimitation, rawEvidence, chatgptResponse, ...input } = submitHomeSearchInputSchema.parse(raw);
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], phase: "ready"};
+    revision: 1, attempts: [], inputArchive:appendInputArchive([],1,capture.tool,capture.arguments), chatgptDebug:appendChatGPTDebug([],1,"initial-search",chatgptResponse), phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
   if (discoveryLimitation || issues.length) {
@@ -325,12 +370,21 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   return clone(snapshot);
 }
 
+/** Default entry: caller reports facts, HomeLens constructs canonical claims.
+ * No independent discovery ledger is invented from the received packet. */
+export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>,submitted:unknown=raw){
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,discoveryLimitation,...batch}=lightweightSearchInputSchema.parse(raw);
+  const normalized=normalizeLightweightBatch(batch);
+  return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...normalized,
+    discoveryLimitation:discoveryLimitation??"Lightweight discovery; only supplied records and observations are known."},{tool:"submit_discovered_homes",arguments:submitted});
+}
+
 export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   const input = accumulatedRankingInputSchema.parse(sourcedRankingInputSchema.parse(raw));
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
+    revision: 1, attempts: [], inputArchive:appendInputArchive([],1,"start_home_workspace",raw), chatgptDebug:appendChatGPTDebug([],1,"legacy-search"), phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);
   sessions.create(id, { ...session, snapshot });
@@ -374,6 +428,19 @@ const attachClaim = z.object({
   propertyPublisher: z.string().trim().min(1),
   claim: dossierClaimSchema
 }).strict();
+const attachVisuals = z.object({
+  type: z.literal("attach-property-visuals"),
+  propertySourceId: z.string().trim().min(1),
+  propertyPublisher: z.string().trim().min(1),
+  photo: suppliedSourcePropertySchema.shape.photo,
+  coordinates: suppliedSourcePropertySchema.shape.dossier.unwrap().shape.coordinates
+}).strict().refine(op => op.photo !== undefined || op.coordinates !== undefined, "Supply at least one authorized visual");
+const updateContext = z.object({
+  type: z.literal("update-search-context"),
+  observations: z.array(contextObservationSchema).max(24).optional(),
+  questions: z.array(refinementQuestionSchema).max(5).optional(),
+  geography: geographicScopeSchema.nullable().optional()
+}).strict().refine(op => op.observations !== undefined || op.questions !== undefined || op.geography !== undefined, "Context update requires observations, questions or geographic scope");
 const appendRaw = z.object({type:z.literal("append-raw-evidence"), entries:rawEvidenceBatchSchema.min(1)}).strict();
 const recordAttempt = z.object({
   type: z.literal("record-investigation-attempt"),
@@ -383,6 +450,7 @@ const recordAttempt = z.object({
   outcome: z.enum(["not-found", "source-inaccessible"])
 }).strict();
 const completeDiscovery = z.object({type: z.literal("complete-discovery"), limitation: z.string().trim().min(1).max(300).optional()}).strict();
+const ingestDiscovery = lightweightBatchSchema.safeExtend({type:z.literal("ingest-discovery")}).strict();
 const appendDiscovery = z.object({
   type: z.literal("append-discovery"),
   properties: z.array(suppliedSourcePropertySchema).max(12).default([]),
@@ -392,7 +460,8 @@ const appendDiscovery = z.object({
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw])).min(1).max(15)
+  chatgptResponse:chatgptDebugSchema.optional(),
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -405,19 +474,54 @@ export function getHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const data = getWorkspaceInputSchema.parse(raw);
   return requireWorkspace(data.sessionId).snapshot;
 }
+export const getDiscoveryDebugInputSchema=getWorkspaceInputSchema.extend({expectedRevision:z.number().int().positive()}).strict();
+export function getHomeDiscoveryDebug(raw:z.input<typeof getDiscoveryDebugInputSchema>){
+  const data=getDiscoveryDebugInputSchema.parse(raw);
+  const current=requireWorkspace(data.sessionId);
+  if(current.revision!==data.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting its debug archive.");
+  return {workspace:current.snapshot.structuredContent.workspace,archive:clone(current.chatgptDebug),receipt:chatgptDebugReceipt(current.chatgptDebug)};
+}
+/** Audit received lightweight facts against current canonical and presentation models. */
+export function getHomeInputDebug(raw:z.input<typeof getDiscoveryDebugInputSchema>){
+  const data=getDiscoveryDebugInputSchema.parse(raw),current=requireWorkspace(data.sessionId);
+  if(current.revision!==data.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting its input archive.");
+  const snapshot=current.snapshot.structuredContent;
+  const stored=new Map(snapshot.properties.flatMap(p=>p.dossier?.claims??[]).map(c=>[c.observationId,c]));
+  const shown=new Map(snapshot.textPresentation.properties.flatMap(p=>p.observations).map(c=>[c.observationId,c]));
+  const lineage=current.inputArchive.flatMap(entry=>{
+    if(entry.status!=="retained")return [];
+    const batches=entry.tool==="submit_discovered_homes"?[lightweightSearchInputSchema.parse(entry.arguments)]:
+      entry.tool==="refine_home_workspace"?refineWorkspaceInputSchema.parse(entry.arguments).operations.filter(op=>op.type==="ingest-discovery"):[];
+    return batches.flatMap(batch=>normalizeLightweightBatch({listings:batch.listings}).properties.flatMap(p=>(p.dossier?.claims??[]).map(c=>{
+      const saved=stored.get(c.observationId),presented=shown.get(c.observationId??null);
+      return {revision:entry.revision,address:p.address,observationId:c.observationId,label:c.label,originalValue:c.originalValue,
+        normalizedKey:c.key,canonical:!saved?"missing":saved.originalValue===c.originalValue&&saved.label===c.label&&saved.originalUnits===c.originalUnits&&saved.qualifier===c.qualifier&&saved.sourceText===c.sourceText&&saved.effectiveDate===c.effectiveDate&&saved.listingEventId===c.listingEventId&&sourceIdentity(saved.source)===sourceIdentity(c.source)&&saved.source.url===c.source.url&&saved.source.observedAt===c.source.observedAt?"preserved":"changed",
+        presentation:!presented?"missing":presented.value===c.originalValue&&presented.label===c.label&&presented.units===(c.originalUnits??c.units??null)&&presented.qualifier===c.qualifier&&presented.sourceText===(c.sourceText??null)&&presented.effectiveDate===(c.effectiveDate??null)&&presented.listingEventId===(c.listingEventId??null)&&sourceIdentity(presented.source)===sourceIdentity(c.source)&&presented.source.url===c.source.url&&presented.source.observedAt===c.source.observedAt?"preserved":"changed"};
+    })));
+  });
+  return {workspace:snapshot.workspace,archive:clone(current.inputArchive),receipt:inputArchiveReceipt(current.inputArchive),
+    lineage:{scope:"retained lightweight submissions compared with current canonical state and full text model; not host final prose",received:lineage.length,
+      canonicalPreserved:lineage.filter(f=>f.canonical==="preserved").length,presentationPreserved:lineage.filter(f=>f.presentation==="preserved").length,facts:lineage}};
+}
 export function showHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const response = getHomeWorkspace(raw);
   if (response.structuredContent.workspace.phase === "collecting")
     throw new Error("DISCOVERY_IN_PROGRESS: reconcile batches and complete-discovery before showing.");
   return response;
 }
-export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>) {
+export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>,submitted:unknown=raw) {
   const data = refineWorkspaceInputSchema.parse(raw);
   const current = requireWorkspace(data.sessionId);
   if (current.revision !== data.expectedRevision) {
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
   const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
+  const discovered=data.operations.some(op=>op.type==="ingest-discovery"||op.type==="append-discovery");
+  // Only search turns (or explicit research text supplied on a refinement) add
+  // an archive entry. Criteria-only edits never overwrite the prior response.
+  if(discovered||data.chatgptResponse)updated.chatgptDebug=appendChatGPTDebug(current.chatgptDebug,updated.revision,
+    discovered?"additional-discovery":"refinement",data.chatgptResponse);
+  updated.inputArchive=appendInputArchive(current.inputArchive,updated.revision,"refine_home_workspace",submitted);
   const snapshot = output(data.sessionId, updated);
   if (updated.phase === "ready" && handoffIssues(snapshot, selectWorkspaceInput(updated.state)).length) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
@@ -435,7 +539,25 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   const attempts = clone(current.attempts);
   let rawEvidence = clone(current.state.rawEvidence);
   for (const operation of operations) {
-    if (operation.type === "append-raw-evidence") {
+    if (operation.type === "update-search-context") {
+      next.searchContext = updateSearchContext(next.searchContext, operation);
+    } else if (operation.type === "attach-property-visuals") {
+      const property = next.properties.find(p => p.source.recordId === operation.propertySourceId && p.source.publisher === operation.propertyPublisher);
+      if (!property) throw new Error("Unknown property for visual evidence");
+      if (operation.coordinates) {
+        const source = operation.coordinates.source;
+        if (source.publisher !== property.source.publisher || source.recordId !== property.source.recordId || source.url !== property.source.url)
+          throw new Error("Coordinates must be attributed to the same property record");
+        if (property.dossier?.coordinates && JSON.stringify(property.dossier.coordinates) !== JSON.stringify(operation.coordinates))
+          throw new Error("Existing coordinates cannot be overwritten");
+        property.dossier = {...(property.dossier ?? {claims:[]}), coordinates:operation.coordinates};
+      }
+      if (operation.photo) {
+        if (property.photo && JSON.stringify(property.photo) !== JSON.stringify(operation.photo))
+          throw new Error("Existing photo cannot be overwritten");
+        property.photo=operation.photo;
+      }
+    } else if (operation.type === "append-raw-evidence") {
       rawEvidence = appendRawEvidence(rawEvidence, operation.entries);
     } else if (operation.type === "complete-discovery") {
       phase = operation.limitation ? "partial" : "ready";
@@ -483,6 +605,31 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
         outcome: operation.outcome,
         checkedAt: now
       });
+    } else if(operation.type==="ingest-discovery"){
+      const {type:_,...batch}=operation;
+      const incoming=normalizeLightweightBatch(batch);
+      rawEvidence=appendRawEvidence(rawEvidence,incoming.rawEvidence);
+      for(const p of incoming.properties){
+        const prior=next.properties.find(item=>sourceIdentity(item.source)===sourceIdentity(p.source));
+        if(!prior){next.properties.push(p);continue;}
+        if(prior.source.url!==p.source.url || prior.address.trim().toLowerCase()!==p.address.trim().toLowerCase() ||
+          prior.city!==p.city || prior.state!==p.state)throw new Error("Conflicting source identity; no discovery changes saved");
+        const claims=[...(prior.dossier?.claims??[])];
+        for(const c of p.dossier?.claims??[]){
+          if(!claims.some(existing=>existing.observationId===c.observationId))claims.push(c);
+        }
+        if(p.photo&&prior.photo&&JSON.stringify(p.photo)!==JSON.stringify(prior.photo))throw new Error("Existing photo cannot be overwritten");
+        if(p.photo&&!prior.photo)prior.photo=p.photo;
+        if(p.dossier?.coordinates&&prior.dossier?.coordinates&&JSON.stringify(p.dossier.coordinates)!==JSON.stringify(prior.dossier.coordinates))
+          throw new Error("Existing coordinates cannot be overwritten");
+        prior.dossier={...prior.dossier,claims,...(p.dossier?.coordinates?{coordinates:p.dossier.coordinates}:{})};
+      }
+      if(incoming.searchContext)next.searchContext=updateSearchContext(next.searchContext,incoming.searchContext);
+      if(incoming.discoveryPasses?.length)next.discoveryPasses=discoveryPassesSchema.parse([...(next.discoveryPasses??[]),...incoming.discoveryPasses]);
+      // Ingestion receipt is not an upstream acquisition manifest. Preserve
+      // existing trace/manifest and mark completeness unknown instead of minting claims.
+      if(next.discoveryAudit)next.discoveryAudit={...next.discoveryAudit,coverageIncomplete:true};
+      phase="partial";discoveryLimitation="Lightweight discovery appended; upstream coverage and acquisition completeness unknown.";
     } else if (operation.type === "append-discovery") {
       if (phase === "ready") { phase = "partial"; discoveryLimitation = "Additional discovery appended; reconcile handoff."; }
       // Merge by the same source identity used by ranking. A metadata entry
@@ -499,13 +646,24 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       if(newIds.some(id=>!traced.has(id)))throw new Error("DISCOVERY_PASS_REQUIRED: append-discovery must include an actual pass for every newly introduced source identity, or reference a previously traced identity");
       const coverageIncomplete = !next.discoveryAudit || !!next.discoveryAudit.coverageIncomplete ||
         next.properties.some(p => !ledger.has(propertyKey(p)));
+      const mergeAcquired=(old:NonNullable<Candidate["acquiredClaims"]>, added:NonNullable<Candidate["acquiredClaims"]>)=>{
+        const all=new Map(old.map(o=>[o.id,o]));
+        for(const o of added){
+          const prior=all.get(o.id);
+          if(prior && (prior.key!==o.key || prior.disposition!==o.disposition))throw new Error("Conflicting acquisition observation ID");
+          all.set(o.id,o);
+        }
+        if(all.size>160)throw new Error("Acquisition observation capacity exceeded");
+        return [...all.values()];
+      };
       const merge = (c: Candidate) => {
         const prior = ledger.get(key(c));
         if (prior && prior.address.trim().toLowerCase() !== c.address.trim().toLowerCase())
           throw new Error("Conflicting address for discovery identity");
         ledger.set(key(c), prior ? {
           ...c, ...prior,
-          discoveredFields: [...new Set([...prior.discoveredFields, ...c.discoveredFields])]
+          discoveredFields: [...new Set([...prior.discoveredFields, ...c.discoveredFields])],
+          ...(prior.acquiredClaims || c.acquiredClaims ? {acquiredClaims:mergeAcquired(prior.acquiredClaims??[],c.acquiredClaims??[])}:{})
         } : c);
       };
       for (const p of operation.properties) {
@@ -529,6 +687,8 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
         p.source.publisher === operation.propertyPublisher);
       if (!property) throw new Error("Unknown property for investigation evidence");
       const existing = property.dossier?.claims ?? [];
+      if(operation.claim.observationId && existing.some(c=>c.observationId===operation.claim.observationId &&
+        sourceIdentity(c.source)===sourceIdentity(operation.claim.source)))throw new Error("Duplicate acquisition observation ID");
       if (existing.some(c => c.key === operation.claim.key &&
           (!c.assessment || !operation.claim.assessment ||
             (assessmentKey(c.assessment)===assessmentKey(operation.claim.assessment) &&
@@ -539,6 +699,7 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
           c.source.url === operation.claim.source.url &&
           !enrichesAskingCurrency(c,operation.claim) &&
           !enrichesFeatureWording(c,operation.claim) &&
+          !(c.observationId && operation.claim.observationId && c.observationId!==operation.claim.observationId) &&
           // A distinct explicitly dated asking observation on the same listing
           // page may represent a price update. Preserve rather than replace.
           !(operation.claim.category === "price" && operation.claim.effectiveDate &&
@@ -561,5 +722,5 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   }
   const valid = accumulatedRankingInputSchema.parse(next);
   return { state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
-    revision: current.revision + 1, attempts, phase, discoveryLimitation };
+    revision: current.revision + 1, attempts, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug,inputArchive:current.inputArchive };
 }

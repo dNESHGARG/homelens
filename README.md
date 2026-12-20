@@ -13,7 +13,7 @@ HomeLens is an interactive, evidence-aware US home finder inside ChatGPT. Users 
 ## Current capabilities
 
 - **HomeLens plugin (skills + MCP)** — `plugins/homelens/` contains the portable behavioral workflow for natural-language home discovery and evidence-aware assessment using the host's authorized tools. Its bundled MCP manifest points at the local development server; the same search contract is delivered by the server for direct tunnel connections.
-- **MCP server** — `apps/mcp-server/` exposes `submit_home_search`, `get_home_workspace`, `refine_home_workspace`, `rank_sourced_properties`, `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. The primary user-facing search starts with `submit_home_search`. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
+- **MCP server** — `apps/mcp-server/` exposes `submit_discovered_homes`, `submit_home_search`, `get_home_workspace`, `refine_home_workspace`, `rank_sourced_properties`, `review_sourced_properties`, `evaluate_property_evidence`, and `compare_property_evidence`. The primary user-facing search starts with `submit_discovered_homes`; the structured `submit_home_search` remains available for advanced research. These tools deterministically evaluate property records **supplied by the caller**. The source-linked review accepts an HTTPS URL and observation metadata but **does not fetch the URL, verify its contents, inspect photographs, or establish current listing activity**.
 - **HomeLens widget** — `clients/chatgpt/` presents a source-backed ranked workspace with editable constraints, transparent evidence, Buy/Rent/Both views and expandable source details. The old criteria-only `preview_home_search` entry point was removed from the live MCP registry because it could be selected instead of searching. Do not use the standalone empty widget as a substitute for source-backed results.
 - **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public HomeLens MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
 
@@ -25,7 +25,7 @@ The HL-008 benchmark ([clean-history PR #28](https://github.com/dNESHGARG/homele
 
 ## Avoiding legacy preview routing
 
-HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `submit_home_search`, which finalizes the initial revision and returns the widget in one call. The widget itself does not crawl property websites; it presents caller-supplied source claims.
+HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `submit_discovered_homes`, which finalizes the initial revision and returns organized plain text in one call. Use show_home_workspace only when the user explicitly requests the widget. The widget itself does not crawl property websites; it presents caller-supplied source claims.
 
 HomeLens is a single user-facing plugin. Direct custom-MCP tunnel registration as HomeLens receives the same shared initial-search contract as the packaged skill, without a second install. Refresh the connection after server changes. The local package bundles the skill and loopback MCP server configuration; a remote package can be generated once a real endpoint exists. See the [installation runbook](docs/delivery/INSTALL-AND-TEST.md).
 
@@ -62,3 +62,12 @@ The MCP endpoint defaults to `http://127.0.0.1:8787/mcp`. Connect via an appropr
 ## License
 
 MIT for HomeLens source. External listing data and images are subject to their original owners' terms and rights.
+
+
+### Offline replay (no search or network)
+
+Replay an authorized local lightweight input JSON against the canonical engine and optionally compare a recovered baseline response:
+```bash
+node --experimental-strip-types scripts/replay-lightweight.mjs /path/to/arguments-derived.json /path/to/response.json
+```
+The script asserts exact submitted-fact and presentation-model preservation, prints baseline/replay metrics to stderr and organized consumer text to stdout. It does not redistribute the investigation archive or establish current listing availability.

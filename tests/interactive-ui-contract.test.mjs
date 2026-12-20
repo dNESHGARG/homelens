@@ -111,7 +111,7 @@ test("recommended cards and briefing use canonical decision projection with expl
   assert.doesNotMatch(src,/const best = recommended\.slice\(0, 2\)/);
   assert.match(src,/view\?\.presentation\?\.headline/);
   assert.match(src,/activePropertyGroup = "browse"/);
-  assert.match(src,/view\?\.consumer\?\.sections/);
+  assert.match(src,/const browsePlan=view\?\.browse\?\?buildBrowseSections\(/);
   assert.match(src,/Why not recommended/);
   assert.match(src,/Incomplete source handoff/);
   assert.match(src,/card\.dataset\.propertyId=identity\(result\)/);
@@ -155,7 +155,8 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
 });
 
 test("consumer browse sections independently scroll while original inventory and payload stay inspectable",()=>{
-  for(const label of ["Top Recommendations","Worth a Closer Look","Great Alternatives","If You Stretch Your Budget"])assert.ok(src.includes(label));
+  const projection=readFileSync(new URL("../packages/application/src/decision-view.ts",import.meta.url),"utf8");
+  for(const label of ["Top Recommendations","Worth a Closer Look","Great Alternatives","If You Stretch Your Budget","Availability Unclear","Off Market","Excluded Properties"])assert.ok(projection.includes(label));
   assert.match(src,/for\(const section of browseSections\)renderGallery/);
   assert.match(src,/view\?\.consumer\?\.budgetOverages/);
   assert.match(src,/Response received by HomeLens widget/);

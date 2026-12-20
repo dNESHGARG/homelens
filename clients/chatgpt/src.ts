@@ -1,3 +1,4 @@
+import type { SearchContext } from "../../packages/application/src/search-context.ts";
 import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
 import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
 import { MARKET_STATUS_RESEARCH_ID } from "../../packages/application/src/claim-semantics.ts";
@@ -7,7 +8,7 @@ import { groupResearchChecks, relatedRecordClusters } from "./property-evidence.
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
-import { type ConsumerSectionId, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
+import { buildBrowseSections, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -27,7 +28,7 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number; dwellingScope?:"whole-property"|"main-residence" };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; originalValue?:string|number|boolean; originalUnits?:string; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
@@ -58,9 +59,13 @@ type RankingOutput = {
       publisher: string; observedAt: string
     }[]
   }[];
+  searchContext?: SearchContext;
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
+  ingestionReceipt?:{receivedFacts:number;provenance:string};
+  acquisitionReceipt?:{declaredRecords:number;declaredObservations:number;retained:number;missing:number;ambiguous:number;declaredOmissions:number};
+  handoffQuality?:{addressOnlyEntries:string[];zeroObservationEntries:number};
   evidenceExtraction?:{observationCount:number;suppliedEntryCount:number;usableEntryCount:number;zeroObservationEntryCount:number;zeroObservationDiagnostics?:Record<string,number>};
   identityResolution?:{possibleLinks:{sourceRecordIds:string[]}[];groups:{sourceRecordIds:string[];status:string}[]};
   discoveryHandoff?: {counts:{reportedIdentities:number;retainedIdentities:number;missingManifest:number;missingPassTrace:number;traceOnly:number;rawSupplied:number;rawOmittedOnly:number;rawNotReported:number};unlinkedEvidence:{evidenceId:string;reason:string}[];records:{sourceRecordId:string;rawStatus:"supplied"|"omitted"|"not-reported";omittedEvidence:{reason:string}[]}[]};
@@ -70,7 +75,7 @@ type RankingOutput = {
     unaccounted: {publisher: string; recordId: string}[];
     unreportedPassKinds: string[];
     passes: {id: string; kind: string; sourceLabel: string; outcome: string;
-      limitation?: string; encountered: number; accounted: number}[];
+      limitation?: string; query?:string; encountered: number; accounted: number}[];
   };
   discoveryAudit?: {
     status: "not-provided" | "caller-reported" | "incomplete";
@@ -94,7 +99,8 @@ type RankingOutput = {
     reasons: string[]; askingPrice?: ResolvedAsk; livingArea?: number | null; dwelling?: ReturnType<typeof dwellingContext>; listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   }[];
 };
-type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput };
+type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
+type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -403,27 +409,18 @@ function renderRanking(): void {
       {id:"known-mismatch",label:"Falls short",items:transactionVisible.filter(r=>r.eligibility==="known-mismatch"||r.eligibility==="excluded")},
       {id:"all",label:"All saved",items:canonicalCards}
     ];
-  const consumerLabels: Record<ConsumerSectionId,string> = {
-    top:"Top Recommendations", "closer-look":"Worth a Closer Look",
-    alternatives:"Great Alternatives", "stretch-budget":"If You Stretch Your Budget"
-  };
-  const consumerDescriptions: Record<ConsumerSectionId,string> = {
-    top:"Meet your must-haves, based on listing details.",
-    "closer-look":"Promising homes with details still to confirm.",
-    alternatives:"Consider the trade-offs before widening your search.",
-    "stretch-budget":"Meet your other must-haves, but exceed your purchase budget."
-  };
-  const consumerSectionIds: ConsumerSectionId[] = ["top","closer-look","alternatives","stretch-budget"];
-  // Old saved payloads may lack the new projection; do not invent sections.
-  const browseSections = consumerSectionIds.map(id=>({
-    id,label:consumerLabels[id],description:consumerDescriptions[id],
-    items:id==="top"?recommended:fromIds(view?.consumer?.sections[id]??[])
-  })).filter(section=>section.items.length);
+  // Use the canonical browse projection, including the non-recommended
+  // remainder. Reapply only the chosen recommendation sort; old payloads
+  // without browse metadata use the same pure projection and safe fallback.
+  const browsePlan=view?.browse??buildBrowseSections(view?.groups??{recommended:recommended.map(identity)},
+    view?.consumer,canonicalCards.map(identity),recommended.map(identity));
+  const browseSections=browsePlan.map(section=>({...section,items:section.id==="top"?recommended:fromIds(section.ids)}))
+    .filter(section=>section.items.length);
   if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&s.items.length))activePropertyGroup="browse";
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
   const visibleResults=activePropertyGroup==="browse"?browseSections.flatMap(s=>s.items):availableSection?.items??[];
   const extraFilters=element("details","extra-filters");
-  extraFilters.append(element("summary","","All homes & filters"));
+  extraFilters.append(element("summary","","All homes & filters · "+canonicalCards.length+" saved"));
   const extraGroups=element("div","property-groups");
   const browseButton=element("button","property-group-button","Recommendations");
   browseButton.type="button";
@@ -511,7 +508,7 @@ function renderRanking(): void {
     const claims = property?.dossier?.claims ?? [];
     const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
     const prices = [...purchasePrices, ...rentalPrices];
-    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category) && !claim.assessment);
+    const highlights = claims.filter(claim => (["feature", "condition", "neighborhood"].includes(claim.category)||claim.key==="sourceFact") && !claim.assessment && claim.qualifier==="reported");
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
       if ((claim.category === "price" || claim.category === "rental") &&
@@ -534,10 +531,11 @@ function renderRanking(): void {
       transactionKind === "both" ? "Sale or rental candidate" : "Transaction type unconfirmed";
     const address = element("a", "property-address", result.decision.property.address);
     address.href = result.source.url; address.target = "_blank"; address.rel = "noopener noreferrer";
-    const eligibility = result.eligibility === "eligible" ? "Meets requirements" :
+    const recommendedCard=recommended.some(r=>identity(r)===identity(result));
+    const eligibility = result.eligibility === "eligible" ? (recommendedCard?"Meets requirements":"Requirements supported · not recommended") :
       result.eligibility === "needs-verification" ? "Needs a closer look" :
       result.eligibility === "known-mismatch" ? "Falls short" : "Excluded";
-    head.append(address, element("span", "property-eligibility eligibility-" + result.eligibility, eligibility));
+    head.append(address, element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
     if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))technical.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
     
@@ -713,7 +711,7 @@ function renderRanking(): void {
         // Prefer the source headline for whole-property display, never substitute main-unit numbers.
         const brief = [
           (totals?.bedrooms ?? facts.bedrooms) != null ? (totals?.bedrooms ?? facts.bedrooms) + " beds" : null,
-          totals?.bathrooms != null ? totals.bathrooms + " baths" + (result.dwelling?.fullBathrooms != null && result.dwelling.fullBathrooms !== totals.bathrooms ? " ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":result.dwelling.partialBathrooms!=null?", "+result.dwelling.partialBathrooms+" partial":"")+")" : "") : labels.find(label => label?.includes("bath")) ?? null,
+          totals?.bathrooms != null ? (result.dwelling?.listingBathroomLayout ? result.dwelling.listingBathroomLayout.equivalent+" bath equivalents ("+result.dwelling.listingBathroomLayout.full+" full, "+result.dwelling.listingBathroomLayout.half+" half; "+totals.bathrooms+" reported)" : totals.bathrooms + " baths" + (result.dwelling?.fullBathrooms != null && result.dwelling.fullBathrooms !== totals.bathrooms ? " ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":result.dwelling.partialBathrooms!=null?", "+result.dwelling.partialBathrooms+" partial":"")+")" : "")) : labels.find(label => label?.includes("bath")) ?? null,
           (totals?.squareFeet ?? facts.squareFeet) != null ? (totals?.squareFeet ?? facts.squareFeet)!.toLocaleString("en-US") + " sq ft" : null,
           facts.garageSpaces != null ? facts.garageSpaces + " garage spaces" : null
         ].filter(Boolean);
@@ -766,6 +764,16 @@ function renderRanking(): void {
     if(overage)fit.append(element("p","consumer-check unknown",new Intl.NumberFormat("en-US",{style:"currency",currency:overage.currency,maximumFractionDigits:0}).format(overage.amount)+" over budget"));
     if(quickChecks.childElementCount)fit.append(quickChecks);
     if(fit.childElementCount)content.append(fit);
+    const partial=view?.presentation.explanations.find(item=>item.id===identity(result))?.materialObservations?.filter(o=>o.status!=="verified")??[];
+    if(partial.length){
+      const observations=element("div","consumer-fit");
+      for(const note of partial.slice(0,3)){
+        const row=element("p","helper",note.criterion+" · Reported: "+note.text);
+        const link=element("a","","Source");link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        row.append(" · ",link);observations.append(row);
+      }
+      content.append(observations);
+    }
 
     // Classify monetary observations once; boolean HOA/fee presence flags
     // remain available in the full source dossier, not in the cost total.
@@ -847,9 +855,10 @@ function renderRanking(): void {
       technical.append(summarySection);
     }
     if (highlights.length) {
-      const first = highlights[0];
-      content.append(element("p", "property-highlights",
-        typeof first.value==="boolean" && first.category==="feature" ? first.label + (first.value?" reported":" reported absent") : first.label + ": " + renderClaimValue(first)));
+      for(const fact of highlights.slice(0,3)){
+        content.append(element("p", "property-highlights",
+          typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
+      }
     }
 
     const details = element("details", "evidence-details");
@@ -905,6 +914,7 @@ function renderRanking(): void {
         const link = element("a", "", "Source");
         link.href = claim.source.url; link.target = "_blank"; link.rel = "noopener noreferrer";
         row.append(" · ", link);
+        if(claim.originalValue!==undefined && claim.originalValue!==claim.value)row.append(" · Received value: "+String(claim.originalValue));
         if (claim.sourceText && claim.sourceText!==claim.value) row.append(" · Source wording: "+claim.sourceText);
         claimList.append(row);
       }
@@ -972,7 +982,7 @@ function renderRanking(): void {
   if(activePropertyGroup==="browse"){
     for(const section of browseSections)renderGallery(section.label,section.description,section.items);
   }else if(availableSection)renderGallery(availableSection.label,"",availableSection.items);
-  if(!visibleResults.length)galleryHost.append(element("p","helper","No homes qualify for these sections. Review all saved homes in the filters."));
+  if(!visibleResults.length)galleryHost.append(element("p","helper","No saved properties in this view."));
   const focusCard=(index:number)=>{
     const result=visibleResults[index];if(!result)return;
     const location=cardLocations.get(identity(result));if(!location)return;
@@ -1076,6 +1086,7 @@ function renderRanking(): void {
         coverage.append(element("p", "helper", pass.kind + " · " + pass.sourceLabel +
           " · " + pass.outcome + " · " + pass.accounted + "/" + pass.encountered +
           " reported records saved" + (pass.limitation ? " · " + pass.limitation : "")));
+        if(pass.query)coverage.append(element("p","helper","Query: "+pass.query));
       }
       if (receipt.unreportedPassKinds.length) coverage.append(element("p", "helper",
         "Unreported search passes: " + receipt.unreportedPassKinds.join(", ")));
@@ -1090,6 +1101,14 @@ function renderRanking(): void {
           " missing manifest entries · " + c.missingPassTrace + " without pass trace · " + c.traceOnly +
           " traced but not saved · " + handoff.unlinkedEvidence.length + " unlinked evidence entries."));
     }
+    if(ranking.ingestionReceipt)coverage.append(element("p","helper","Lightweight facts normalized and retained: "+ranking.ingestionReceipt.receivedFacts+" · submitted facts only, not acquisition coverage."));
+    const acquisition=ranking.acquisitionReceipt;
+    if(acquisition)coverage.append(element("p",acquisition.missing||acquisition.ambiguous?"property-warning":"helper",
+      acquisition.declaredObservations?("Acquired observations: "+acquisition.retained+"/"+acquisition.declaredObservations+
+        " retained · "+acquisition.missing+" missing · "+acquisition.ambiguous+" ambiguous · "+acquisition.declaredOmissions+" declared omissions. Caller-reported."):
+        "No acquired observations declared; acquisition completeness unknown."));
+    if(ranking.handoffQuality?.addressOnlyEntries.length)coverage.append(element("p","property-warning",
+      ranking.handoffQuality.addressOnlyEntries.length+" address-only excerpts; no substantive property facts in those excerpts."));
     const extraction=ranking.evidenceExtraction;
     if(extraction)coverage.append(element("p",extraction.zeroObservationEntryCount?"property-warning":"helper",
       "Evidence extraction: "+extraction.usableEntryCount+"/"+extraction.suppliedEntryCount+" supplied excerpts produced "+extraction.observationCount+" usable observations; "+extraction.zeroObservationEntryCount+" produced none."));
@@ -1288,12 +1307,13 @@ function renderRanking(): void {
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(visibleResults.length);
   const geography=element("details","location-panel");
+  geography.open=true;
   const points=visibleResults.flatMap((r,index)=>{
     const property=ranking!.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
     const point=property&&attributedLocation(property.source,property.dossier?.coordinates);
     return point?[{...point,index,address:r.decision.property.address}]:[];
   });
-  geography.append(element("summary","","Locations · "+points.length+" of "+visibleResults.length+" with sourced coordinates"));
+  geography.append(element("summary","","Explore locations · "+points.length+" of "+visibleResults.length+" mapped"));
   if(points.length){
     geography.append(element("p","helper","Reported locations · schematic, not a street map. Select a pin to view its card."));
     const plot=element("div","location-plot");
@@ -1310,6 +1330,58 @@ function renderRanking(): void {
     }
     geography.append(plot,legend);
   }else geography.append(element("p","helper","No source-backed coordinates were supplied. Open a property's address on a map using its card link."));
+  const contextPanel=element("section","consumer-context");
+  const context=ranking.searchContext;
+  if(context?.observations.length){
+    const topics=new Map<string,SearchContext["observations"]>();
+    for(const observation of context.observations){
+      const group=topics.get(observation.topic)??[];
+      group.push(observation);topics.set(observation.topic,group);
+    }
+    for(const [topic,observations] of topics){
+      const group=element("section","context-topic");
+      group.append(element("h3","consumer-section-title",topic));
+      const entries=element("div","context-entries");
+      for(const observation of observations){
+        const entry=element("article","context-entry");
+        const link=element("a","context-source",observation.source.publisher);
+        link.href=observation.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        entry.append(element("strong","",observation.title),element("p","",observation.detail),link);
+        entries.append(entry);
+      }
+      group.append(entries);contextPanel.append(group);
+    }
+  }
+  if(context?.questions.length){
+    const refine=element("section","context-topic");
+    refine.append(element("h3","consumer-section-title","Refine your search"));
+    for(const question of context.questions){
+      const row=element("div","context-question");
+      row.append(element("strong","",question.question));
+      if(question.choices?.length){
+        const choices=element("div","context-choices");
+        const feedback=element("p","helper","");
+        for(const choice of question.choices){
+          const button=element("button","",choice);button.type="button";
+          button.addEventListener("click",async()=>{
+            const buttons=choices.querySelectorAll("button");buttons.forEach(b=>b.disabled=true);
+            try{
+              const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"For my current HomeLens search, "+question.question+" My preference: "+choice+". Keep my other requirements unchanged."}]});
+              if(sent.isError)throw new Error("Message not accepted");
+              feedback.textContent="Sent to chat. Refresh saved results after the update.";
+            }catch{
+              feedback.textContent="Please reply in chat with: "+choice;
+              buttons.forEach(b=>b.disabled=false);
+            }
+          });
+          choices.append(button);
+        }
+        row.append(choices,feedback);
+      }else row.append(element("p","helper","Reply in chat to refine this preference."));
+      refine.append(row);
+    }
+    contextPanel.append(refine);
+  }
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
@@ -1317,7 +1389,7 @@ function renderRanking(): void {
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
   results.replaceChildren(heading, decisionNote, filterBar, galleryHost,
-    ...(points.length?[geography]:[]), controls, countNote, research);
+    ...(points.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);
   galleryRefreshes.forEach(refresh=>refresh());
@@ -1453,9 +1525,57 @@ async function refreshSavedResults(): Promise<void> {
   }
 }
 
+function showSavedComparison(response:SavedComparison):void {
+  document.body.classList.add("saved-comparison-mode");
+  const panel=$<HTMLElement>("#saved-comparison");
+  const heading=element("h2","","All saved homes");
+  const revision=element("p","helper","HomeLens "+response.runtimeReceipt.version+" · Saved revision "+response.workspace.revision);
+  const notes=response.comparison.notes.map(note=>element("p","helper",note));
+  const table=element("table","saved-inventory-table");
+  const head=element("thead",""),header=element("tr","");
+  for(const label of response.comparison.columns)header.append(element("th","",label));
+  head.append(header);table.append(head);
+  const body=element("tbody","");
+  for(const row of response.comparison.rows){
+    const tr=element("tr","");
+    row.cells.forEach((value,index)=>{
+      const td=element("td","",value);
+      if(index===0&&row.sourceUrl.startsWith("https://")){
+        const link=element("a","",value);link.href=row.sourceUrl;link.target="_blank";link.rel="noopener noreferrer";
+        td.replaceChildren(link);
+      }
+      tr.append(td);
+    });
+    body.append(tr);
+  }
+  table.append(body);
+  const scroll=element("div","saved-inventory-scroll");scroll.append(table);
+  const exportDetails=element("details","");exportDetails.append(element("summary","","Exact Markdown comparison"));
+  const markdown=element("textarea","saved-inventory-markdown");markdown.value=response.markdown;markdown.readOnly=true;markdown.rows=8;
+  exportDetails.append(markdown);
+  panel.replaceChildren(heading,revision,...notes,scroll);
+  if(response.metadataOnly.length){
+    const leads=element("details","");leads.append(element("summary","","Metadata-only leads ("+response.metadataOnly.length+")"));
+    for(const lead of response.metadataOnly)leads.append(element("p","helper",lead.address+" — "+(lead.reason??"not fully acquired")));
+    panel.append(leads);
+  }
+  if(response.unaccounted.length)panel.append(element("p","helper",response.unaccounted.length+" additional traced identities without saved records."));
+  panel.append(exportDetails);
+}
+
 function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  if ("kind" in response && response.kind==="workspace-operation-error") {
+    document.body.classList.add("saved-comparison-mode");
+    $<HTMLElement>("#saved-comparison").replaceChildren(element("h2","","Workspace unavailable or outdated"),element("p","",response.message),element("p","helper","No changes saved. "+(response.currentRevision===null?"Read or recover the workspace before retrying.":"Current saved revision: "+response.currentRevision)));
+    return;
+  }
+  if ("kind" in response && response.kind==="saved-home-comparison") {
+    showSavedComparison(response);
+    return;
+  }
+  document.body.classList.remove("saved-comparison-mode");
   // Host-supplied data may arrive after the iframe mounts; avoid briefly
   // displaying the generic search preview as though it were the active workspace.
   document.body.classList.add("workspace-ready");
