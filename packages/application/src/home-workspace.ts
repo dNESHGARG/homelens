@@ -287,7 +287,7 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
-      textPresentation: buildTextPresentation(ranked.structuredContent),
+      textPresentation: buildTextPresentation(ranked.structuredContent,workspace.discoveryLimitation),
       chatgptDebugReceipt:chatgptDebugReceipt(workspace.chatgptDebug),
       inputArchiveReceipt:inputArchiveReceipt(workspace.inputArchive),
       visualHandoff: {
@@ -373,10 +373,10 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
 /** Default entry: caller reports facts, HomeLens constructs canonical claims.
  * No independent discovery ledger is invented from the received packet. */
 export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>,submitted:unknown=raw){
-  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...batch}=lightweightSearchInputSchema.parse(raw);
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,discoveryLimitation,...batch}=lightweightSearchInputSchema.parse(raw);
   const normalized=normalizeLightweightBatch(batch);
   return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...normalized,
-    discoveryLimitation:"Lightweight discovery; only supplied records and observations are known."},{tool:"submit_discovered_homes",arguments:submitted});
+    discoveryLimitation:discoveryLimitation??"Lightweight discovery; only supplied records and observations are known."},{tool:"submit_discovered_homes",arguments:submitted});
 }
 
 export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {

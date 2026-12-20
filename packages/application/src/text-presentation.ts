@@ -1,5 +1,6 @@
 import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
 import { decisionIdentity } from "./decision-view.ts";
+import { claimSemantic } from "./claim-semantics.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { relatedObservationIndices, matchesNamedScope } from "./criterion-evidence.ts";
 
@@ -7,7 +8,7 @@ type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredConte
 type Claim = NonNullable<Snapshot["properties"][number]["dossier"]>["claims"][number];
 const clean = (s:unknown) => String(s).replace(/[\r\n\t]+/g," ").trim();
 
-function buildModel(s:Snapshot) {
+function buildModel(s:Snapshot,discoveryLimitation?:string) {
   const byId=new Map(s.properties.map(p=>[sourceIdentity(p.source),p]));
   const resultById=new Map(s.propertyResults.map(r=>[decisionIdentity(r),r]));
   const rows=s.decisionView.browse.flatMap(section=>section.ids.map(id=>{
@@ -21,7 +22,7 @@ function buildModel(s:Snapshot) {
       source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
       askingPrice:r.askingPrice,listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,dwelling:r.dwelling,
       observations:claims.map(c=>({observationId:c.observationId??null,label:c.label,value:c.originalValue??c.value,
-        normalizedValue:c.value,units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
+        normalizedValue:c.value,semantic:claimSemantic(c),units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
       criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
         status:c.status,explanation:c.explanation,caveat:c.caveat??null,
         derivedObservationIds:(c.featureReports??[]).flatMap(r=>r.derivedFromObservationId?[r.derivedFromObservationId]:[]),
@@ -41,9 +42,20 @@ function buildModel(s:Snapshot) {
     const dimensions=(field:"bedrooms"|"bathrooms"|"squareFeet",combined:{value:number|null;evidence:unknown[]})=>{
       if(p.dwelling.scope==="proposed-or-land-only")return "—";
       const total=p.listingFacts[field];
+      if(field==="bathrooms"&&p.dwelling.listingBathroomLayout&&total!=null)return p.dwelling.listingBathroomLayout.equivalent+" (equiv.; "+p.dwelling.listingBathroomLayout.headline+" reported)";
       if(total!=null)return Number(total).toLocaleString("en-US")+(combined.value===total&&combined.evidence.length?" (combined)":"");
       // Explicit unresolved headline must not be replaced with a different dwelling scope.
-      if(Object.hasOwn(p.listingFacts,field))return "—";
+      if(Object.hasOwn(p.listingFacts,field)){
+        // Keep a unitless explicitly reported area accessible without converting
+        // it to sq ft or treating it as established numeric criterion evidence.
+        if(field==="squareFeet"){
+          const areas=p.observations.filter(o=>o.semantic==="listingArea"&&o.qualifier!=="historical"&&o.qualifier!=="unverified");
+          const values=[...new Set(areas.map(o=>o.normalizedValue))];
+          if(areas.length&&areas.every(o=>o.qualifier==="reported"&&o.units===null&&typeof o.normalizedValue==="number"&&o.normalizedValue>0)&&values.length===1)
+            return Number(values[0]).toLocaleString("en-US")+" (unit unknown)";
+        }
+        return "—";
+      }
       const primary=p.physicalFacts[field];
       if(primary==null)return "—";
       const label=field==="bathrooms"&&p.dwelling.bathroomEquivalentDerived?" (equiv.)":
@@ -58,14 +70,16 @@ function buildModel(s:Snapshot) {
         const criterion=p.criteria.find(c=>c.id===column.id)!;
         const evidence=criterion.relatedObservationIndices.map(i=>p.observations[i]!);
         const observation=evidence[0];
+        const schoolEvidence=/\bschools?\b/i.test(criterion.label)?evidence.filter(o=>/school|rating/i.test(o.label)):[];
+        const schoolPreview=schoolEvidence.map(o=>clean(o.label)+": "+clean(o.value)+(o.qualifier!=="reported"?" ("+o.qualifier+")":"")).filter((v,i,a)=>a.indexOf(v)===i).join("; ");
         const preview=criterion.locationContext?criterion.locationContext.label+": "+clean(criterion.locationContext.value):
-          observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
+          schoolPreview?schoolPreview:observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
             (observation.qualifier!=="reported"?" ("+observation.qualifier+")":""):"";
         return {criterionId:column.id,status:criterion.status,relatedObservationIndices:criterion.relatedObservationIndices,
-          locationContext:criterion.locationContext,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
+          locationContext:criterion.locationContext,fullPreview:schoolPreview.length>0,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
       }),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
   });
-  const model={criteria:s.criteria,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,defaultDiscoveryRadius,
+  const model={criteria:s.criteria,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,defaultDiscoveryRadius,
     discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
     unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
   return model;
@@ -82,16 +96,16 @@ const criterionStatus=(status:string)=>status==="verified"?"Supported":status===
 const short=(s:string,max=120)=>s.length>max?s.slice(0,max-1)+"…":s;
 function relatedSummary(c:Model["inventory"][number]["criterionComparison"][number]) {
   if(!c.evidenceCount)return criterionStatus(c.status);
-  return criterionStatus(c.status)+"; related: "+short(c.preview)+(c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
+  return criterionStatus(c.status)+"; related: "+(c.fullPreview?c.preview:short(c.preview))+(c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
 }
-export function buildTextPresentation(s:Snapshot) {
-  const model=buildModel(s);
+export function buildTextPresentation(s:Snapshot,discoveryLimitation?:string) {
+  const model=buildModel(s,discoveryLimitation);
   const comparison=buildCompactComparison(model);
   return {...model,comparison,text:renderTextPresentation(model,comparison.markdown)};
 }
 /** One compact table, consumed verbatim by text and the explicit comparison view. */
 function buildCompactComparison(model:Model) {
-  const columns=["Address","Asking price","Beds","Baths","Sq ft","Market status","Decision group","Must-haves supported","Records",
+  const columns=["Address","Asking price","Beds","Baths","Living area (sq ft unless noted)","Market status","Decision group","Must-haves supported","Records",
     ...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
   const rows=model.inventory.map(p=>({id:p.id,sourceUrl:p.source.url,cells:
     [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount),...p.criterionComparison.map(relatedSummary)]}));
@@ -108,6 +122,7 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
     "Listing observations are source-reported, not independently verified.","","Your requirements:",
     ...model.criteria.filter(c=>c.importance==="must").map(c=>"- "+clean(c.userText)),
     "Your preferences:",...model.criteria.filter(c=>c.importance==="prefer").map(c=>"- "+clean(c.userText))];
+  if(model.discoveryLimitation) lines.push("","Discovery limitations: "+clean(model.discoveryLimitation));
   const geo=model.context?.geography;
   if(geo){
     lines.push("","Geographic search preferences (discovery scope, not verified property fit)");

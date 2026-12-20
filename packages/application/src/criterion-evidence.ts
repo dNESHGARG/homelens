@@ -21,12 +21,13 @@ export function relatedObservationIndices(target:string,claims:readonly Observat
     const all=new Set([...label,...value]);
     const contentTerms=new Set([...terms].filter(t=>!direction.has(t)));
     const direct=hits(contentTerms,all);
+    const schoolRating=contentTerms.has("school")&&/^(greatschools rating|school rating|elementary school rating)$/i.test(claim.label.trim());
     const outdoorRelated=isOutdoor&&hits(all,outdoor).length>0;
     // A front-only description cannot establish or even serve as a rear-only
     // lead; unlocated outdoor information remains useful but unlocalized.
     const specified=hits(all,direction);
     if(requestedDirections.length&&specified.length&&!requestedDirections.some(t=>specified.includes(t)))return [];
-    if(!direct.length&&!outdoorRelated)return [];
+    if(!direct.length&&!outdoorRelated&&!schoolRating)return [];
     const score=hits(contentTerms,label).length*4+direct.length*2+
       (outdoorRelated?1:0)+(requestedDirections.some(t=>specified.includes(t))?3:0);
     return [{index,score}];

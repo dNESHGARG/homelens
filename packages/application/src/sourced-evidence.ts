@@ -1,7 +1,7 @@
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
-import { bathroomBreakdown, bathroomCountKey } from "./bathroom-counts.ts";
+import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathroom-counts.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
@@ -197,6 +197,19 @@ function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:rea
     const value=values.length===1&&valid.length===observations.length?values[0]:undefined;
     const conflict=observations.some(c=>c.qualifier==="conflicting")||values.length>1||
       value!==undefined&&primary!==undefined&&primary>value;
+    // An explicitly described full/half layout can resolve a generic listing
+    // headline's room-count convention, while the raw headline remains intact.
+    if(field==="bathrooms"&&value!==undefined&&!conflict&&!total.evidence.length&&input.bathrooms===undefined&&!claims.some(c=>claimSemantic(c)==="bathrooms"&&c.qualifier!=="historical")){
+      const layout=listingBathLayout(claims,value);
+      if(layout){
+        const source=headline[0]?.source??input.source;
+        out[field]=layout.status==="conflicting"?{status:"conflicting",caveat:"Explicit bathroom layout and counts disagree; reconcile source evidence."}:
+          {status:"reported",value:layout.equivalent,source:{provider:source.publisher,recordId:source.recordId,observedAt:source.observedAt},
+            reportedHeadline:layout.headline,bathroomLayout:{full:layout.full,half:layout.half},
+            caveat:"Listing headline: "+layout.headline+" baths; explicit layout: "+layout.full+" full + "+layout.half+" half = "+layout.equivalent+" bath equivalents. Dwelling allocation not established."};
+        continue;
+      }
+    }
     const label=field==="squareFeet"?"living area":field;
     const chosen=valid[0]?.source??input.source;
     out[field]={status:conflict?"conflicting":value===undefined?"unknown":"reported",value,
@@ -564,9 +577,10 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
       field, result.decision.classification==="excluded" || guard?.physicalFields.includes(field) || conflicts.some(c=>c.startsWith(field+" ")) ||
       result.decision.dataWarnings.some(w=>w===field+" failed validation") ? null : sameRecordNumeric(property,field)??null]));
     const breakdown=reportedBreakdown(property);
-    const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
+    const listingBath=scoped.get(key)?.bathrooms;
+    const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),listingBathroomLayout:listingBath?.bathroomLayout&&listingBath.value!==undefined?{...listingBath.bathroomLayout,equivalent:listingBath.value,headline:listingBath.reportedHeadline!}:null,bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
     const listingTotals=Object.fromEntries(Object.entries(scoped.get(key)??{}).map(([field,fact])=>[field,
-      result.decision.classification==="excluded"||fact.status!=="reported"||guard?.physicalFields.includes(field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea")||guard?.physicalFields.includes(field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea")?null:fact.value??null]));
+      result.decision.classification==="excluded"||fact.status!=="reported"||guard?.physicalFields.includes(field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea")||guard?.physicalFields.includes(field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea")?null:fact.reportedHeadline??fact.value??null]));
     return {...result, dwelling, listingTotals, opportunity: opportunities.get(key)!,
       askingPrice:asks.get(key)!, 
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),

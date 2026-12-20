@@ -234,7 +234,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.39");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.40");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -391,4 +391,53 @@ test("input archive capacity is explicit and retains earlier accepted arguments"
  assert.equal(second[1].status,"capacity-omitted");assert.equal(second[1].arguments,null);
  assert.equal(inputArchiveReceipt(second).entries[1].sha256.length,64);
  assert.equal("arguments" in inputArchiveReceipt(second).entries[0],false);
+});
+
+test("audit replay shape: exact discovery limitation, explicit listing bathroom equivalents, unknown area units and school rating",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"audit-p0",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=(name,args)=>client.callTool({name,arguments:args});
+  const baths={id:"bath",field:"bathrooms",comparison:"at-least",threshold:3,userText:"At least 3 bathrooms",target:"property",importance:"must"};
+  const area={id:"area",field:"squareFeet",comparison:"at-least",threshold:2000,userText:"At least 2,000 sq ft",target:"property",importance:"must"};
+  const cases=[
+    [{label:"Full bathrooms",value:"2"},{label:"Partial bathrooms",value:"1"},{label:"Bathroom layout",value:"2 full and 1 half"}],
+    [{label:"Full bathrooms",value:3}],
+    [{label:"Full bathrooms",value:2},{label:"Partial bathrooms",value:1}],
+    [{label:"Full bathrooms",value:3},{label:"Bathroom layout",value:"2 full and 1 half"}],
+    [{label:"Full bathrooms",value:2},{label:"Half bathrooms",value:1}]
+  ];
+  const listings=cases.map((facts,i)=>({...listing,address:i+" Synthetic Audit Rd",source:{...source,url:source.url+"/"+i},facts:[
+    {label:"Beds",value:4},{label:"Baths",value:3},{label:"Living area",value:2714},{label:"Status",value:"For sale"},
+    {label:"Assigned elementary school",value:"Example Elementary"},{label:"GreatSchools rating",value:"8/10"},{label:"School distance",value:"0.4mi"},
+    ...facts]}));
+  const input={criteria:[...criteria,baths,area],reviewedAt:time,listings,discoveryLimitation:"Partial region search; source unavailable."};
+  const result=await call("submit_discovered_homes",input);assert.ok(!result.isError,JSON.stringify(result));
+  const s=result.structuredContent,p=s.textPresentation.properties;
+  assert.match(s.workspace.discoveryLimitation,/Partial region search/);
+  assert.match(s.textPresentation.text,/Partial region search; source unavailable/);
+  const row=i=>p.find(x=>x.address===i+" Synthetic Audit Rd"),detail=(i,id)=>row(i).criteria.find(c=>c.id===id);
+  assert.equal(detail(0,"bath").status,"contradicted");assert.equal(row(0).listingFacts.bathrooms,3);
+  assert.equal(row(0).dwelling.listingBathroomLayout.equivalent,2.5);
+  assert.equal(detail(1,"bath").status,"verified");
+  assert.equal(detail(2,"bath").status,"verified"); // generic partial is not necessarily half
+  assert.equal(row(2).dwelling.listingBathroomLayout,null);
+  assert.equal(detail(3,"bath").status,"conflicting");
+  assert.equal(detail(4,"bath").status,"contradicted");
+  for(let i=0;i<cases.length;i++){
+    assert.equal(detail(i,"area").status,"unknown");assert.equal(detail(i,"school").status,"unknown");
+    const inv=s.textPresentation.inventory.find(x=>x.id===row(i).id);
+    assert.equal(inv.area,"2,714 (unit unknown)");
+    assert.match(inv.criterionComparison.find(c=>c.criterionId==="school").preview,/8\/10/);
+  }
+  const readArgs={sessionId:s.workspace.sessionId,expectedRevision:1};
+  const audit=await call("get_home_input_debug",readArgs);
+  assert.deepEqual(audit.structuredContent.archive[0].arguments,input);
+  assert.equal(audit.structuredContent.lineage.canonicalPreserved,listings.reduce((n,x)=>n+x.facts.length,0));
+  assert.equal(audit.structuredContent.lineage.presentationPreserved,audit.structuredContent.lineage.received);
+  const comparison=await call("get_home_comparison",readArgs);
+  assert.deepEqual(comparison.structuredContent.comparison,s.textPresentation.comparison);
+  assert.equal(comparison.structuredContent.comparison.rows.length,5);
+ }finally{await client.close();await server.close();}
 });
