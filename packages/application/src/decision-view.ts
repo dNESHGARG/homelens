@@ -21,6 +21,7 @@ export type Candidate = RankedDecision & {
   askingPrice: ResolvedAsk;
   livingArea: number|null;
   dwelling?: ReturnType<typeof dwellingContext>;
+  listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   reconciliationGuard?: ReconciliationGuard;
   canonicalProperty?: {id:string; status:"resolved-reported"|"unresolved"; sourceRecordIds:string[]; representativeSourceId:string};
 };
@@ -102,6 +103,11 @@ function explainCandidate(candidate:Candidate) {
     marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,
     dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
     physicalFacts:candidate.dwelling?.primary??null,
+    listingFacts:candidate.listingTotals??null,
+    materialObservations:candidate.decision.criteria.flatMap(d=>
+      (d.featureReports??[]).filter(r=>r.sourceText && r.sourceText.trim().toLowerCase()!==candidate.decision.property.address.trim().toLowerCase())
+      .map(r=>({criterionId:d.criterion.id,criterion:d.criterion.userText,status:d.status,
+        text:r.sourceText!,qualifier:r.qualifier,source:r.source}))),
     fullBathrooms:candidate.dwelling?.fullBathrooms??null,halfBathrooms:candidate.dwelling?.halfBathrooms??null,partialBathrooms:candidate.dwelling?.partialBathrooms??null,bathroomEquivalentDerived:candidate.dwelling?.bathroomEquivalentDerived??false,
     sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
 }
@@ -206,8 +212,15 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
         x.physicalFacts.squareFeet!=null?x.physicalFacts.squareFeet+" sq ft":null,
         x.physicalFacts.garageSpaces!=null?x.physicalFacts.garageSpaces+" garage spaces":null
       ].filter(Boolean).join(", "):"")+
+      (x.listingFacts && Object.values(x.listingFacts).some(v=>v!=null)?"; listing-reported totals: "+[
+        x.listingFacts.bedrooms!=null?x.listingFacts.bedrooms+" beds":null,
+        x.listingFacts.bathrooms!=null?x.listingFacts.bathrooms+" baths":null,
+        x.listingFacts.squareFeet!=null?x.listingFacts.squareFeet+" sq ft":null
+      ].filter(Boolean).join(", "):"")+
       (x.reasons.length?": "+x.reasons.map(r=>r.message).join(" "):"; all mandatory criteria supported by supplied evidence.") +
       (x.sourceSupportedFeatures.length?" Listing-reported: "+x.sourceSupportedFeatures.join(", ")+"; not independently verified.":"") +
+      (x.materialObservations.length?" Reported observations (not independent verification or automatic criterion satisfaction): "+
+        x.materialObservations.slice(0,5).map(o=>o.criterion+" ["+o.status+"; "+o.qualifier+"]: "+o.text+" ("+o.source.url+")").join("; ")+".":"") +
       (x.dwellingDescription?" "+x.dwellingDescription+".":"") ),
     "Current listing availability is not independently confirmed."].join("\n");
   return {

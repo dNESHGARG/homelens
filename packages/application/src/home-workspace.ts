@@ -50,6 +50,29 @@ function output(id: string, workspace: Workspace) {
   const input = selectWorkspaceInput(workspace.state);
   const handoff = discoveryHandoff(input,workspace.state.rawEvidence);
   const evidenceExtraction = extractEvidence(workspace.state.rawEvidence);
+  const propertyByIdentity = new Map(input.properties.map(p=>[sourceIdentity(p.source),p]));
+  // An external caller's acquisition declaration is not an independent provider log.
+  const acquired = (input.discoveryAudit?.candidates??[]).flatMap(c=>{
+    const p=propertyByIdentity.get(sourceIdentity(c));
+    return (c.acquiredClaims??[]).map(o=>{
+      const matched=(p?.dossier?.claims??[]).filter(claim=>claim.observationId===o.id &&
+        claim.key===o.key && sourceIdentity(claim.source)===sourceIdentity(c));
+      return {...o,sourceRecordId:sourceIdentity(c),address:c.address,
+        status:matched.length===1?"retained":matched.length>1?"ambiguous":o.disposition==="transferable"?"missing":"declared-omission"};
+    });
+  });
+  const acquisitionReceipt={
+    declaredRecords:(input.discoveryAudit?.candidates??[]).filter(c=>c.acquiredClaims!==undefined).length,
+    declaredObservations:acquired.length, retained:acquired.filter(o=>o.status==="retained").length,
+    missing:acquired.filter(o=>o.status==="missing").length, ambiguous:acquired.filter(o=>o.status==="ambiguous").length,
+    declaredOmissions:acquired.filter(o=>o.status==="declared-omission").length, observations:acquired,
+    provenance:"caller-reported" as const
+  };
+  const simplify=(s:string)=>s.trim().toLowerCase().replace(/\s+/g," ");
+  const addressOnlyEntries=workspace.state.rawEvidence.filter(e=>{
+    const p=propertyByIdentity.get(sourceIdentity(e.source));
+    return e.contentStatus==="supplied" && p && simplify(e.content)===simplify(p.address);
+  }).map(e=>e.evidenceId);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
   const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries);
@@ -243,7 +266,7 @@ function output(id: string, workspace: Workspace) {
       "HomeLens workspace sessionId=" + id + ", revision=" + workspace.revision +
       ". Phase=" + workspace.phase + ". " + (workspace.discoveryLimitation ? "Handoff limitation: " + workspace.discoveryLimitation + ". " : "") + ranked.structuredContent.results.length + " source records retained. " +
       "Canonical default recommendation list ("+view.counts.recommended+"): "+(recommended.join("; ")||"none")+
-      ". " + discoverySummary + " Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Every claim about a property or preference must agree with its canonical decision status; if garage/room/price/availability is unknown or conflicting, do not assert it even if discovery prose suggested it. Attach attributable facts and recompute before claiming support. Search context is separately attributed research, NOT evidence of property fit. Preserve it and unresolved clarification questions; if the widget is stale after a repair, explicitly ask the user to refresh the saved results. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
+      ". " + discoverySummary + " Acquired dossier observations (caller-reported): "+acquisitionReceipt.retained+"/"+acquisitionReceipt.declaredObservations+" retained; "+acquisitionReceipt.missing+" missing; "+acquisitionReceipt.ambiguous+" ambiguous; "+addressOnlyEntries.length+" address-only excerpts. Repair from existing authorized context; zero declared observations means acquisition completeness unknown. Raw handoff: "+handoff.counts.rawSupplied+" retained identities with supplied excerpts, "+handoff.counts.rawOmittedOnly+" omission-only, "+handoff.counts.rawNotReported+" not reported. "+handoff.unlinkedEvidence.length+" unlinked raw entries. Use discoveryHandoff.records to inspect or repair from existing authorized context; never guess omission reasons. " + (handoffWarnings.length ? " Handoff warnings: "+handoffWarnings.map(w=>w.propertyAddress+" "+w.claimKey+": "+w.reason).join(" | ")+". Repair from existing source context or explicitly finalize partial. " : "") + " Use ONLY this revision and canonical recommendation order in the conversational response. Every claim about a property or preference must agree with its canonical decision status; if garage/room/price/availability is unknown or conflicting, do not assert it even if discovery prose suggested it. Attach attributable facts and recompute before claiming support. Search context is separately attributed research, NOT evidence of property fit. Preserve it and unresolved clarification questions; if the widget is stale after a repair, explicitly ask the user to refresh the saved results. Explicit ordinary feature presence may support discovery fit; listing reports are never independent verification. Eligible and needs-verification are distinct. If mandatory checks are unresolved, say candidate requiring verification, never strong match or meets all requirements; no widget render or visible-card count established. "+
       (value ? "Secondary value pick among "+view.valueComparableCount+" equal-fit comparable USD asks: "+value.decision.property.address+". " : "")+
       "For display questions answer whether rendering was actually observed first; do not infer rendered cards from these records. " +
       "Use get_home_workspace before future conversational changes if the revision is uncertain; " +
@@ -271,6 +294,8 @@ function output(id: string, workspace: Workspace) {
       rawEvidenceReceipt: { ...rawEvidenceReceipt(workspace.state.rawEvidence),
         status: workspace.state.rawEvidence.length ? "retained" : "not-supplied",
         extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied", usableEntryCount:evidenceExtraction.usableEntryCount, zeroObservationEntryCount:evidenceExtraction.zeroObservationEntryCount, observationCount:evidenceExtraction.observationCount },
+      acquisitionReceipt,
+      handoffQuality:{addressOnlyEntries,zeroObservationEntries:evidenceExtraction.zeroObservationEntryCount},
       discoveryHandoff: handoff,
       evidenceExtraction,
       reconciliation,
@@ -308,6 +333,8 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
   if (receipt.metadataOnly) issues.push(receipt.metadataOnly + " metadata-only identities not evaluated");
   if (snapshot.structuredContent.handoffWarnings.length)
     issues.push(snapshot.structuredContent.handoffWarnings.length + " unresolved handoff evidence warnings");
+  if(snapshot.structuredContent.acquisitionReceipt.missing || snapshot.structuredContent.acquisitionReceipt.ambiguous) issues.push("Acquired observations missing or ambiguous");
+  if(snapshot.structuredContent.handoffQuality.addressOnlyEntries.length) issues.push("Address-only excerpts do not establish property facts");
   if (input.discoveryPasses?.some(pass => pass.outcome === "limited" || pass.outcome === "unavailable"))
     issues.push("Limited or unavailable discovery passes");
   if (snapshot.structuredContent.discoveryAudit.candidates.some(c => c.disposition === "retained" && c.missingFields.length))
@@ -538,13 +565,24 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       if(newIds.some(id=>!traced.has(id)))throw new Error("DISCOVERY_PASS_REQUIRED: append-discovery must include an actual pass for every newly introduced source identity, or reference a previously traced identity");
       const coverageIncomplete = !next.discoveryAudit || !!next.discoveryAudit.coverageIncomplete ||
         next.properties.some(p => !ledger.has(propertyKey(p)));
+      const mergeAcquired=(old:NonNullable<Candidate["acquiredClaims"]>, added:NonNullable<Candidate["acquiredClaims"]>)=>{
+        const all=new Map(old.map(o=>[o.id,o]));
+        for(const o of added){
+          const prior=all.get(o.id);
+          if(prior && (prior.key!==o.key || prior.disposition!==o.disposition))throw new Error("Conflicting acquisition observation ID");
+          all.set(o.id,o);
+        }
+        if(all.size>160)throw new Error("Acquisition observation capacity exceeded");
+        return [...all.values()];
+      };
       const merge = (c: Candidate) => {
         const prior = ledger.get(key(c));
         if (prior && prior.address.trim().toLowerCase() !== c.address.trim().toLowerCase())
           throw new Error("Conflicting address for discovery identity");
         ledger.set(key(c), prior ? {
           ...c, ...prior,
-          discoveredFields: [...new Set([...prior.discoveredFields, ...c.discoveredFields])]
+          discoveredFields: [...new Set([...prior.discoveredFields, ...c.discoveredFields])],
+          ...(prior.acquiredClaims || c.acquiredClaims ? {acquiredClaims:mergeAcquired(prior.acquiredClaims??[],c.acquiredClaims??[])}:{})
         } : c);
       };
       for (const p of operation.properties) {
@@ -568,6 +606,8 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
         p.source.publisher === operation.propertyPublisher);
       if (!property) throw new Error("Unknown property for investigation evidence");
       const existing = property.dossier?.claims ?? [];
+      if(operation.claim.observationId && existing.some(c=>c.observationId===operation.claim.observationId &&
+        sourceIdentity(c.source)===sourceIdentity(operation.claim.source)))throw new Error("Duplicate acquisition observation ID");
       if (existing.some(c => c.key === operation.claim.key &&
           (!c.assessment || !operation.claim.assessment ||
             (assessmentKey(c.assessment)===assessmentKey(operation.claim.assessment) &&
@@ -578,6 +618,7 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
           c.source.url === operation.claim.source.url &&
           !enrichesAskingCurrency(c,operation.claim) &&
           !enrichesFeatureWording(c,operation.claim) &&
+          !(c.observationId && operation.claim.observationId && c.observationId!==operation.claim.observationId) &&
           // A distinct explicitly dated asking observation on the same listing
           // page may represent a price update. Preserve rather than replace.
           !(operation.claim.category === "price" && operation.claim.effectiveDate &&

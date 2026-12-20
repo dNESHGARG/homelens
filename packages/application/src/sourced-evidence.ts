@@ -35,6 +35,7 @@ export const sourceSchema = z.object({
  * Claims report what sources SAY; they are not automatically verified facts.
  */
 export const dossierClaimSchema = z.object({
+  observationId: z.string().trim().min(1).max(120).describe("Stable acquisition ID for this exact observation, matching the pre-selection manifest when available.").optional(),
   key: z.string().trim().min(1).max(80),
   label: z.string().trim().min(1).max(120),
   value: z.union([z.string().trim().min(1).max(1600), z.number().finite(), z.boolean()]),
@@ -303,6 +304,12 @@ export const discoveryCandidateSchema = z.object({
   publisher: z.string().trim().min(1).max(100),
   recordId: z.string().trim().min(1).max(120),
   discoveredFields: z.array(z.string().trim().min(1).max(80)).max(100).default([]).describe("Actual discovered field names before ranking, including material status, price and identity fields; not just the fields selected for handoff."),
+  acquiredClaims: z.array(z.object({
+    id:z.string().trim().min(1).max(120),
+    key:z.string().trim().min(1).max(80),
+    disposition:z.enum(["transferable","not-authorized","capacity","not-transmitted"])
+  }).strict()).max(160).refine(items=>new Set(items.map(x=>x.id)).size===items.length,"Duplicate acquired observation ID")
+    .describe("Caller-reported exact dossier observation inventory before selection. Metadata only; do not include restricted content. Repeated keys require distinct IDs.").optional(),
   omittedReason: z.string().trim().min(1).max(500).optional(),
   sourceUrl: sourceSchema.shape.url.optional(),
   observedAt: sourceSchema.shape.observedAt.optional()

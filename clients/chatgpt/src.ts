@@ -425,7 +425,7 @@ function renderRanking(): void {
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
   const visibleResults=activePropertyGroup==="browse"?browseSections.flatMap(s=>s.items):availableSection?.items??[];
   const extraFilters=element("details","extra-filters");
-  extraFilters.append(element("summary","","All homes & filters"));
+  extraFilters.append(element("summary","","All homes & filters · "+canonicalCards.length+" saved"));
   const extraGroups=element("div","property-groups");
   const browseButton=element("button","property-group-button","Recommendations");
   browseButton.type="button";
@@ -768,6 +768,16 @@ function renderRanking(): void {
     if(overage)fit.append(element("p","consumer-check unknown",new Intl.NumberFormat("en-US",{style:"currency",currency:overage.currency,maximumFractionDigits:0}).format(overage.amount)+" over budget"));
     if(quickChecks.childElementCount)fit.append(quickChecks);
     if(fit.childElementCount)content.append(fit);
+    const partial=view?.presentation.explanations.find(item=>item.id===identity(result))?.materialObservations?.filter(o=>o.status!=="verified")??[];
+    if(partial.length){
+      const observations=element("div","consumer-fit");
+      for(const note of partial.slice(0,3)){
+        const row=element("p","helper",note.criterion+" · Reported: "+note.text);
+        const link=element("a","","Source");link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        row.append(" · ",link);observations.append(row);
+      }
+      content.append(observations);
+    }
 
     // Classify monetary observations once; boolean HOA/fee presence flags
     // remain available in the full source dossier, not in the cost total.

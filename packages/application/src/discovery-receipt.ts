@@ -13,6 +13,7 @@ export const discoveryPassSchema = z.object({
   id: z.string().trim().min(1).max(80),
   kind: z.enum(["broad", "targeted", "complementary", "follow-up"]),
   sourceLabel: z.string().trim().min(1).max(150),
+  query: z.string().trim().min(1).max(1000).describe("Actual executed query, if available; never reconstruct an unknown query.").optional(),
   outcome: z.enum(["completed", "limited", "unavailable", "not-needed"]),
   candidates: z.array(discoveryIdentitySchema).max(100),
   limitation: z.string().trim().min(1).max(300).optional()
@@ -61,7 +62,7 @@ export function reconcileDiscovery(
     unreportedPassKinds,
     passes: (passes ?? []).map(pass => ({
       id: pass.id, kind: pass.kind, sourceLabel: pass.sourceLabel,
-      outcome: pass.outcome, limitation: pass.limitation,
+      outcome: pass.outcome, limitation: pass.limitation, ...(pass.query ? {query:pass.query}:{}),
       encountered: pass.candidates.length,
       accounted: pass.candidates.filter(candidate => known.has(identityKey(candidate))).length
     })),
