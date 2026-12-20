@@ -60,7 +60,8 @@ test("canonical text retains all observations, separates unresolved features, sh
  try {
   await client.connect(ct);
   const tools=(await client.listTools()).tools;
-  assert.equal(tools.find(t=>t.name==="submit_discovered_homes")._meta?.ui?.resourceUri,undefined);
+  for(const name of ["submit_discovered_homes","submit_home_search","get_home_workspace","refine_home_workspace","get_home_comparison","get_home_input_debug","get_home_discovery_debug","get_homelens_runtime"])
+    {const meta=tools.find(t=>t.name===name)._meta;assert.equal(meta?.ui?.resourceUri,undefined,name+" must not advertise an app resource");assert.equal(meta?.["ui/resourceUri"],undefined);}
   assert.ok(tools.find(t=>t.name==="show_home_workspace")._meta?.ui?.resourceUri);
   const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
   const p={...listing,source:{...source,recordId:"a"},facts:[...listing.facts,
@@ -234,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.40");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.41");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);

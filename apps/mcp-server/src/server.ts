@@ -160,13 +160,12 @@ export function createHomeLensServer(): McpServer {
     return withWorkspaceReceipt(result,true,true);
   });
 
-  registerAppTool(server, "submit_home_search", {
+  server.registerTool("submit_home_search", {
     title: "Advanced initial search from structured evidence (compatibility)",
     description: HOME_SEARCH_CONTRACT,
     inputSchema: captureInput(submitHomeSearchInputSchema),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    _meta: { ui: { resourceUri: WIDGET_URI } }
-  }, async input => withWorkspaceReceipt(submitHomeSearch(input.input,{tool:"submit_home_search",arguments:input.submitted}),false,true));
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+  }, async input => withWorkspaceReceipt(submitHomeSearch(input.input,{tool:"submit_home_search",arguments:input.submitted}),true,true));
 
   // Read and edit are deliberately independent of UI presentation. A focused
   // conversational follow-up should not cause the host to mount another widget.
@@ -207,17 +206,16 @@ export function createHomeLensServer(): McpServer {
     annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}
   },async input=>{try{return getSavedInputDebug(input);}catch(error){return workspaceError(input,error);}});
 
-  registerAppTool(server,"get_home_comparison",{
+  server.registerTool("get_home_comparison",{
     title:"All saved homes — exact comparison",
-    description:"Read the complete HomeLens-generated comparison for the current saved revision. Use when asked for all listings, the complete comparison, or when the host omitted the inventory. Also use for an explicit compact comparison view. Supply sessionId and expectedRevision from the latest successful workspace receipt; stale revisions fail. Return the exact markdown as text or save it as a file only when the host actually supports file creation. Never rewrite, sample or omit rows. The optional compact app displays the same cells. Does not perform discovery, mutate a workspace, or verify listings.",
+    description:"Read the complete HomeLens-generated comparison for the current saved revision. Use when asked for all listings, the complete comparison, or when the host omitted the inventory. This is a text-only read, not a visual widget. Supply sessionId and expectedRevision from the latest successful workspace receipt; stale revisions fail. Return the exact markdown as text or save it as a file only when the host actually supports file creation. Never rewrite, sample or omit rows. Does not perform discovery, mutate a workspace, or verify listings.",
     inputSchema:comparisonInputSchema,
-    annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
-    _meta:{ui:{resourceUri:WIDGET_URI}}
+    annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}
   },async input=>{try{return getSavedComparison(input);}catch(error){return workspaceError(input,error);}});
 
   registerAppTool(server, "show_home_workspace", {
-    title: "Show updated home search results",
-    description: "Render the existing workspace from its latest saved revision. Use ONLY when the user explicitly requests reopening the visual widget (or explicitly resumes a pre-upgrade collecting workspace after reconciliation). The default submit_discovered_homes returns text; open the existing workspace only upon explicit request. Advanced submit_home_search returns the widget. Ordinary criteria changes, restoration, requests for discovered-home lists or exclusions, costs, research and comparisons do not by themselves authorize another widget. Suggest Refresh saved results on the existing widget instead. Does not create, reset or change the workspace.",
+    title: "Explicitly open the saved HomeLens visual widget",
+    description: "Render the existing workspace from its latest saved revision. Use ONLY when the user explicitly requests reopening the visual widget (or explicitly resumes a pre-upgrade collecting workspace after reconciliation). The default submit_discovered_homes returns text; open the existing workspace only upon explicit request. Advanced submit_home_search also returns text. This is the only visual entry point for saved workspaces. Ordinary criteria changes, restoration, requests for discovered-home lists or exclusions, costs, research and comparisons do not by themselves authorize another widget. Suggest Refresh saved results on the existing widget instead. Does not create, reset or change the workspace.",
     inputSchema: getWorkspaceInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }

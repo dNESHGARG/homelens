@@ -43,7 +43,7 @@ test("basic home searches are a seamless host-discovery to HomeLens workspace ex
   assert.match(skill,/authorized public resources/);
   assert.match(skill,/Do not narrate local skill-file reads/);
   assert.match(server,/description: HOME_SEARCH_CONTRACT/);
-  assert.match(server,/registerAppTool\(server, "submit_home_search"/);
+  assert.match(server,/server\.registerTool\("submit_home_search"/);
   assert.doesNotMatch(server,/registerAppTool\(server, "preview_home_search"/);
 });
 
