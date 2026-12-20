@@ -1,3 +1,4 @@
+import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
 import { buildTextPresentation } from "./text-presentation.ts";
 import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
@@ -30,7 +31,7 @@ type InvestigationAttempt = {
 };
 type Workspace = {
   state: CanonicalWorkspaceState; originalCriteria: SourcedRankingInput["criteria"];
-  revision: number; attempts: InvestigationAttempt[];
+  revision: number; attempts: InvestigationAttempt[]; chatgptDebug:ChatGPTDebugArchive;
   phase: "collecting" | "ready" | "partial";
   discoveryLimitation?: string;
 };
@@ -286,6 +287,7 @@ function output(id: string, workspace: Workspace) {
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
       textPresentation: buildTextPresentation(ranked.structuredContent),
+      chatgptDebugReceipt:chatgptDebugReceipt(workspace.chatgptDebug),
       visualHandoff: {
         retainedRecords: input.properties.length,
         authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true).length,
@@ -320,6 +322,7 @@ function output(id: string, workspace: Workspace) {
  * The caller still owns authorized discovery; its reported manifest is not a
  * market coverage guarantee. Do not publish a collecting or intermediate row. */
 export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
+  chatgptResponse:chatgptDebugSchema.optional(),
   discoveryLimitation: z.string().trim().min(1).max(300).optional(),
   rawEvidence: rawEvidenceBatchSchema.describe("For each retained source identity submit a minimized authorized original excerpt, or explicitly authorized omission metadata with actual reason. Leave unreported if neither is authorized/known; never fabricate source content. Legacy callers may omit.").optional()
 }).strict();
@@ -347,12 +350,12 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
 }
 
 export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>) {
-  const { discoveryLimitation, rawEvidence, ...input } = submitHomeSearchInputSchema.parse(raw);
+  const { discoveryLimitation, rawEvidence, chatgptResponse, ...input } = submitHomeSearchInputSchema.parse(raw);
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], phase: "ready"};
+    revision: 1, attempts: [], chatgptDebug:appendChatGPTDebug([],1,"initial-search",chatgptResponse), phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
   if (discoveryLimitation || issues.length) {
@@ -368,9 +371,9 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
 /** Default entry: caller reports facts, HomeLens constructs canonical claims.
  * No independent discovery ledger is invented from the received packet. */
 export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>){
-  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,...batch}=lightweightSearchInputSchema.parse(raw);
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...batch}=lightweightSearchInputSchema.parse(raw);
   const normalized=normalizeLightweightBatch(batch);
-  return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,...normalized,
+  return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...normalized,
     discoveryLimitation:"Lightweight discovery; only supplied records and observations are known."});
 }
 
@@ -379,7 +382,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], phase: staged ? "collecting" : "partial",
+    revision: 1, attempts: [], chatgptDebug:appendChatGPTDebug([],1,"legacy-search"), phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);
   sessions.create(id, { ...session, snapshot });
@@ -455,6 +458,7 @@ const appendDiscovery = z.object({
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
+  chatgptResponse:chatgptDebugSchema.optional(),
   operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
@@ -467,6 +471,13 @@ function requireWorkspace(id: string) {
 export function getHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const data = getWorkspaceInputSchema.parse(raw);
   return requireWorkspace(data.sessionId).snapshot;
+}
+export const getDiscoveryDebugInputSchema=getWorkspaceInputSchema.extend({expectedRevision:z.number().int().positive()}).strict();
+export function getHomeDiscoveryDebug(raw:z.input<typeof getDiscoveryDebugInputSchema>){
+  const data=getDiscoveryDebugInputSchema.parse(raw);
+  const current=requireWorkspace(data.sessionId);
+  if(current.revision!==data.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting its debug archive.");
+  return {workspace:current.snapshot.structuredContent.workspace,archive:clone(current.chatgptDebug),receipt:chatgptDebugReceipt(current.chatgptDebug)};
 }
 export function showHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const response = getHomeWorkspace(raw);
@@ -481,6 +492,11 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
   const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
+  const discovered=data.operations.some(op=>op.type==="ingest-discovery"||op.type==="append-discovery");
+  // Only search turns (or explicit research text supplied on a refinement) add
+  // an archive entry. Criteria-only edits never overwrite the prior response.
+  if(discovered||data.chatgptResponse)updated.chatgptDebug=appendChatGPTDebug(current.chatgptDebug,updated.revision,
+    discovered?"additional-discovery":"refinement",data.chatgptResponse);
   const snapshot = output(data.sessionId, updated);
   if (updated.phase === "ready" && handoffIssues(snapshot, selectWorkspaceInput(updated.state)).length) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
@@ -681,5 +697,5 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   }
   const valid = accumulatedRankingInputSchema.parse(next);
   return { state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
-    revision: current.revision + 1, attempts, phase, discoveryLimitation };
+    revision: current.revision + 1, attempts, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug };
 }

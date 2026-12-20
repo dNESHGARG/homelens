@@ -233,7 +233,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.36");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.37");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -265,4 +265,76 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const revised=await ok("get_home_comparison",{...args,expectedRevision:next.workspace.revision});
   assert.equal(revised.workspace.revision,next.workspace.revision);assert.deepEqual(revised.comparison,next.textPresentation.comparison);
  }finally{await client.close();await server.close();}
+});
+
+test("ChatGPT discovery debug archive preserves verbatim text per search without affecting HomeLens decisions",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"discovery-debug",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=(name,args)=>client.callTool({name,arguments:args});
+  const original="  Native draft\r\n\n- Unselected home: 99 Fixture Rd — $1.2M\n- School not verified.\n[Source](https://example.org/a)\n  ";
+  const debug={status:"complete",provenance:"native-draft",text:original,retentionAuthorized:true};
+  const request={criteria,reviewedAt:time,listings:[listing]};
+  const baseline=await call("submit_discovered_homes",request);
+  const started=await call("submit_discovered_homes",{...request,chatgptResponse:debug});
+  assert.ok(!started.isError,JSON.stringify(started));
+  const s=started.structuredContent;
+  assert.deepEqual(s.propertyResults,baseline.structuredContent.propertyResults);
+  assert.deepEqual(s.textPresentation,baseline.structuredContent.textPresentation);
+  assert.equal(s.properties.length,1); // The unselected narrative lead is not fabricated into a record.
+  assert.equal(started.content.at(-1).text,original);
+  assert.equal(s.chatgptDebugReceipt.entries[0].bytes,Buffer.byteLength(original,"utf8"));
+  assert.equal(s.chatgptDebugReceipt.entries[0].provenance,"native-draft");
+  assert.equal(s.chatgptDebugReceipt.hiddenToolResultsAvailable,false);
+  assert.equal(s.chatgptDebugReceipt.finalHostResponseAvailable,false);
+  const args={sessionId:s.workspace.sessionId,expectedRevision:1};
+  const read=await call("get_home_discovery_debug",args);
+  assert.equal(read.structuredContent.archive[0].text,original);
+  assert.equal(read.content.at(-1).text,original);
+  assert.deepEqual(read.structuredContent, (await call("get_home_discovery_debug",args)).structuredContent);
+  const missing=await call("get_home_discovery_debug",{sessionId:baseline.structuredContent.workspace.sessionId,expectedRevision:1});
+  assert.equal(missing.structuredContent.archive[0].status,"not-supplied");
+  assert.equal(missing.structuredContent.archive[0].text,null);
+  const partial="More homes found — garden uncertain.\n";
+  const next=await call("refine_home_workspace",{...args,operations:[{type:"ingest-discovery",listings:[{...listing,address:"200 Synthetic Fixture Rd",source:{...source,url:"https://example.org/b"}}]}],
+    chatgptResponse:{status:"partial",provenance:"native-response",text:partial,reason:"Only this excerpt was available",retentionAuthorized:true}});
+  assert.ok(!next.isError,JSON.stringify(next));
+  assert.equal(next.content.at(-1).text,partial);
+  const archive=await call("get_home_discovery_debug",{...args,expectedRevision:2});
+  assert.deepEqual(archive.structuredContent.archive.map(e=>[e.revision,e.status,e.text]),[[1,"complete",original],[2,"partial",partial]]);
+  const stale=await call("get_home_discovery_debug",args);assert.equal(stale.isError,true);
+  assert.equal(stale.structuredContent.code,"STALE_WORKSPACE_REVISION");
+  const refine=await call("refine_home_workspace",{...args,expectedRevision:2,operations:[{type:"update-search-context",geography:{anchor:"Example"}}]});
+  assert.ok(!refine.isError);assert.deepEqual(refine.structuredContent.chatgptDebugReceipt,next.structuredContent.chatgptDebugReceipt);
+  const denied=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"update-search-context",geography:{anchor:"Other"}}],chatgptResponse:{...debug,retentionAuthorized:false}});
+  assert.equal(denied.isError,true);
+  const post=await call("get_home_workspace",{sessionId:args.sessionId});
+  assert.deepEqual(post.structuredContent,refine.structuredContent);
+  const unavailable=await call("refine_home_workspace",{...args,expectedRevision:3,operations:[{type:"ingest-discovery",listings:[listing]}]});
+  assert.ok(!unavailable.isError);
+  assert.equal(unavailable.structuredContent.chatgptDebugReceipt.entries.at(-1).status,"not-supplied");
+  const final=await call("get_home_discovery_debug",{...args,expectedRevision:4});
+  assert.equal(final.structuredContent.archive[2].text,null);
+  assert.equal(final.structuredContent.archive[0].sha256,read.structuredContent.archive[0].sha256);
+ }finally{await client.close();await server.close();}
+});
+
+test("debug response size and authorization limits never silently truncate or replace archived text",async()=>{
+ const {chatgptDebugSchema,appendChatGPTDebug}=await import("../packages/application/src/chatgpt-debug.ts");
+ const {createHash}=await import("node:crypto");
+ const input={status:"complete",provenance:"native-response",text:"é".repeat(65536),retentionAuthorized:true};
+ const valid=chatgptDebugSchema.parse(input);
+ const archive=appendChatGPTDebug([],1,"initial-search",valid);
+ assert.equal(archive[0].text,input.text);
+ assert.equal(archive[0].bytes,131072);
+ assert.equal(archive[0].sha256,createHash("sha256").update(input.text).digest("hex"));
+ assert.equal(chatgptDebugSchema.safeParse({...input,text:input.text+"é"}).success,false);
+ assert.equal(chatgptDebugSchema.safeParse({...input,retentionAuthorized:false}).success,false);
+ assert.equal(chatgptDebugSchema.safeParse({...input,status:"partial"}).success,false);
+ assert.equal(chatgptDebugSchema.safeParse({status:"unavailable",reason:"Not exposed by host"}).success,true);
+ let full=archive;
+ for(let i=2;i<=4;i++)full=appendChatGPTDebug(full,i,"additional-discovery",valid);
+ assert.throws(()=>appendChatGPTDebug(full,5,"additional-discovery",valid),/DEBUG_ARCHIVE_CAPACITY/);
+ assert.equal(full.length,4);assert.equal(full[0].text,input.text);
 });

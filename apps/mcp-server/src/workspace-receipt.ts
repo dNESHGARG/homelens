@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { getHomeWorkspace, getWorkspaceInputSchema } from "../../../packages/application/src/home-workspace.ts";
+import { debugEntryLabel } from "../../../packages/application/src/chatgpt-debug.ts";
+import { getHomeWorkspace, getWorkspaceInputSchema, getHomeDiscoveryDebug, getDiscoveryDebugInputSchema } from "../../../packages/application/src/home-workspace.ts";
 
 export const VERSION: string = JSON.parse(readFileSync(new URL("../../../plugins/homelens/plugin.json",import.meta.url),"utf8")).version;
 const configuredCommit=process.env.HOMELENS_BUILD_COMMIT??process.env.RENDER_GIT_COMMIT;
@@ -10,11 +11,18 @@ export const runtimeReceipt = Object.freeze({
   instanceId:randomUUID(), persistence:"process-local" as const, comparisonFormatVersion:1
 });
 type WorkspaceResult = ReturnType<typeof getHomeWorkspace>;
-export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false) {
+export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false) {
   const s=result.structuredContent;
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
     " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Exact comparison available via get_home_comparison for this session and revision.";
-  return {...result,content:[...(textFirst?[{type:"text" as const,text:s.textPresentation.text}]:result.content),{type:"text" as const,text:receiptText}],
+  const debugBlocks:{type:"text";text:string}[]=[];
+  if(includeLatestDebug&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
+    const debug=getHomeDiscoveryDebug({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision});
+    const entry=debug.archive.find(e=>e.revision===s.workspace.revision)!;
+    debugBlocks.push({type:"text",text:debugEntryLabel(entry)});
+    if(entry.text!==null)debugBlocks.push({type:"text",text:entry.text});
+  }
+  return {...result,content:[...(textFirst?[{type:"text" as const,text:s.textPresentation.text}]:result.content),{type:"text" as const,text:receiptText},...debugBlocks],
     structuredContent:{...s,runtimeReceipt}};
 }
 export const comparisonInputSchema=getWorkspaceInputSchema.extend({expectedRevision:z.number().int().positive()}).strict();
@@ -34,9 +42,18 @@ export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) 
     kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison,markdown,
     metadataOnly:s.textPresentation.metadataOnly,unaccounted:s.textPresentation.unaccounted}};
 }
+export function getSavedDiscoveryDebug(input:z.infer<typeof getDiscoveryDebugInputSchema>){
+  const result=getHomeDiscoveryDebug(input);
+  const content:{type:"text";text:string}[]=[{type:"text",text:"HomeLens discovery debug archive · revision "+result.workspace.revision+" · Caller-supplied public-facing responses only. Hidden tool results and subsequent host replies are not observable."}];
+  for(const entry of result.archive){
+    content.push({type:"text",text:debugEntryLabel(entry)});
+    if(entry.text!==null)content.push({type:"text",text:entry.text});
+  }
+  return {content,structuredContent:{kind:"chatgpt-discovery-debug" as const,...result,runtimeReceipt}};
+}
 export function workspaceError(input:{sessionId:string;expectedRevision?:number},error:unknown) {
   const reason=error instanceof Error?error.message:"";
-  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
+  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
   let currentRevision:number|null=null;
   try {currentRevision=getHomeWorkspace({sessionId:input.sessionId}).structuredContent.workspace.revision;}catch{}
   const message= code==="WORKSPACE_OPERATION_FAILED"?"HomeLens could not complete the operation. Review the requested changes and retry against the current revision.":reason;

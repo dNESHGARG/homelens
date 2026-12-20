@@ -1,3 +1,4 @@
+import { chatgptDebugSchema } from "./chatgpt-debug.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { semanticKey } from "./claim-semantics.ts";
@@ -41,6 +42,7 @@ export const lightweightBatchSchema=z.object({
   discoveryPasses:discoveryPassesSchema.optional().describe("Optional actual pass trace, only if available. Never manufacture a trace.")
 }).strict();
 export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
+  chatgptResponse:chatgptDebugSchema.optional(),
   discoveryAudit:discoveryAuditSchema.optional().describe("Optional preselection inventory of actual encountered identities and source field labels, including metadata-only leads and honest omissions. Not required to manufacture IDs or prove market coverage."),
   criteria:z.array(decisionCriterionSchema).min(1).max(30),
   reviewedAt:z.string().datetime(),
