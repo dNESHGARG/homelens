@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { semanticKey } from "./claim-semantics.ts";
-import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema } from "./sourced-evidence.ts";
+import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema, discoveryAuditSchema } from "./sourced-evidence.ts";
 import { contextObservationSchema, refinementQuestionSchema } from "./search-context.ts";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
 import { rawEvidenceBatchSchema, type RawEvidence } from "./raw-evidence.ts";
@@ -39,6 +39,7 @@ export const lightweightBatchSchema=z.object({
   discoveryPasses:discoveryPassesSchema.optional().describe("Optional actual pass trace, only if available. Never manufacture a trace.")
 }).strict();
 export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
+  discoveryAudit:discoveryAuditSchema.optional().describe("Optional preselection inventory of actual encountered identities and source field labels, including metadata-only leads and honest omissions. Not required to manufacture IDs or prove market coverage."),
   criteria:z.array(decisionCriterionSchema).min(1).max(30),
   reviewedAt:z.string().datetime(),
   transactionIntent:z.enum(["buy","rent","both"]).default("buy"),

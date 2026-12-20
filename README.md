@@ -25,7 +25,7 @@ The HL-008 benchmark ([clean-history PR #28](https://github.com/dNESHGARG/homele
 
 ## Avoiding legacy preview routing
 
-HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `submit_discovered_homes`, which finalizes the initial revision and returns the widget in one call. The widget itself does not crawl property websites; it presents caller-supplied source claims.
+HomeLens must not advertise `preview_home_search` through the MCP server or call it from the embedded widget. Ordinary prompts (such as "Find a 3-bedroom home in Oakland") should use an authorized host search followed by `submit_discovered_homes`, which finalizes the initial revision and returns organized plain text in one call. Use show_home_workspace only when the user explicitly requests the widget. The widget itself does not crawl property websites; it presents caller-supplied source claims.
 
 HomeLens is a single user-facing plugin. Direct custom-MCP tunnel registration as HomeLens receives the same shared initial-search contract as the packaged skill, without a second install. Refresh the connection after server changes. The local package bundles the skill and loopback MCP server configuration; a remote package can be generated once a real endpoint exists. See the [installation runbook](docs/delivery/INSTALL-AND-TEST.md).
 
@@ -62,3 +62,12 @@ The MCP endpoint defaults to `http://127.0.0.1:8787/mcp`. Connect via an appropr
 ## License
 
 MIT for HomeLens source. External listing data and images are subject to their original owners' terms and rights.
+
+
+### Offline replay (no search or network)
+
+Replay an authorized local lightweight input JSON against the canonical engine and optionally compare a recovered baseline response:
+```bash
+node --experimental-strip-types scripts/replay-lightweight.mjs /path/to/arguments-derived.json /path/to/response.json
+```
+The script asserts exact submitted-fact and presentation-model preservation, prints baseline/replay metrics to stderr and organized consumer text to stdout. It does not redistribute the investigation archive or establish current listing availability.

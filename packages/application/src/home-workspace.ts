@@ -1,3 +1,4 @@
+import { buildTextPresentation } from "./text-presentation.ts";
 import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
 import { contextObservationSchema, refinementQuestionSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
@@ -284,6 +285,7 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
+      textPresentation: buildTextPresentation(ranked.structuredContent),
       visualHandoff: {
         retainedRecords: input.properties.length,
         authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true).length,
@@ -366,9 +368,9 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
 /** Default entry: caller reports facts, HomeLens constructs canonical claims.
  * No independent discovery ledger is invented from the received packet. */
 export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>){
-  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,...batch}=lightweightSearchInputSchema.parse(raw);
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,...batch}=lightweightSearchInputSchema.parse(raw);
   const normalized=normalizeLightweightBatch(batch);
-  return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,...normalized,
+  return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,...normalized,
     discoveryLimitation:"Lightweight discovery; only supplied records and observations are known."});
 }
 

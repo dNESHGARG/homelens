@@ -165,3 +165,8 @@ A live host screenshot showed five saved records, zero visible cards, and an ind
 ### Dual ingestion — default discovery, optional structured research
 
 Owner explicitly selected a lightweight default and a separate targeted research skill, retaining one canonical workspace and the existing evidence engine. Native discovery is the source, not an eligibility filter. Preserve supplied facts and provenance, normalize only known semantics; unknown free-form facts remain visible without claiming criterion satisfaction. Advanced structured input and revisioned repairs stay compatible. Do not infer an upstream ledger from selected records. Use real host tests to measure handoff completeness rather than treating local retention as discovery recall.
+
+
+### Text-first acceptance (PR #68)
+
+Owner requested plain organized results before further UI iteration. Keep default lightweight and opt-in structured research paths and existing widget; ordinary lightweight MCP submission is non-app text, and read/refine returns textPresentation from the same revision. The model exposes every retained observation and canonical browse membership. Narrow deterministic single-family classification is derived evidence, not a fabricated quotation; source conflict prevents promotion, subjective requirements remain unknown, and lexical associations do not affect ranking. Initial optional preselection metadata records upstream observations without claiming completeness. No new external provider or licensed assets.

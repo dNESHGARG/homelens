@@ -1,0 +1,89 @@
+import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
+import { decisionIdentity } from "./decision-view.ts";
+import { sourceIdentity } from "./workspace-state.ts";
+
+type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredContent"];
+type Claim = NonNullable<Snapshot["properties"][number]["dossier"]>["claims"][number];
+const clean = (s:unknown) => String(s).replace(/[\r\n\t]+/g," ").trim();
+const words = (s:string) => new Set(s.toLowerCase().match(/[a-z0-9]+/g)?.map(w=>w==="rear"?"back":w.length>4&&w.endsWith("s")?w.slice(0,-1):w)??[]);
+const stop = new Set(["at","least","the","a","an","with","in","and","or","of","to","good","must","have","for","under","over","near"]);
+// Lexical association is a navigation aid, not a semantic assessment. A
+// positive, negative, historical or conflicting observation is never promoted.
+function relatedIndices(target:string,claims:readonly Claim[]) {
+  const tokens=[...words(target)].filter(w=>!stop.has(w));
+  return claims.flatMap((claim,index)=>{
+    const text=words(claim.label+" "+String(claim.originalValue??claim.value));
+    return tokens.length && tokens.some(t=>text.has(t))?[index]:[];
+  });
+}
+
+function buildModel(s:Snapshot) {
+  const byId=new Map(s.properties.map(p=>[sourceIdentity(p.source),p]));
+  const resultById=new Map(s.propertyResults.map(r=>[decisionIdentity(r),r]));
+  const rows=s.decisionView.browse.flatMap(section=>section.ids.map(id=>{
+    const r=resultById.get(id)!;
+    const members=r.canonicalProperty.sourceRecordIds.map(key=>byId.get(key)!);
+    const claims=members.flatMap(p=>p.dossier?.claims??[]);
+    const representative=byId.get(r.canonicalProperty.representativeSourceId)!;
+    return {id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
+      source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
+      askingPrice:r.askingPrice,listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,
+      observations:claims.map(c=>({observationId:c.observationId??null,label:c.label,value:c.originalValue??c.value,
+        normalizedValue:c.value,units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null})),
+      criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
+        status:c.status,explanation:c.explanation,caveat:c.caveat??null,
+        derivedObservationIds:(c.featureReports??[]).flatMap(r=>r.derivedFromObservationId?[r.derivedFromObservationId]:[]),
+        relatedObservationIndices:relatedIndices(c.criterion.userText+" "+c.criterion.target,claims)})),
+      sourceRecords:members.map(p=>({address:p.address,source:p.source}))};
+  }));
+  const model={criteria:s.criteria,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,
+    metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
+    unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
+  return model;
+}
+
+type Model = ReturnType<typeof buildModel>;
+export function buildTextPresentation(s:Snapshot) { const model=buildModel(s); return {...model,text:renderTextPresentation(model)}; }
+function renderTextPresentation(model:Model):string {
+  const lines=["HomeLens — saved home search",model.retainedSourceRecords+" listing records retained. Market coverage unknown.",
+    "Listing observations are source-reported, not independently verified.","","Your requirements:",
+    ...model.criteria.filter(c=>c.importance==="must").map(c=>"- "+clean(c.userText)),
+    "Your preferences:",...model.criteria.filter(c=>c.importance==="prefer").map(c=>"- "+clean(c.userText))];
+  if(!model.sections.some(s=>s.id==="top")) lines.push("","Top Recommendations","No complete source-supported matches established yet.");
+  // Keep all saved inventory accessible in the model. In the narrative, show
+  // all reported fields for up to five leads per curated section, and a compact
+  // index for other records. Never truncate the stored facts.
+  for(const section of model.sections){
+    const primary=["top","closer-look","alternatives","stretch-budget"].includes(section.id);
+    lines.push("",section.label+" ("+section.ids.length+")",section.description);
+    for(const [i,id] of section.ids.entries()){
+      const p=model.properties.find(r=>r.id===id)!;
+      const price=p.askingPrice.status==="resolved"&&p.askingPrice.amount!==null
+        ?new Intl.NumberFormat("en-US",{style:"currency",currency:p.askingPrice.currency??"USD",minimumFractionDigits:0,maximumFractionDigits:2}).format(p.askingPrice.amount)+(p.askingPrice.currencyAssumed?" (USD assumed)":"")
+        :"asking price not established";
+      const lead=i<5&&(primary||section.id==="unverified");
+      const market:Record<string,string>={"sale-reported":"Reported for sale","rental-reported":"Reported for rent","pending":"Reported pending","sold":"Reported sold","off-market":"Reported off market","unknown":"Availability unclear","conflicting":"Conflicting listing status"};
+      lines.push("",clean(p.address)+", "+clean(p.city)+", "+clean(p.state)+" — "+price+" · "+(market[p.marketStatus]??p.marketStatus));
+      lines.push("Listing source: "+p.source.url);
+      if(!lead) continue;
+      // Preserve all supplied facts in the model; render observations with simple
+      // labels and compact source attribution (the primary listing link is above).
+      const physical={...p.physicalFacts,...Object.fromEntries(Object.entries(p.listingFacts).filter(([,v])=>v!=null))};
+      const numeric=Object.entries(physical).filter(([,v])=>v!=null).map(([k,v])=>k+": "+v);
+      if(!p.observations.length&&numeric.length) lines.push("Reported dimensions: "+numeric.join(" · "));
+      for(const o of p.observations) lines.push("- "+clean(o.label)+": "+clean(o.value)+(o.units?" "+clean(o.units):"")+
+        (o.qualifier!=="reported"?" ("+o.qualifier+")":"")+(o.source.url!==p.source.url?" (source: "+o.source.url+")":""));
+      const musts=p.criteria.filter(c=>c.importance==="must");
+      lines.push("Source-supported must-haves: "+musts.filter(c=>c.status==="verified").length+"/"+musts.length+".");
+      const unresolved=p.criteria.filter(c=>c.status!=="verified"&&c.importance!=="open");
+      if(unresolved.length)lines.push("Still to check / trade-offs: "+unresolved.map(c=>clean(c.label)+" ("+(c.status==="contradicted"?"not met":c.status==="conflicting"?"conflicting reports":"not established")+(c.importance==="prefer"?"; preference":"")+")").join("; ")+".");
+      for(const c of p.criteria.filter(c=>c.caveat&&c.status!=="verified")) lines.push("- "+clean(c.caveat));
+    }
+    if(section.ids.length>5||!primary&&section.id!=="unverified") lines.push("Full reported information for every saved record remains available on request.");
+  }
+  if(model.metadataOnly.length) lines.push("","Other encountered leads (metadata only, not evaluated)",...model.metadataOnly.map(c=>"- "+clean(c.address)+" — "+(c.reason??"not fully acquired")));
+  if(model.unaccounted.length) lines.push("Additional traced identities without saved records: "+model.unaccounted.length+".");
+  if(model.context?.observations.length){lines.push("","Areas and related research",...model.context.observations.map(o=>"- "+clean(o.topic)+" — "+clean(o.title)+": "+clean(o.detail)+" ("+o.source.url+")"));}
+  if(model.context?.questions.length){lines.push("","Refine your search",...model.context.questions.map(q=>"- "+clean(q.question)+(q.choices?" ("+q.choices.map(clean).join(" / ")+")":"")));}
+  return lines.join("\n");
+}

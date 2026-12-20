@@ -52,3 +52,40 @@ test("actual MCP default path shares revisioned workspace, preserves facts and a
   assert.deepEqual(await call("get_home_workspace",{sessionId:next.workspace.sessionId}),replay);
  }finally{await client.close();await server.close();}
 });
+
+test("canonical text retains all observations, separates unresolved features, shows metadata-only leads and does not mount a widget",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"text-first-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try {
+  await client.connect(ct);
+  const tools=(await client.listTools()).tools;
+  assert.equal(tools.find(t=>t.name==="submit_discovered_homes")._meta?.ui?.resourceUri,undefined);
+  assert.ok(tools.find(t=>t.name==="show_home_workspace")._meta?.ui?.resourceUri);
+  const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const p={...listing,source:{...source,recordId:"a"},facts:[...listing.facts,
+    {label:"Property type",value:"Single-family"},{label:"Mystery feature",value:false},{label:"Front yard",value:"landscaped"}]};
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:[...criteria,q("house","houses"),q("front","front garden"),q("region","Northern California")],reviewedAt:time,listings:[p],discoveryAudit:{coverageIncomplete:true,candidates:[
+    {address:p.address,publisher:"Fixture",recordId:"a",discoveredFields:["School rating","Mystery feature","Lot area"]},
+    {address:"Another lead",publisher:"Fixture",recordId:"b",discoveredFields:[],omittedReason:"Not opened"}
+  ]}}});
+  assert.equal(r.isError,undefined,JSON.stringify(r));
+  const s=r.structuredContent, row=s.textPresentation.properties[0];
+  assert.equal(s.ingestionReceipt.receivedFacts,p.facts.length);
+  assert.equal(row.observations.length,p.facts.length);
+  assert.equal(row.observations.find(o=>o.label==="Mystery feature").value,false);
+  assert.equal(row.criteria.find(c=>c.id==="house").status,"verified");
+  assert.equal(row.criteria.find(c=>c.id==="front").status,"unknown");
+  assert.ok(row.criteria.find(c=>c.id==="front").relatedObservationIndices.length);
+  assert.equal(row.criteria.find(c=>c.id==="region").status,"unknown");
+  assert.equal(row.criteria.find(c=>c.id==="school").status,"unknown");
+  assert.ok(row.criteria.find(c=>c.id==="school").relatedObservationIndices.length);
+  assert.equal(s.decisionView.counts.recommended,0);
+  assert.equal(r.content[0].text,s.textPresentation.text);
+  assert.match(r.content[0].text,/School rating: 9\/10/);
+  assert.match(r.content[0].text,/Another lead/);
+  assert.deepEqual(s.discoveryAudit.candidates[0].missingFields,["Lot area"]);
+  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"ingest-discovery",listings:[{...p,facts:[{label:"Property type",value:"Condominium",qualifier:"conflicting"}]}]}]}});
+  assert.notEqual(next.structuredContent.textPresentation.properties[0].criteria.find(c=>c.id==="house").status,"verified");
+  assert.equal(next.structuredContent.ingestionReceipt.receivedFacts,p.facts.length+1);
+ }finally{await client.close();await server.close();}
+});

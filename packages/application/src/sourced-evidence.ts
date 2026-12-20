@@ -1,6 +1,6 @@
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
-import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
+import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
 import { bathroomBreakdown, bathroomCountKey } from "./bathroom-counts.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
@@ -210,7 +210,28 @@ function bathroomCaveat(input:SourcedEvidenceInput["properties"][number]){
  if(b.conflict||b.fullCount===null||b.halfCount===null&&b.partialCount===null)return undefined;
  return "Reported breakdown: "+b.fullCount+" full"+(b.halfCount!==null?", "+b.halfCount+" half":"")+(b.partialCount!==null?", "+b.partialCount+" partial (type unspecified)":"")+". Check whether this layout suits your needs.";
 }
-function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRecord {
+// Narrow objective classification, not an amenity matcher. Derived evidence
+// is explicitly labelled as an interpretation of a retained observation.
+function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>c.key==="propertyType"&&sameAssessmentRecord(c.source,p.source)&&
+    (c.qualifier==="reported"||c.qualifier==="conflicting"));
+  const singleFamily=(c:ReturnType<typeof types>[number])=>c.qualifier==="reported"&&typeof c.value==="string"&&
+    /^(single[- ]family(?: (?:home|house|residence|detached))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(c.value.trim());
+  const current=types(input);
+  if(!current.length||!current.every(singleFamily)||related.some(p=>types(p).some(c=>!singleFamily(c))))return [];
+  // Only a simple type request. Compound geography, detached-only and all
+  // unrelated qualitative requests remain unresolved unless explicitly assessed.
+  return criteria.filter(c=>c.field==="qualitative"&&/^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(c.userText.trim())&&
+    /^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(c.target.trim())&&
+    !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
+    .flatMap(c=>current.map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",
+      sourceText:"Derived from reported property classification: "+o.label+" = "+String(o.value),
+      sameRecordStructured:true,derivedFromObservationId:o.observationId,
+      source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
+}
+function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:readonly PropertyCriterion[]=[],
+  related:readonly SourcedEvidenceInput["properties"][number][]=[]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
   const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
@@ -219,12 +240,12 @@ function toRecord(input: SourcedEvidenceInput["properties"][number]): PropertyRe
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: (input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       return [{key:assessmentKey(c.assessment),label:c.label,value:c.assessment.polarity==="unknown"?"unknown":c.assessment.polarity==="supports",
         qualifier:c.qualifier,sourceText:c.sourceText,sameRecordStructured:true,
         source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}}];
-    }),
+    })],
     ...(numericSourceConflicts(input).length ? {quality: {
       status: "partial" as const, availabilityConfidence: "unknown" as const,
       fetchedAt: input.source.observedAt, missingFields: [],
@@ -316,7 +337,7 @@ export const discoveryCandidateSchema = z.object({
   sourceUrl: sourceSchema.shape.url.optional(),
   observedAt: sourceSchema.shape.observedAt.optional()
 }).strict();
-const discoveryAuditSchema = z.object({
+export const discoveryAuditSchema = z.object({
   coverageIncomplete: z.boolean().optional(),
   candidates: z.array(discoveryCandidateSchema).max(100).refine(items =>
     new Set(items.map(c => sourceIdentity(c))).size === items.length,
@@ -347,7 +368,7 @@ function summarizeDiscovery(
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),
-      ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key]) ?? [])
+      ...(p.dossier?.claims.flatMap(x => [x.key,claimSemantic(x)??x.key,x.label]) ?? [])
     ] : [];
     const uniqueRetainedFields = [...new Set(retainedFields)];
     const discoveredFields = [...new Set(c.discoveredFields)];
@@ -471,7 +492,9 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     return [key,ask];
   }));
   const decisions = data.properties.map(item => {
-    const record = toRecord(item);
+    const group=identity.groups.find(g=>g.sourceRecordIds.includes(sourceIdentity(item.source)));
+    const related=data.properties.filter(p=>p!==item&&group?.sourceRecordIds.includes(sourceIdentity(p.source)));
+    const record = toRecord(item,criteria,related);
     const scope=dwellingContext(item.dossier?.claims ?? []);
     if(scope.scope==="proposed-or-land-only"){
       // Proposed specifications must not establish current physical attributes.
