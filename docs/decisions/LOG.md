@@ -160,3 +160,8 @@ Owner-approved direction: keep ChatGPT discovery breadth and helpful context; ad
 ## 2026-12-20 — Complete browse projection (HL-028 / #62, #38)
 
 A live host screenshot showed five saved records, zero visible cards, and an independent conversational shortlist. Fix the proven presentation gap without changing recommendation rules. The canonical browse projection partitions every saved property once, keeps curated groups, and exposes remaining groups with explicit market/fit caveats. The widget uses this projection (legacy fallback is the same pure helper); canonical conversational highlights use the same browse order. This does not establish why the five records were outside curated groups or whether the narrative facts were retained; exact payload and live host retest remain necessary.
+
+
+### Dual ingestion — default discovery, optional structured research
+
+Owner explicitly selected a lightweight default and a separate targeted research skill, retaining one canonical workspace and the existing evidence engine. Native discovery is the source, not an eligibility filter. Preserve supplied facts and provenance, normalize only known semantics; unknown free-form facts remain visible without claiming criterion satisfaction. Advanced structured input and revisioned repairs stay compatible. Do not infer an upstream ledger from selected records. Use real host tests to measure handoff completeness rather than treating local retention as discovery recall.

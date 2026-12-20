@@ -28,7 +28,7 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number; dwellingScope?:"whole-property"|"main-residence" };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; originalValue?:string|number|boolean; originalUnits?:string; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
@@ -63,6 +63,7 @@ type RankingOutput = {
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
+  ingestionReceipt?:{receivedFacts:number;provenance:string};
   acquisitionReceipt?:{declaredRecords:number;declaredObservations:number;retained:number;missing:number;ambiguous:number;declaredOmissions:number};
   handoffQuality?:{addressOnlyEntries:string[];zeroObservationEntries:number};
   evidenceExtraction?:{observationCount:number;suppliedEntryCount:number;usableEntryCount:number;zeroObservationEntryCount:number;zeroObservationDiagnostics?:Record<string,number>};
@@ -506,7 +507,7 @@ function renderRanking(): void {
     const claims = property?.dossier?.claims ?? [];
     const { purchase: purchasePrices, rental: rentalPrices } = groupReportedPrices(claims);
     const prices = [...purchasePrices, ...rentalPrices];
-    const highlights = claims.filter(claim => ["feature", "condition", "neighborhood"].includes(claim.category) && !claim.assessment);
+    const highlights = claims.filter(claim => (["feature", "condition", "neighborhood"].includes(claim.category)||claim.key==="sourceFact") && !claim.assessment && claim.qualifier==="reported");
     const renderClaimValue = (claim: typeof claims[number]) => {
       const currency = claim.units?.trim().toUpperCase();
       if ((claim.category === "price" || claim.category === "rental") &&
@@ -853,9 +854,10 @@ function renderRanking(): void {
       technical.append(summarySection);
     }
     if (highlights.length) {
-      const first = highlights[0];
-      content.append(element("p", "property-highlights",
-        typeof first.value==="boolean" && first.category==="feature" ? first.label + (first.value?" reported":" reported absent") : first.label + ": " + renderClaimValue(first)));
+      for(const fact of highlights.slice(0,3)){
+        content.append(element("p", "property-highlights",
+          typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
+      }
     }
 
     const details = element("details", "evidence-details");
@@ -911,6 +913,7 @@ function renderRanking(): void {
         const link = element("a", "", "Source");
         link.href = claim.source.url; link.target = "_blank"; link.rel = "noopener noreferrer";
         row.append(" · ", link);
+        if(claim.originalValue!==undefined && claim.originalValue!==claim.value)row.append(" · Received value: "+String(claim.originalValue));
         if (claim.sourceText && claim.sourceText!==claim.value) row.append(" · Source wording: "+claim.sourceText);
         claimList.append(row);
       }
@@ -1097,6 +1100,7 @@ function renderRanking(): void {
           " missing manifest entries · " + c.missingPassTrace + " without pass trace · " + c.traceOnly +
           " traced but not saved · " + handoff.unlinkedEvidence.length + " unlinked evidence entries."));
     }
+    if(ranking.ingestionReceipt)coverage.append(element("p","helper","Lightweight facts normalized and retained: "+ranking.ingestionReceipt.receivedFacts+" · submitted facts only, not acquisition coverage."));
     const acquisition=ranking.acquisitionReceipt;
     if(acquisition)coverage.append(element("p",acquisition.missing||acquisition.ambiguous?"property-warning":"helper",
       acquisition.declaredObservations?("Acquired observations: "+acquisition.retained+"/"+acquisition.declaredObservations+

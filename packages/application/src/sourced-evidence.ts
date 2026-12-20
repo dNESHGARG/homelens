@@ -35,6 +35,8 @@ export const sourceSchema = z.object({
  * Claims report what sources SAY; they are not automatically verified facts.
  */
 export const dossierClaimSchema = z.object({
+  originalValue: z.union([z.string().max(1600),z.number().finite(),z.boolean()]).optional(), // exact received scalar before deterministic normalization
+  originalUnits: z.string().max(40).optional(),
   observationId: z.string().trim().min(1).max(120).describe("Stable acquisition ID for this exact observation, matching the pre-selection manifest when available.").optional(),
   key: z.string().trim().min(1).max(80),
   label: z.string().trim().min(1).max(120),

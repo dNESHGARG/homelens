@@ -1,6 +1,6 @@
-# HomeLens search contract
+# HomeLens advanced structured research contract
 
-INITIAL SEARCH ONLY: For a new home search, quietly use authorized discovery, then call submit_home_search once with all known candidates. No separate begin, complete, or show call. Never use stateless ranking or a supplier widget instead of the HomeLens workspace. For a continuation, read and refine the existing session, not a replacement.
+ADVANCED INITIAL SEARCH ONLY: Ordinary searches use submit_discovered_homes (default discovery contract). For explicit advanced structured initial evidence, use authorized discovery then call submit_home_search once with all known candidates. No separate begin, complete, or show call. Never use stateless ranking or a supplier widget instead of the HomeLens workspace. For a continuation, read and refine the existing session, not a replacement.
 
 ## Initial action checklist (additive to native discovery)
 1. Search like a normal ChatGPT home search first: broad user geography, explicit numeric thresholds, no invented exact price or mandatory preference, then targeted and complementary queries. Keep the actual query in discoveryPasses.query when available and capture encountered identities independently before selection.
@@ -19,7 +19,7 @@ SOURCE SELECTION (OPTIONAL SUPPLIERS): ChatGPT native discovery is the baseline 
 - Record genuinely encountered source identities as each pass runs, BEFORE selecting recommendations. Use discoveryPasses with unique IDs, kind, actual route/sourceLabel, distinct identities, outcome and limitation where limited/unavailable/not-needed. Do not invent results or passes. Preserve partial inventory when search snippets or results are incomplete; never imply market-wide recall.
 
 ## 2. Submit the evidence packet in one call
-For ordinary searches, populate these **three** input collections together with criteria and transaction:
+For explicit advanced structured initial evidence, populate these **three** input collections together with criteria and transaction:
 1. properties: all known full source records, not merely the final shortlist. At least one required by the current API. Preserve exact source publisher, recordId, HTTPS URL, observedAt, address and all material reported fields.
 2. discoveryAudit.candidates: independent manifest of EVERY known candidate identity, including full records and metadata-only candidates. Record address, publisher, recordId, discoveredFields, URL/time where available; omittedReason for metadata-only records. Set coverageIncomplete:true for partial inventory; do not omit the known portion. A sold or off-market status alone is not a reason to drop data. Compare pass identities with the manifest; disclose any actual omission/capacity limit.
 3. rawEvidence: for each retained identity, send a short authorized ORIGINAL source excerpt or exact returned field payload, with matching source identity/URL/time. If original body cannot be retained, submit authorized omission metadata with its actual reason. If neither body nor metadata is authorized or known, leave it unreported. Never synthesize source quotations, reserialize inferred facts as original JSON, fabricate reasons or claim permissions.

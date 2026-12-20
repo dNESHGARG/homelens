@@ -6,11 +6,14 @@ import { z } from "zod";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
 import { buildSourcedEvidenceReview, buildRankedSourcedProperties, sourcedEvidenceInputSchema, sourcedRankingInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
-import { submitHomeSearch, submitHomeSearchInputSchema, getHomeWorkspace, showHomeWorkspace, refineHomeWorkspace, refineWorkspaceInputSchema, getWorkspaceInputSchema } from "../../../packages/application/src/home-workspace.ts";
+import { lightweightSearchInputSchema } from "../../../packages/application/src/lightweight-discovery.ts";
+import { submitDiscoveredHomes, submitHomeSearch, submitHomeSearchInputSchema, getHomeWorkspace, showHomeWorkspace, refineHomeWorkspace, refineWorkspaceInputSchema, getWorkspaceInputSchema } from "../../../packages/application/src/home-workspace.ts";
 import type { PropertyRecord } from "../../../packages/data/src/property-records.ts";
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
 const HOME_SEARCH_CONTRACT = readFileSync(new URL("../../../plugins/homelens/skills/home-search/references/search-contract.md", import.meta.url), "utf8").trim();
+
+const DEFAULT_DISCOVERY_CONTRACT=readFileSync(new URL("../../../plugins/homelens/skills/home-search/references/discovery-contract.md", import.meta.url), "utf8").trim();
 
 const WIDGET_URI = "ui://homelens/search.html";
 const widgetPath = fileURLToPath(new URL("../../../dist/chatgpt/index.html", import.meta.url));
@@ -110,7 +113,7 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
 
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
 export function createHomeLensServer(): McpServer {
-  const server = new McpServer({ name: "homelens", version: "0.2.30" }, { instructions: HOME_SEARCH_CONTRACT });
+  const server = new McpServer({ name: "homelens", version: "0.2.31" }, { instructions: DEFAULT_DISCOVERY_CONTRACT });
 
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
@@ -139,8 +142,16 @@ export function createHomeLensServer(): McpServer {
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildRankedSourcedProperties(input));
 
+  registerAppTool(server, "submit_discovered_homes", {
+    title: "Show HomeLens homes from normal ChatGPT discovery (default)",
+    description: DEFAULT_DISCOVERY_CONTRACT,
+    inputSchema: lightweightSearchInputSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: WIDGET_URI } }
+  }, async input => submitDiscoveredHomes(input));
+
   registerAppTool(server, "submit_home_search", {
-    title: "Find and show HomeLens homes from sourced discovery",
+    title: "Advanced initial search from structured evidence (compatibility)",
     description: HOME_SEARCH_CONTRACT,
     inputSchema: submitHomeSearchInputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -158,7 +169,7 @@ export function createHomeLensServer(): McpServer {
 
   server.registerTool("refine_home_workspace", {
     title: "Save changes to the existing home search",
-    description: "For later discovery reconciliation, use complete-discovery with a limitation if incomplete. The initial search is already finalized by submit_home_search. Apply atomic revision-checked add/set-importance/set-numeric-threshold/restore-original-criteria/remove/set-transaction/attach-evidence/append-discovery/append-raw-evidence/update-search-context/attach-property-visuals operations to the existing workspace WITHOUT rendering another search widget. Use for ALL conversational edits, including adding new numeric requirements (add with field bedrooms/bathrooms/squareFeet/garageSpaces/askingPrice, comparison at-least or at-most, numeric threshold), numeric minimum changes (set-numeric-threshold with updated userText and target) and returning to the original requirements (restore-original-criteria); combine simultaneous changes in a single revision. Use attach-property-visuals to fill missing explicitly authorized photo or same-record coordinates, never invent or overwrite. Use update-search-context to append source-attributed query-specific research and explicitly replace unresolved clarification questions after user answers; never alter criteria without the user’s instruction. Use append-raw-evidence for newly discovered authorized original excerpts or explicit omission metadata; inspect discoveryHandoff and rawEvidenceReceipt for actual gaps, never guess omission reasons. Combine repairs with append-discovery or attach-evidence in one revision; see initial search contract. Also use for attaching new cost or feature observations and adding newly discovered properties. append-discovery accepts new caller-reported search passes in passes (bounded cumulative 12), up to 12 new full properties and up to 100 metadata candidates per operation; every new source identity must be in an actual pass or previously traced (otherwise DISCOVERY_PASS_REQUIRED), within a cumulative limit of 100 distinct publisher/recordId identities. Preserve existing records, source links and omitted-candidate reasons; promote a metadata-only candidate by appending its full record with the same identity and address. If a property is already retained, use attach-evidence rather than replacing it. Explain capacity errors, never silently drop records. Preserve untouched criteria and properties. Attach only attributable claims with HTTPS source URL, publisher, record ID, observedAt and qualifier; keep missing evidence unknown. Record inconclusive investigations with record-investigation-attempt. Stale writes fail without changes; read the latest revision before retrying. WORKSPACE_UNAVAILABLE means no changes saved; offer user-approved partial recovery or a fresh search, not a silent restart. Reconcile discoveryReceipt.unaccounted identities with additional sourced records or metadata; do not invent reasons. Reply directly to focused questions with new findings, not repeated search cards or filters. After criteria changes, summarize only the change and offer Refresh saved results on the original widget. Never restart the search for a threshold, priority or restore request. Use show_home_workspace only if the user explicitly requests a newly opened widget. This tool does not browse.",
+    description: "For ordinary additional discovery use ingest-discovery with source-attributed listings and facts (same shape as submit_discovered_homes listings), optionally actual discoveryPasses and searchContext; combine with criteria edits atomically. For targeted research use attach-evidence for exact source observations and criterion assessments. For later discovery reconciliation, use complete-discovery with a limitation if incomplete. The initial search is already finalized by submit_discovered_homes or advanced submit_home_search. Apply atomic revision-checked add/set-importance/set-numeric-threshold/restore-original-criteria/remove/set-transaction/attach-evidence/append-discovery/append-raw-evidence/update-search-context/attach-property-visuals operations to the existing workspace WITHOUT rendering another search widget. Use for ALL conversational edits, including adding new numeric requirements (add with field bedrooms/bathrooms/squareFeet/garageSpaces/askingPrice, comparison at-least or at-most, numeric threshold), numeric minimum changes (set-numeric-threshold with updated userText and target) and returning to the original requirements (restore-original-criteria); combine simultaneous changes in a single revision. Use attach-property-visuals to fill missing explicitly authorized photo or same-record coordinates, never invent or overwrite. Use update-search-context to append source-attributed query-specific research and explicitly replace unresolved clarification questions after user answers; never alter criteria without the user’s instruction. Use append-raw-evidence for newly discovered authorized original excerpts or explicit omission metadata; inspect discoveryHandoff and rawEvidenceReceipt for actual gaps, never guess omission reasons. Combine repairs with append-discovery or attach-evidence in one revision; see initial search contract. Also use for attaching new cost or feature observations and adding newly discovered properties. append-discovery accepts new caller-reported search passes in passes (bounded cumulative 12), up to 12 new full properties and up to 100 metadata candidates per operation; every new source identity must be in an actual pass or previously traced (otherwise DISCOVERY_PASS_REQUIRED), within a cumulative limit of 100 distinct publisher/recordId identities. Preserve existing records, source links and omitted-candidate reasons; promote a metadata-only candidate by appending its full record with the same identity and address. If a property is already retained, use attach-evidence rather than replacing it. Explain capacity errors, never silently drop records. Preserve untouched criteria and properties. Attach only attributable claims with HTTPS source URL, publisher, record ID, observedAt and qualifier; keep missing evidence unknown. Record inconclusive investigations with record-investigation-attempt. Stale writes fail without changes; read the latest revision before retrying. WORKSPACE_UNAVAILABLE means no changes saved; offer user-approved partial recovery or a fresh search, not a silent restart. Reconcile discoveryReceipt.unaccounted identities with additional sourced records or metadata; do not invent reasons. Reply directly to focused questions with new findings, not repeated search cards or filters. After criteria changes, summarize only the change and offer Refresh saved results on the original widget. Never restart the search for a threshold, priority or restore request. Use show_home_workspace only if the user explicitly requests a newly opened widget. This tool does not browse.",
     inputSchema: refineWorkspaceInputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   }, async input => refineHomeWorkspace(input));

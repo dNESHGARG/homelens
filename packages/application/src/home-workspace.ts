@@ -1,3 +1,4 @@
+import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
 import { contextObservationSchema, refinementQuestionSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
@@ -296,6 +297,7 @@ function output(id: string, workspace: Workspace) {
         extractionStatus: workspace.state.rawEvidence.some(entry=>entry.contentStatus==="supplied") ? "attempted" : "not-supplied", usableEntryCount:evidenceExtraction.usableEntryCount, zeroObservationEntryCount:evidenceExtraction.zeroObservationEntryCount, observationCount:evidenceExtraction.observationCount },
       acquisitionReceipt,
       handoffQuality:{addressOnlyEntries,zeroObservationEntries:evidenceExtraction.zeroObservationEntryCount},
+      ingestionReceipt:{receivedFacts:input.properties.flatMap(p=>p.dossier?.claims??[]).filter(c=>c.observationId?.startsWith("ingest:")&&c.originalValue!==undefined).length,provenance:"submitted-facts-only" as const},
       discoveryHandoff: handoff,
       evidenceExtraction,
       reconciliation,
@@ -359,6 +361,15 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   }
   sessions.create(id, {...session, snapshot});
   return clone(snapshot);
+}
+
+/** Default entry: caller reports facts, HomeLens constructs canonical claims.
+ * No independent discovery ledger is invented from the received packet. */
+export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>){
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,...batch}=lightweightSearchInputSchema.parse(raw);
+  const normalized=normalizeLightweightBatch(batch);
+  return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,...normalized,
+    discoveryLimitation:"Lightweight discovery; only supplied records and observations are known."});
 }
 
 export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
@@ -431,6 +442,7 @@ const recordAttempt = z.object({
   outcome: z.enum(["not-found", "source-inaccessible"])
 }).strict();
 const completeDiscovery = z.object({type: z.literal("complete-discovery"), limitation: z.string().trim().min(1).max(300).optional()}).strict();
+const ingestDiscovery = lightweightBatchSchema.safeExtend({type:z.literal("ingest-discovery")}).strict();
 const appendDiscovery = z.object({
   type: z.literal("append-discovery"),
   properties: z.array(suppliedSourcePropertySchema).max(12).default([]),
@@ -440,7 +452,7 @@ const appendDiscovery = z.object({
 export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -549,6 +561,31 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
         outcome: operation.outcome,
         checkedAt: now
       });
+    } else if(operation.type==="ingest-discovery"){
+      const {type:_,...batch}=operation;
+      const incoming=normalizeLightweightBatch(batch);
+      rawEvidence=appendRawEvidence(rawEvidence,incoming.rawEvidence);
+      for(const p of incoming.properties){
+        const prior=next.properties.find(item=>sourceIdentity(item.source)===sourceIdentity(p.source));
+        if(!prior){next.properties.push(p);continue;}
+        if(prior.source.url!==p.source.url || prior.address.trim().toLowerCase()!==p.address.trim().toLowerCase() ||
+          prior.city!==p.city || prior.state!==p.state)throw new Error("Conflicting source identity; no discovery changes saved");
+        const claims=[...(prior.dossier?.claims??[])];
+        for(const c of p.dossier?.claims??[]){
+          if(!claims.some(existing=>existing.observationId===c.observationId))claims.push(c);
+        }
+        if(p.photo&&prior.photo&&JSON.stringify(p.photo)!==JSON.stringify(prior.photo))throw new Error("Existing photo cannot be overwritten");
+        if(p.photo&&!prior.photo)prior.photo=p.photo;
+        if(p.dossier?.coordinates&&prior.dossier?.coordinates&&JSON.stringify(p.dossier.coordinates)!==JSON.stringify(prior.dossier.coordinates))
+          throw new Error("Existing coordinates cannot be overwritten");
+        prior.dossier={...prior.dossier,claims,...(p.dossier?.coordinates?{coordinates:p.dossier.coordinates}:{})};
+      }
+      if(incoming.searchContext)next.searchContext=updateSearchContext(next.searchContext,incoming.searchContext);
+      if(incoming.discoveryPasses?.length)next.discoveryPasses=discoveryPassesSchema.parse([...(next.discoveryPasses??[]),...incoming.discoveryPasses]);
+      // Ingestion receipt is not an upstream acquisition manifest. Preserve
+      // existing trace/manifest and mark completeness unknown instead of minting claims.
+      if(next.discoveryAudit)next.discoveryAudit={...next.discoveryAudit,coverageIncomplete:true};
+      phase="partial";discoveryLimitation="Lightweight discovery appended; upstream coverage and acquisition completeness unknown.";
     } else if (operation.type === "append-discovery") {
       if (phase === "ready") { phase = "partial"; discoveryLimitation = "Additional discovery appended; reconcile handoff."; }
       // Merge by the same source identity used by ranking. A metadata entry
