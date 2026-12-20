@@ -106,6 +106,69 @@ function explainCandidate(candidate:Candidate) {
     sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
 }
 
+export type ConsumerSectionId = "top" | "closer-look" | "alternatives" | "stretch-budget";
+export type ConsumerSections = {
+  sections: Record<ConsumerSectionId, string[]>;
+  budgetOverages: Record<string, { amount: number; ceiling: number; currency: "USD" }>;
+  otherSaved: string[];
+  numericTradeoffs: Record<string, {criterionId:string;amount:number;direction:"below"|"above"}[]>;
+};
+
+/** A read-only browse projection; never change canonical eligibility or market status.
+ * An unresolved criterion is not a failed requirement. Alternatives must have
+ * at least half of mandatory criteria supported; a known budget violation may
+ * only enter stretch when every other requirement is supported. Others remain
+ * accessible in saved inventory. No implied appraisal or affordability advice. */
+export function buildConsumerSections(ordered: readonly Candidate[], intent: "buy"|"rent"|"both"): ConsumerSections {
+  const sections: ConsumerSections["sections"] = {top: [], "closer-look": [], alternatives: [], "stretch-budget": []};
+  const budgetOverages: ConsumerSections["budgetOverages"] = Object.create(null);
+  const otherSaved: string[] = [];
+  const numericTradeoffs: ConsumerSections["numericTradeoffs"] = Object.create(null);
+  for (const candidate of ordered) {
+    const id = decisionIdentity(candidate);
+    const group = primaryGroup(candidate);
+    const musts = candidate.decision.criteria.filter(d => d.criterion.importance === "must");
+    const met = musts.filter(d => d.status === "verified");
+    const gaps = musts.filter(d => d.status !== "verified");
+    const tradeoffs=gaps.flatMap(d=>{
+      if(d.status!=="contradicted" || d.exactValueUnresolved || d.actual===undefined || !Number.isFinite(d.actual) ||
+        d.criterion.comparison==="requires-verification")return [];
+      const delta=d.actual-d.criterion.threshold;
+      if(!Number.isFinite(delta) || (d.criterion.comparison==="at-least"?delta>=0:delta<=0))return [];
+      return [{criterionId:d.criterion.id,amount:Math.abs(delta),direction:delta<0?"below" as const:"above" as const}];
+    });
+    if(tradeoffs.length)numericTradeoffs[id]=tradeoffs;
+    const budgetGaps = gaps.filter(d => d.criterion.field === "askingPrice" && d.criterion.comparison === "at-most");
+    if (group === "recommended") { sections.top.push(id); continue; }
+    if (group !== "unverified" && group !== "known-mismatch") { otherSaved.push(id); continue; }
+    // Never infer an over-budget amount from unknown currencies, historical
+    // amounts, unresolved prices or a qualitative price-related criterion.
+    if (budgetGaps.some(d => d.status === "contradicted")) {
+      const price = candidate.askingPrice;
+      if (intent === "buy" && gaps.length === budgetGaps.length && budgetGaps.every(d =>
+        d.status === "contradicted" && d.actual === price.amount) &&
+        price.status === "resolved" && price.currency === "USD" && price.amount !== null &&
+        !candidate.reconciliationGuard?.priceBlocked) {
+        const ceiling = Math.min(...budgetGaps.map(d => d.criterion.comparison === "at-most" ? d.criterion.threshold : Infinity));
+        if (Number.isFinite(ceiling) && price.amount > ceiling) {
+          sections["stretch-budget"].push(id);
+          budgetOverages[id] = {amount: price.amount - ceiling, ceiling, currency: "USD"};
+          continue;
+        }
+      }
+      otherSaved.push(id); continue;
+    }
+    const meaningfulFit = musts.length > 0 && met.length > 0 && met.length * 2 >= musts.length;
+    if (!meaningfulFit) { otherSaved.push(id); continue; }
+    if (group === "unverified" && gaps.every(g => g.status !== "contradicted")) {
+      sections["closer-look"].push(id);
+    } else if (group === "known-mismatch" && gaps.some(g => g.status === "contradicted")) {
+      sections.alternatives.push(id);
+    } else otherSaved.push(id);
+  }
+  return {sections, budgetOverages, otherSaved, numericTradeoffs};
+}
+
 export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"rent"|"both"="buy"){
   const groups:Record<PrimaryGroup,string[]>={recommended:[],unverified:[],excluded:[],"known-mismatch":[],sold:[],"off-market":[],
     pending:[],"unknown-status":[],"other-transaction":[],"proposed-or-land-only":[]};
@@ -148,7 +211,7 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
       (x.dwellingDescription?" "+x.dwellingDescription+".":"") ),
     "Current listing availability is not independently confirmed."].join("\n");
   return {
-    groups, orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
+    groups, consumer:buildConsumerSections(ordered,intent), orders, availableModes:modes, defaultMode:"best-match" as const, valuePick,
     presentation:{defaultGroup,headline,summary,explanations,recommendedEligible},
     valueComparableCount:comparable.length,
     counts:{evaluated:candidates.length,unverified:groups.unverified.length,disqualified:groups.excluded.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,

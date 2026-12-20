@@ -146,3 +146,6 @@ Separate listing headline totals from both primary dwelling and explicitly combi
 
 ### Exact priced terminal labels
 Recognize anchored "Sold for $amount" as terminal status without treating the amount as an ask. Same-record exact terminal raw reports can prevent active recommendations; competing current active and terminal reports remain conflicting until resolved by attributable chronology. Retain earlier asking amounts as history, not comparable current offers.
+
+### HL-028 — Shopper-first recommendation sections
+Use canonical decision projection, not widget-generated judgments. Top recommendations preserve strict fit and availability policy. Closer look distinguishes unconfirmed requirements from explicit shortfalls; alternatives require at least half of must-haves supported; budget stretch requires otherwise supported mandatory criteria and exact resolved USD purchase-ceiling overage. Preserve every saved candidate and evidence record. Render diagnostics behind a closed disclosure and expose only already-received payload as inert text. No invented photos, market status, appraisal or independent verification.

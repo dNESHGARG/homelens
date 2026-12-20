@@ -489,3 +489,74 @@ body:not(.workspace-ready) .top{margin-bottom:0}
 #results.ranked-explorer .criteria-disclosure.criteria-compact .evidence-headline{flex:1;justify-content:space-between}
 
 .property-checklist-caveat{color:var(--warn)}
+
+/* HL-028 consumer results: listing first, explanation second. */
+body.consumer-ranking main{padding:12px;max-width:1120px}
+body.consumer-ranking .top{align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+body.consumer-ranking .logo{font-size:15px;gap:6px}
+body.consumer-ranking .logo .mark{width:26px;height:26px}
+body.consumer-ranking #expand-view{padding:6px 8px;font-size:11px}
+body.consumer-ranking .mode button{min-height:36px;padding:6px 10px}
+body.consumer-ranking .result-layout > section:first-child{padding:0}
+body.consumer-ranking .result-layout > section:first-child > .panel-header{display:none}
+body.consumer-ranking #summary{margin:0 0 4px;gap:0}
+body.consumer-ranking #summary span{background:transparent;padding:0;font-size:13px;color:var(--muted)}
+body.consumer-ranking #summary span:not(:first-child){display:none}
+body.consumer-ranking .notice{padding:0;background:transparent;margin:10px 0 0;line-height:1.4;font-size:11px}
+body.consumer-ranking .explorer-count{font-size:21px;letter-spacing:-.035em;margin:5px 0 0}
+.consumer-result-note{font-size:12px;color:var(--muted);margin:2px 0 8px}
+#results.ranked-explorer .property-groups{gap:5px;margin:6px 0}
+#results.ranked-explorer .property-group-button{font-size:12px;min-height:34px;padding:6px 9px}
+.consumer-filter-bar{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin:2px 0 6px}
+#results.ranked-explorer .consumer-filter-bar .criteria-disclosure,
+#results.ranked-explorer .consumer-filter-bar .extra-filters{padding:0;margin:0;border:0;flex:0 1 auto;color:var(--ink)}
+.consumer-filter-bar summary{font-size:12px;min-height:36px;display:list-item;cursor:pointer;padding:8px 4px!important;font-weight:650}
+.consumer-filter-bar details[open]{flex:1 0 100%!important}
+.consumer-filter-bar .compact-evidence-list{padding:6px 0}
+.consumer-ranking .gallery-controls{margin:4px 0 2px}
+.consumer-ranking .gallery-arrow{height:32px;width:32px}
+.consumer-ranking .property-carousel .property-card{border:1px solid var(--line);border-radius:16px}
+.consumer-ranking .property-carousel .property-media{height:auto;aspect-ratio:16/10}
+.consumer-ranking .property-carousel .property-media-compact{aspect-ratio:auto}
+.consumer-ranking .property-carousel .property-media-compact .property-photo-placeholder{padding:7px 10px}
+.consumer-ranking .property-carousel .property-card-content{padding:12px 14px}
+.consumer-ranking .property-carousel .property-price{font-size:25px;letter-spacing:-.035em;line-height:1.2;margin:0 0 6px}
+.consumer-ranking .property-carousel .property-address{font-size:14px;line-height:1.4;color:var(--ink);text-decoration:none;font-weight:600}
+.consumer-ranking .property-carousel .evidence-headline{gap:5px;margin:0}
+.consumer-ranking .property-carousel .property-opportunity{font-size:11px;margin:5px 0}
+.consumer-ranking .property-carousel .consumer-facts{font-size:13px;margin:5px 0;color:var(--ink)}
+.consumer-fit{padding:9px 0 6px;border-top:1px solid var(--line);margin-top:8px}
+.consumer-fit-count{font-size:13px}
+.consumer-checks{list-style:none;display:grid;gap:4px;padding:0;margin:6px 0 0}
+.consumer-check{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.consumer-check.supported{color:var(--hl-good)}
+.consumer-check.unknown{color:var(--hl-unknown)}
+.consumer-check.conflicting{color:var(--hl-uncertain)}
+.consumer-check.contradicted{color:var(--hl-bad)}
+.consumer-card-actions{display:flex;align-items:stretch;gap:8px;margin:8px 0 0}
+.consumer-card-actions a{min-height:40px;padding:10px 14px;text-align:center;text-decoration:none;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-weight:650;font-size:13px;margin:0}
+.consumer-listing-link{background:var(--ink);color:var(--bg)!important;flex:1}
+.consumer-card-actions a:focus-visible,.consumer-filter-bar summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.consumer-ranking .property-carousel .evidence-details{margin-top:8px;padding-top:8px}
+.consumer-ranking .research-hub{border:0;padding:0;margin:12px 0}
+.consumer-ranking .research-hub>summary{font-size:12px;min-height:36px;align-items:center}
+.consumer-ranking .research-hub-heading strong{font-size:12px}
+.consumer-ranking #workspace-refresh{margin-top:8px}
+.consumer-ranking #refresh-results{font-size:12px;padding:7px 10px}
+@media(max-width:480px){
+  body.consumer-ranking main{padding:10px}
+  .consumer-ranking .property-carousel .property-card{flex:0 0 100%;max-width:100%}
+  .consumer-ranking .property-carousel .property-card-content{padding:12px}
+  .consumer-ranking .gallery-counter{font-size:12px}
+}
+.consumer-price-note{font-size:11px;color:var(--muted);font-weight:500;letter-spacing:normal}
+
+/* Shopper sections share the existing card component; each scrolls independently. */
+.consumer-section-list{display:grid;gap:18px;margin-top:8px;min-width:0}
+.consumer-section{min-width:0}
+.consumer-section-title{font-size:17px;letter-spacing:-.025em;line-height:1.25;margin:0;font-weight:740}
+.section-count{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:0}
+.consumer-section-description{font-size:12px;color:var(--muted);margin:3px 0 5px}
+.consumer-section .gallery-controls{margin-top:0;gap:8px}
+.consumer-section .gallery-actions{gap:5px;flex-shrink:0}
+.diagnostic-json{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.4;background:var(--panel);padding:12px;border-radius:8px}

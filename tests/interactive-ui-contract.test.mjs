@@ -59,15 +59,15 @@ test("comparison prioritizes usable width and stacks both properties in narrow h
   assert.match(css, /body\.comparison-mode \.shell > section\[aria-label="Search criteria"\]\{display:none\}/);
 });
 
-test("HL-013 shows editable requirements first and consolidates research behind a single disclosure",()=>{
-  assert.match(src,/let requirementsExpanded = true/);
+test("HL-028 makes editing optional and consolidates research behind a single disclosure",()=>{
+  assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(criteriaDisclosure, heading, countNote, decisionBrief/);
+  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
-  assert.match(src,/researchContents\.append\(researchIntro, investigation, auditPanel, provenanceDisclosure\)/);
+  assert.match(src,/researchContents\.append\(researchStats, researchIntro, decisionBrief, investigation, auditPanel, provenanceDisclosure\)/);
   assert.match(src,/research\.open = researchExpanded/);
   assert.match(src,/Source records found & saved/);
 });
@@ -81,7 +81,7 @@ test("the widget loads an external stylesheet with a single canonical compact la
   assert.match(css,/align-items:flex-start/);
   assert.match(css,/grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,150px\),1fr\)\)/);
   assert.match(src,/groupResearchChecks\(unresolved\)/);
-  assert.match(src,/Research & next steps/);
+  assert.match(src,/Developer diagnostics/);
   assert.match(src,/Source records found & saved/);
 });
 test("evidence and fees use tested pure classifiers rather than repeated regexes in card UI",()=>{
@@ -100,7 +100,7 @@ test("ranked cards render named read-only criterion checklist rows with text and
   assert.match(src,/rankCriterionLabel\(detail\.criterion as RankCriterion\)/);
   assert.match(src,/information\.append\(element\("span", "property-checklist-status", presentation\.label\)\)/);
   assert.doesNotMatch(src,/Listing reports a patio/);
-  assert.match(src,/Evidence & source/);
+  assert.match(src,/Details & sources/);
   assert.doesNotMatch(src,/supportedMust \+ " supported"/);
   for (const state of ["supported","unknown","conflicting","contradicted"])
     assert.ok(css.includes(".property-checklist-row."+state));
@@ -110,18 +110,18 @@ test("recommended cards and briefing use canonical decision projection with expl
   assert.match(src,/const recommended = view \? fromIds\(view\.orders\[activeSort\]/);
   assert.doesNotMatch(src,/const best = recommended\.slice\(0, 2\)/);
   assert.match(src,/view\?\.presentation\?\.headline/);
-  assert.match(src,/activePropertyGroup = response\.decisionView\?\.presentation\?\.defaultGroup/);
-  assert.match(src,/activePropertyGroup=chooseGalleryGroup/);
+  assert.match(src,/activePropertyGroup = "browse"/);
+  assert.match(src,/view\?\.consumer\?\.sections/);
   assert.match(src,/Why not recommended/);
   assert.match(src,/Incomplete source handoff/);
   assert.match(src,/card\.dataset\.propertyId=identity\(result\)/);
-  assert.match(src,/results\.dataset\.cardCount=String\(list\.children\.length\)/);
+  assert.match(src,/results\.dataset\.cardCount=String\(visibleResults\.length\)/);
   assert.match(src,/results\.dataset\.workspaceRevision/);
   assert.match(src,/if\(result\.askingPrice\)/);
-  assert.match(src,/Saved revision .*Refresh to check for changes/);
-  assert.match(src,/full source records.*additional metadata-only leads/);
+  assert.match(src,/results\.dataset\.workspaceRevision/);
+  assert.match(src,/listing records reviewed.*additional leads not evaluated/);
   assert.match(src,/Metadata only · not evaluated/);
-  assert.match(src,/Partial discovery/);
+  assert.match(src,/Search may be incomplete/);
 });
 
 test("explorer preserves all groups and evidence while minimizing technical surface",()=>{
@@ -139,4 +139,28 @@ test("live explorer hides empty geography and inactive sort, removes empty-state
  assert.match(src,/\.\.\.\(recommended\.length\?\[sortControls\]:\[\]\)/);
  assert.match(src,/results\.classList\.remove\("empty"\)/);
  assert.match(css,/#results\.ranked-explorer p\{max-width:none;text-align:left\}/);
+});
+
+test("consumer cards keep explanations out of the primary browse surface",()=>{
+  assert.match(src,/technical\.append\(checklist\)/);
+  assert.match(src,/technical\.append\(line\)/);
+  assert.match(src,/body\.append\(technical, element/);
+  assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
+  assert.match(src,/content\.append\(cardActions,details\)/);
+  assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
+  assert.match(src,/reasonPanel\.open=false/);
+  assert.match(src,/extraFilters\.open=false/);
+  assert.match(css,/consumer-ranking.*property-price/);
+  assert.match(css,/consumer-ranking.*property-card\{flex:0 0 100%/);
+});
+
+test("consumer browse sections independently scroll while original inventory and payload stay inspectable",()=>{
+  for(const label of ["Top Recommendations","Worth a Closer Look","Great Alternatives","If You Stretch Your Budget"])assert.ok(src.includes(label));
+  assert.match(src,/for\(const section of browseSections\)renderGallery/);
+  assert.match(src,/view\?\.consumer\?\.budgetOverages/);
+  assert.match(src,/Response received by HomeLens widget/);
+  assert.match(src,/payloadText\.textContent=JSON\.stringify\(snapshot,null,2\)/);
+  assert.match(src,/All homes & filters/);
+  assert.match(src,/researchExpanded = false/);
+  assert.match(src,/filter\(section=>section.items.length\)/);
 });
