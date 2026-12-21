@@ -217,3 +217,11 @@ all-student school-level ELA/Math DFP to exact NCES FedID/CDS crosswalk; no new
 Public directory and preparation exercised against live government endpoints;
 host retest pending. Google and SchoolDigger remain unimplemented optional
 future providers.
+
+#71 / PR #75 follow-up (0.2.53): split Census geocoding, NCES directory,
+and optional CDE academic lookup into independently injectable adapters;
+composite school discovery supports multiple directory and academic providers
+with source-linked observations, failure isolation and conservative identity.
+Google map links now use a replaceable link strategy. Existing default free
+providers, automatic school trigger and offline behavior unchanged. Additional
+live providers and real host acceptance remain pending.

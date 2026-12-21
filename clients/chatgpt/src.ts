@@ -1400,9 +1400,9 @@ function renderRanking(): void {
         const d=school.distance;
         const miles=schoolDistanceMiles(d);
         item.append(element("strong","",school.name),
-          element("p","helper",school.gradeLevels.join(", ")+" · "+miles.toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+(school.rating?school.rating.value+"/"+school.rating.scale+" · "+school.rating.provider:"Rating unknown")));
+          element("p","helper",school.gradeLevels.join(", ")+" · "+miles.toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+((school.ratingObservations?.length?school.ratingObservations:school.rating?[school.rating]:[]).map(r=>r.value+"/"+r.scale+" · "+r.provider).join(" · ")||"Rating unknown")));
         for(const metric of school.academicPerformance??[])item.append(element("p","helper",metric.subject+" · "+metric.pointsFromProficiency+" points from proficiency · CDE "+metric.year));
-        const sources=[school.source,school.rating?.source,...(school.academicPerformance??[]).map(m=>m.source),d.method==="source-reported"?d.source:d.schoolPoint.source];
+        const sources=[school.source,...(school.directoryObservations??[]).map(o=>o.source),...(school.ratingObservations??[]).map(r=>r.source),school.rating?.source,...(school.academicPerformance??[]).map(m=>m.source),d.method==="source-reported"?d.source:d.schoolPoint.source];
         for(const source of sources.filter((s,i)=>s&&sources.findIndex(x=>x?.url===s.url)===i)){
           if(!source)continue;
           const link=element("a","",source.publisher+" · Source");

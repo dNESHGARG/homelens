@@ -11,7 +11,7 @@ type Level=z.infer<typeof levelSchema>;
 const gradeLevels=z.array(z.enum(["elementary","middle","high"])).min(1).max(3).refine(a=>new Set(a).size===a.length,"Distinct grade levels required");
 const text=z.string().trim().min(1).max(300);
 const point=z.object({latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180),source:sourceSchema}).strict();
-const propertyPoint=z.discriminatedUnion("kind",[
+export const propertyPoint=z.discriminatedUnion("kind",[
   point.extend({kind:z.literal("saved-listing")}).strict(),
   point.extend({kind:z.literal("address-geocoded"),address:text,city:text,state:text,match:z.literal("exact")}).strict()
 ]);
@@ -19,9 +19,15 @@ const distance=z.discriminatedUnion("method",[
   z.object({method:z.literal("source-reported"),miles:z.number().finite().min(0).max(SCHOOL_RADIUS_MILES),source:sourceSchema,description:text}).strict(),
   z.object({method:z.literal("straight-line"),propertyPoint,schoolPoint:point}).strict()
 ]);
+export const schoolRatingSchema=z.object({value:z.number().finite().min(0),scale:z.number().finite().positive().max(100),provider:text,source:sourceSchema}).strict().refine(r=>r.value<=r.scale,"Rating exceeds scale");
+export const schoolAcademicMetricSchema=z.object({subject:z.enum(["ELA","Math"]),year:z.literal(2026),pointsFromProficiency:z.number().finite(),source:sourceSchema}).strict();
+export const schoolDirectoryObservationSchema=z.object({name:text,address:text,gradeLevels,source:sourceSchema,
+  identity:z.object({namespace:text,id:text}).strict().optional(),point:z.object({latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)}).strict()}).strict();
 const school=z.object({name:text,address:text,gradeLevels,source:sourceSchema,
-  academicPerformance:z.array(z.object({subject:z.enum(["ELA","Math"]),year:z.literal(2026),pointsFromProficiency:z.number().finite(),source:sourceSchema}).strict()).max(2).refine(a=>new Set(a.map(m=>m.subject)).size===a.length).optional(),
-  rating:z.object({value:z.number().finite().min(0),scale:z.number().finite().positive().max(100),provider:text,source:sourceSchema}).strict().refine(r=>r.value<=r.scale,"Rating exceeds scale").nullable(),
+  academicPerformance:z.array(schoolAcademicMetricSchema).max(8).optional(),
+  rating:schoolRatingSchema.nullable(),
+  ratingObservations:z.array(schoolRatingSchema).max(12).optional(),
+  directoryObservations:z.array(schoolDirectoryObservationSchema).max(4).optional(),
   distance}).strict();
 const result=z.object({propertyId:text,outcome:z.enum(["found","not-found","source-inaccessible","distance-unavailable"]),
   schools:z.array(school).max(10),note:text.optional(),checkedAt:z.string().datetime()}).strict().refine(r=>
@@ -132,6 +138,13 @@ export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOpe
       seen.add(key);
       if(!task.levels.includes("any")&&!s.gradeLevels.some(l=>task.levels.includes(l)))throw new Error("SCHOOL_RESEARCH_SCOPE: school grade level is outside requested scope.");
       if(schoolDistanceMiles(s.distance)>SCHOOL_RADIUS_MILES)throw new Error("SCHOOL_RESEARCH_SCOPE: school outside three-mile radius.");
+      if(s.directoryObservations?.length){
+        if(s.distance.method!=="straight-line")throw new Error("SCHOOL_RESEARCH_SCOPE: directory observations require address-level distance.");
+        const property=s.distance.propertyPoint;
+        if(s.directoryObservations.some(o=>norm(o.name)!==norm(s.name)||norm(o.address)!==norm(s.address)||
+          schoolDistanceMiles({method:"straight-line",propertyPoint:property,schoolPoint:o.point})>SCHOOL_RADIUS_MILES))
+          throw new Error("SCHOOL_RESEARCH_SCOPE: directory observations must describe the same school address within the radius.");
+      }
       if(s.distance.method==="straight-line"){
         const point=s.distance.propertyPoint;
         const members=input.properties.filter(p=>task.propertyRecordIds.includes(sourceIdentity(p.source)));
@@ -158,9 +171,9 @@ export function schoolResearchSummary(plan:SchoolResearchPlan,maxSchools=Infinit
   for(const t of plan.skipped)if(t.skipReason!=="already investigated")lines.push(t.address+" — lookup skipped: "+t.skipReason+".");
   for(const e of plan.entries.slice(-maxEntries)){
     lines.push(e.address+" — "+(e.origin==="server"?"Server lookup: ":"")+(e.outcome==="found"?"Nearby schools reported":e.outcome==="not-found"?"No qualifying sources found; not proof none exist":e.outcome==="distance-unavailable"?"Address-level distance not established":"Source unavailable")+(e.note?"; "+e.note:"")+"; checked "+e.checkedAt);
-    for(const s of e.schools.slice(0,maxSchools))lines.push("- "+s.name+" ("+s.gradeLevels.join(", ")+"), "+(s.rating?s.rating.value+"/"+s.rating.scale+" ("+s.rating.provider+", "+s.rating.source.url+")":"rating unknown")+
+    for(const s of e.schools.slice(0,maxSchools))lines.push("- "+s.name+" ("+s.gradeLevels.join(", ")+"), "+((s.ratingObservations?.length?s.ratingObservations:s.rating?[s.rating]:[]).map(r=>r.value+"/"+r.scale+" ("+r.provider+", "+r.source.url+")").join(", ")||"rating unknown")+
       (s.academicPerformance?.length?"; "+s.academicPerformance.map(m=>m.subject+" "+m.pointsFromProficiency+" points from proficiency ("+m.year+" CDE, "+m.source.url+")").join(", "):"")+
-      "; "+schoolDistanceMiles(s.distance).toFixed(1)+" mi ("+s.distance.method.replace("-"," ")+"); school source: "+s.source.url+"; distance source: "+(s.distance.method==="source-reported"?s.distance.source.url+" — "+s.distance.description:s.distance.schoolPoint.source.url+"; property point ("+s.distance.propertyPoint.kind+"): "+s.distance.propertyPoint.source.url));
+      "; "+schoolDistanceMiles(s.distance).toFixed(1)+" mi ("+s.distance.method.replace("-"," ")+"); school source: "+s.source.url+(s.directoryObservations?.length?"; directory observations: "+s.directoryObservations.map(o=>o.name+", "+o.address+" ("+o.gradeLevels.join(", ")+", "+o.point.latitude+", "+o.point.longitude+", "+o.source.publisher+", "+o.source.url+")").join("; "):"")+"; distance source: "+(s.distance.method==="source-reported"?s.distance.source.url+" — "+s.distance.description:s.distance.schoolPoint.source.url+"; property point ("+s.distance.propertyPoint.kind+"): "+s.distance.propertyPoint.source.url));
   }
   if(plan.entries.length>maxEntries||plan.entries.some(e=>e.schools.length>maxSchools))lines.push("See the exact saved comparison for every school research outcome and source.");
   return lines.join("\n");

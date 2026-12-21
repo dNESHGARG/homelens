@@ -154,3 +154,19 @@ is optional: absent/corrupt data means directory-only results. Schools with both
 CDE measures appear first by the lower subject DFP, then distance. Those
 measures are not a 1–10 rating. Coverage/assignment/enrollment are not guaranteed.
 No provider keys or paid Google/SchoolDigger plans required.
+
+#### Provider composition
+
+School research is assembled in `packages/providers/src/public-schools.ts`.
+`Geocoder`, `SchoolDirectoryProvider` and `SchoolAcademicProvider` are
+independent injected contracts. A new adapter can be added to the configured
+array without modifying the MCP tools, ranking logic or widget. Geocoders
+are ordered fallbacks (saved listing coordinates take precedence); directories
+are queried concurrently and merged conservatively by exact school name/address.
+Academic adapters receive source-attributed directory identities in a batch.
+Ratings retain their original scales and provenance; no blended rating.
+A provider failure or truncated result marks coverage incomplete, not zero schools.
+The widget's external map links also use an injectable `MapLinkProvider`;
+Google Maps links are not a Google Maps API integration. Route/tiles services
+are not implemented. Any new external provider requires its own licensing,
+timeouts, quotas and credentials review before enabling it.

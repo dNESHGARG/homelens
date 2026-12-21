@@ -15,6 +15,8 @@ export function plotLocations<T extends {latitude:number;longitude:number}>(poin
   const scale=Math.max(.002,latMax-latMin,lngMax-lngMin);
   return points.map(p=>({...p,x:50+(p.longitude-(lngMin+lngMax)/2)/scale*78,y:50-(p.latitude-(latMin+latMax)/2)/scale*78}));
 }
-export function locationLookupUrl(address:string,city:string,state:string):string {
-  return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent([address,city,state,"USA"].filter(Boolean).join(", "));
+export interface MapLinkProvider { locationUrl(query:string):string }
+export const googleMapsLinks:MapLinkProvider={locationUrl:query=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(query)};
+export function locationLookupUrl(address:string,city:string,state:string,provider:MapLinkProvider=googleMapsLinks):string {
+  return provider.locationUrl([address,city,state,"USA"].filter(Boolean).join(", "));
 }

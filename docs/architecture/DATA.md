@@ -81,3 +81,37 @@ The immutable canonical workspace preserves raw observations. The pure category-
 
 ## Approved source-independent target (HL-021–026)
 [Ingestion architecture](INGESTION.md) supersedes the assumption that caller-selected structured claims suffice as the only input surface. Current supplied-record compatibility remains; future raw evidence is explicitly submitted and rights-cleared, then extracted/normalized with provenance. Raw source identity, physical property/unit identity and listing-event identity are distinct. Reconciliation must operate at correct scope before ranking, preserving all attributed observations and unknowns. Source counts are not home counts. No ambient web access, automatic provider integration or durable raw-data storage.
+
+## Composable location and school research (HL-031)
+
+The server composition root uses `createPublicSchoolProvider`, which wires
+the Census `Geocoder`, NCES `SchoolDirectoryProvider`, and optional CDE
+`SchoolAcademicProvider` into `createSchoolLookup`. The generic geocoding
+contract can also be reused by future map or routing features; it has no
+school-specific inputs. Each capability accepts up to four distinct adapters.
+No specific paid vendor is required.
+
+- Geocoding: exact saved coordinates first, then ordered exact-address adapters;
+  stop at the first accepted match. Never average coordinates.
+- School discovery: parallel directory calls; validate record geometry and grade,
+  cap each response at 200 records, group only matching normalized school
+  name/address, preserve each retained source observation; provider-local IDs
+  are not universal IDs. A group with conflicting IDs in the same namespace
+  does not receive academic joins. A disputed radius boundary is not a match.
+- Academic: separate batch adapter per provider over source-linked school
+  identities. Keep individual ratings and 2026 CDE metrics; never normalize
+  incompatible scales to a single score. CDE sorting requires agreeing values
+  for both subjects; grades and proximity use the first retained directory
+  observation, not averaged geometry. Ten result schools per property;
+  bounded evidence caps are disclosed as incomplete coverage.
+- Failure isolation: directory or academic errors are partial outcomes;
+  no surviving results with incomplete coverage is not proof of absence.
+  Existing five-property/50-per-day limits remain property limits. Each newly
+  enabled external adapter must implement its own vendor-specific request,
+  cost, timeout and retention constraints.
+- Widget map links accept a small separate `MapLinkProvider` abstraction;
+  Google is the default outbound link, not a billable API. Route, tile and
+  travel-time adapter implementation is deferred until that feature exists.
+
+No provider changes listing facts, ranking, or school assignment/enrollment.
+All replay and report paths remain network-free.
