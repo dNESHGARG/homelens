@@ -6,8 +6,8 @@ type Observation = {label:string;value:unknown;originalValue?:unknown;qualifier:
 const stop=new Set(["at","least","the","a","an","with","in","and","or","of","to","good","must","have","for","under","over","near","close","preferably","prefer","minimum"]);
 // Recognize common label spellings without changing the original observation.
 const schoolRatingLabels=new Set(["greatschools","greatschoolsrating","schoolrating","elementaryschoolrating"]);
-const schoolNameLabels=new Set(["assignedschool","assignedelementaryschool","schoolassignment","schoolassignmentanddistance","elementaryschool","schoolname","nearbyschool","nearbyelementaryschool"]);
-const schoolDetailLabels=new Set(["schooldistance","elementaryschooldistance","schoolgrades","elementaryschoolgrades","gradelevels"]);
+const schoolNameLabels=new Set(["assignedschool","assignedelementaryschool","schoolassignment","schoolassignmentanddistance","elementaryschool","schoolname","nearbyschool","nearbyelementaryschool","nearbyelementary","schools"]);
+const schoolDetailLabels=new Set(["schooldistance","elementaryschooldistance","schoolgrades","elementaryschoolgrades","gradelevels","schoolmiles","schooldistanceinmiles"]);
 function snapshotKey(o:Observation):string|null {
   const s=o.source;
   if(!s||typeof s!=="object")return null;
@@ -36,25 +36,28 @@ function tokens(value:string) {
 const outdoor=new Set(["garden","yard","landscaping","landscaped"]);
 const direction=new Set(["front","back"]);
 const hits=(a:Set<string>,b:Set<string>)=>[...a].filter(t=>b.has(t));
+/** Dedicated fact presentation without needing a school search criterion. */
+export function schoolObservationIndices(claims:readonly Observation[]) {
+  const schoolSnapshots=new Set(claims.filter(c=>schoolNameLabels.has(semanticKey(c.label))&&c.qualifier==="reported"&&typeof c.value==="string"&&c.value.trim())
+    .map(snapshotKey).filter((k):k is string=>k!==null));
+  const ratingSnapshots=new Set(claims.filter(c=>schoolRatingLabels.has(semanticKey(c.label))||genericRating(c)).map(snapshotKey));
+  for(const k of schoolSnapshots)if(!ratingSnapshots.has(k))schoolSnapshots.delete(k);
+  return claims.flatMap((c,i)=>schoolRatingLabels.has(semanticKey(c.label))||schoolNameLabels.has(semanticKey(c.label))||schoolDetailLabels.has(semanticKey(c.label))||contextualSchoolField(c,schoolSnapshots)?[i]:[]);
+}
 export function relatedObservationIndices(target:string,claims:readonly Observation[]) {
   const terms=tokens(target);
   const requestedDirections=hits(terms,direction);
   const isOutdoor=hits(terms,outdoor).length>0;
   const houseType=[...terms].every(t=>["house","single","multi","multiple","family","home","residence"].includes(t))&&terms.size>0;
   const schoolSearch=terms.has("school");
-  const schoolSnapshots=new Set(claims.filter(c=>schoolNameLabels.has(semanticKey(c.label))&&c.qualifier==="reported"&&typeof c.value==="string"&&c.value.trim())
-    .map(snapshotKey).filter((k):k is string=>k!==null));
-  // Require an explicit rating observation in the same snapshot before
-  // surfacing otherwise ambiguous grade and distance labels.
-  const ratingSnapshots=new Set(claims.filter(c=>schoolRatingLabels.has(semanticKey(c.label))||genericRating(c)).map(snapshotKey));
-  for(const k of schoolSnapshots)if(!ratingSnapshots.has(k))schoolSnapshots.delete(k);
+  const schoolIndices=new Set(schoolObservationIndices(claims));
   return claims.flatMap((claim,index)=>{
     const label=tokens(claim.label);
     const value=tokens(String(claim.originalValue??claim.value));
     const all=new Set([...label,...value]);
     const contentTerms=new Set([...terms].filter(t=>!direction.has(t)));
     const direct=hits(contentTerms,all);
-    const schoolRelated=schoolSearch&&(schoolRatingLabels.has(semanticKey(claim.label))||schoolNameLabels.has(semanticKey(claim.label))||schoolDetailLabels.has(semanticKey(claim.label))||contextualSchoolField(claim,schoolSnapshots));
+    const schoolRelated=schoolSearch&&schoolIndices.has(index);
     const typeRelated=houseType&&reportedPropertyClassification(claim)!==undefined;
     const localizedIrrigation=isOutdoor&&requestedDirections.length>0&&requestedDirections.some(t=>all.has(t))&&/\b(?:sprinklers?|irrigation)\b/i.test(String(claim.originalValue??claim.value));
     const outdoorRelated=isOutdoor&&(hits(all,outdoor).length>0||/^(outdoor|outdoor features|outdoor details|outdoor space|exterior features)$/i.test(claim.label.trim()));

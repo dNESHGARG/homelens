@@ -27,6 +27,14 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
   const coverageLines=["","## Discovery coverage","Workspace phase: "+s.workspace.phase+". Market coverage unknown.",
     ...(s.workspace.discoveryLimitation?["Caller-reported limitations and handoff gaps: "+mdCell(s.workspace.discoveryLimitation)]:[]),
     "Unstructured limitations are not reconciled listing-status evidence. Missing source records cannot be evaluated."];
+  const derivedLines=["","## Derived geographic reference information","Not submitted listing facts. Geography derives from reported locality, not independently verified addresses."];
+  for(const property of s.textPresentation.properties){
+    const derivations=property.criteria.flatMap(c=>c.geographicDerivations);
+    if(!property.cityDistance&&!derivations.length)continue;
+    derivedLines.push("- "+mdCell([property.address,property.city,property.state].filter(Boolean).join(", "))+": "+
+      [property.cityDistance?property.cityDistance.miles+" mi to "+property.cityDistance.to+" ("+property.cityDistance.method+"; "+property.cityDistance.reference+")":null,
+        ...derivations.map(d=>d.detail+" ("+d.source.url+")")].filter(Boolean).map(mdCell).join("; "));
+  }
   const evidenceLines=["","## Retained source observations","All retained observations, including facts not interpreted by HomeLens. Source reports only; the exact accepted argument archive is available separately."];
   for(const property of s.textPresentation.properties){
     evidenceLines.push("","### "+mdCell([property.address,property.city,property.state].filter(Boolean).join(", ")),
@@ -38,7 +46,7 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
     if(!property.observations.length)evidenceLines.push("| — | No retained observations | — | — | — | — |");
   }
   const markdown=["# HomeLens comparison — revision "+s.workspace.revision,
-    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...evidenceLines].join("\n");
+    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...(derivedLines.length>3?derivedLines:[]),...evidenceLines].join("\n");
   const report={filename:"HomeLens-"+s.workspace.sessionId+"-revision-"+s.workspace.revision+".md",
     uri:"homelens://workspace/"+s.workspace.sessionId+"/"+s.workspace.revision+"/comparison.md",mimeType:"text/markdown",
     bytes:Buffer.byteLength(markdown,"utf8"),sha256:createHash("sha256").update(markdown,"utf8").digest("hex"),revision:s.workspace.revision,

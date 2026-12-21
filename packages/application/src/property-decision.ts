@@ -149,14 +149,14 @@ export function evaluatePropertyDecision(
           const conflict=groupConflict||current.some(r=>r.qualifier==="conflicting")||positive&&negative;
           const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&typeof r.value==="boolean").map(r=>({
             criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
-            explanation:"Listing-reported evidence: "+r.sourceText,
+            explanation:(r.derivation==="geographic-reference"?"Geographic reference: ":"Listing-reported evidence: ")+r.sourceText,
             source:{provider:r.source.provider,reference:r.source.recordId,observedAt:r.source.observedAt}
           }));
           if(!conflict)evidence.push(...observations);
           details.push({criterion,status:conflict?"conflicting":positive?"verified":negative?"contradicted":"unknown",
             reportStatus:conflict?"conflicting-reports":positive?"source-reported-support":negative?"source-reported-refutation":"descriptive-report",
             featureReports:reports,evidence:observations,explanation:conflict?"Conflicting attributed criterion assessments":positive?
-              "Listing reports this requirement; confirm during an on-site visit":negative?"Listing evidence contradicts this requirement":"Source evidence does not establish the entire requirement",
+              (current.some(r=>r.derivation==="geographic-reference")?"Regional membership derived from reported locality; property address not independently verified":"Listing reports this requirement; confirm during an on-site visit"):negative?"Listing evidence contradicts this requirement":"Source evidence does not establish the entire requirement",
             ...(conflict||!positive&&!negative?{nextAction:conflict?"Reconcile attributed evidence":"Collect evidence for the complete requirement"}:{})});
           continue;
         }

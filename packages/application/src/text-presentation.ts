@@ -1,9 +1,10 @@
+import { approximateCityDistance } from "../../data/src/place-reference.ts";
 import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { claimSemantic, reportedPropertyClassification } from "./claim-semantics.ts";
 import { proximityPreferenceAnchor } from "./search-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
-import { relatedObservationIndices, matchesNamedScope } from "./criterion-evidence.ts";
+import { relatedObservationIndices, matchesNamedScope, schoolObservationIndices } from "./criterion-evidence.ts";
 import { purchaseBudgetDifference, groupComparisonEvidence, evidenceGroupPreview } from "./comparison-insights.ts";
 
 type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredContent"];
@@ -13,14 +14,18 @@ const clean = (s:unknown) => String(s).replace(/[\r\n\t]+/g," ").trim();
 function buildModel(s:Snapshot,discoveryLimitation?:string) {
   const byId=new Map(s.properties.map(p=>[sourceIdentity(p.source),p]));
   const resultById=new Map(s.propertyResults.map(r=>[decisionIdentity(r),r]));
+  const geo=s.searchContext?.geography;
+  const preferenceAnchor=geo!==null&&!geo?.anchor?proximityPreferenceAnchor(s.criteria):null;
+  const anchor=geo?.anchor??preferenceAnchor;
   const rows=s.decisionView.browse.flatMap(section=>section.ids.map(id=>{
     const r=resultById.get(id)!;
     const members=r.canonicalProperty.sourceRecordIds.map(key=>byId.get(key)!);
     const claims=members.flatMap(p=>p.dossier?.claims??[]);
     const representative=byId.get(r.canonicalProperty.representativeSourceId)!;
-    const geo=s.searchContext?.geography;
+
     const location=[representative.city,representative.state].filter(Boolean).join(", ");
-    return {id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
+    const cityDistance=anchor?approximateCityDistance(representative.city,representative.state,anchor,members):null;
+    return {cityDistance,schoolIndices:schoolObservationIndices(claims),id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
       possibleDuplicate:r.canonicalProperty.possibleDuplicate===true,supplementalEvidence:r.canonicalProperty.supplementalEvidence===true,source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
       reportedPropertyTypes:[...new Set((representative.dossier?.claims??[]).filter(c=>c.qualifier==="reported"||c.qualifier==="conflicting").flatMap(c=>{
         const type=reportedPropertyClassification(c);return type?[type+(c.qualifier==="conflicting"?" (conflicting)":"")]:[];
@@ -29,6 +34,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
         normalizedValue:c.value,semantic:claimSemantic(c),units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
       criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
         status:c.status,partialEvidence:r.partialEvidence.find(l=>l.criterionId===c.criterion.id)??null,explanation:c.explanation,caveat:c.caveat??null,
+        geographicDerivations:(c.featureReports??[]).filter(r=>r.derivation==="geographic-reference").map(r=>({detail:r.sourceText,source:r.source})),
         derivedObservationIds:(c.featureReports??[]).flatMap(r=>r.derivedFromObservationId?[r.derivedFromObservationId]:[]),
         relatedObservationIndices:relatedObservationIndices(c.criterion.userText+" "+c.criterion.target,claims),
         locationContext:c.criterion.field==="qualitative"&&location&&
@@ -36,9 +42,6 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
           ?{label:"Reported location",value:location,source:representative.source}:null})),
       sourceRecords:members.map(p=>({address:p.address,source:p.source}))};
   }));
-  const geo=s.searchContext?.geography;
-  const preferenceAnchor=geo!==null&&!geo?.anchor?proximityPreferenceAnchor(s.criteria):null;
-  const anchor=geo?.anchor??preferenceAnchor;
   const defaultDiscoveryRadius=anchor&&geo?.radius===undefined&&geo?.commute===undefined
     ?{distance:30,unit:"mi" as const,anchor,origin:"default" as const}:null;
   const comparisonColumns=s.criteria.filter(c=>c.importance!=="open"&&(c.field==="qualitative"||c.field==="viewDescription")).map(c=>({id:c.id,label:c.userText,importance:c.importance}));
@@ -70,7 +73,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
         combined.evidence.length?" (main)":"";
       return Number(primary).toLocaleString("en-US")+label;
     };
-    return {id:p.id,address:[p.address,p.city,p.state].filter(Boolean).join(", "),source:p.source,
+    return {cityDistance:p.cityDistance,schoolFacts:evidenceGroupPreview(groupComparisonEvidence(p.observations,p.schoolIndices,true))||"—",id:p.id,address:[p.address,p.city,p.state].filter(Boolean).join(", "),source:p.source,
       possibleDuplicate:p.possibleDuplicate,supplementalEvidence:p.supplementalEvidence,sourceRecordCount:p.sourceRecords.length,section:section.label,marketStatus:p.marketStatus,price:formatPrice(p.askingPrice),propertyType:p.reportedPropertyTypes.join("; ")||"—",
       bedrooms:dimensions("bedrooms",p.dwelling.combinedBedrooms),bathrooms:dimensions("bathrooms",p.dwelling.combinedBathrooms),
       area:dimensions("squareFeet",p.dwelling.combinedArea),budgetDifferences:p.budgetDifferences,criterionComparison:comparisonColumns.map(column=>{
@@ -87,7 +90,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
           locationContext:criterion.locationContext,fullPreview:!!groupedPreview,evidenceGroups,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
       }),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
   });
-  const model={criteria:s.criteria,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,budgetColumns,defaultDiscoveryRadius,preferenceAnchor,
+  const model={criteria:s.criteria,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,budgetColumns,defaultDiscoveryRadius,preferenceAnchor,anchor,
     discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
     unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
   return model;
@@ -116,11 +119,11 @@ export function buildTextPresentation(s:Snapshot,discoveryLimitation?:string) {
 /** One compact table, consumed verbatim by text and the explicit comparison view. */
 function buildCompactComparison(model:Model) {
   const columns=["Address","Asking price","Beds","Baths","Living area (sq ft unless noted)","Market status","Decision group","Must-haves supported","Records","Reported property type",
-    ...model.budgetColumns.map(c=>"Budget difference — "+clean(c.label)),...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
+    "Reported school information",...(model.anchor?["Approx. city distance to "+clean(model.anchor)+" (straight-line mi)"]:[]),...model.budgetColumns.map(c=>"Budget difference — "+clean(c.label)),...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
   const rows=model.inventory.map(p=>({id:p.id,sourceUrl:p.source.url,cells:
-    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount)+(p.supplementalEvidence?" (supplemental evidence; identity unresolved)":p.possibleDuplicate?" (possible duplicate; identity unresolved)":""),p.propertyType,...model.budgetColumns.map(c=>budgetLabel(p.budgetDifferences.find(b=>b.criterionId===c.id)??null)),...p.criterionComparison.map(relatedSummary)]}));
+    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount)+(p.supplementalEvidence?" (supplemental evidence; identity unresolved)":p.possibleDuplicate?" (possible duplicate; identity unresolved)":""),p.propertyType,p.schoolFacts,...(model.anchor?[p.cityDistance?(p.cityDistance.miles===0?"Same city reference point":p.cityDistance.miles+" mi"):"—"]:[]),...model.budgetColumns.map(c=>budgetLabel(p.budgetDifferences.find(b=>b.criterionId===c.id)??null)),...p.criterionComparison.map(relatedSummary)]}));
   const notes=[model.inventory.length+" property entries from "+model.retainedSourceRecords+" saved listing records, including the featured homes. Grouped source records may describe the same property; unresolved identities may still overlap. — means not established. Reported listing facts, not independently verified.",
-    "Related evidence is not criterion support; school names, assignments, ratings and distances are separate source reports, not confirmed enrollment or necessarily linked to each other. Shortened cells refer to full retained observations. Budget differences use the exact evaluated purchase maximum and reported USD asking price; not affordability or total costs."];
+    "Related evidence is not criterion support; school names, assignments, ratings and distances are separate source reports, not confirmed enrollment or necessarily linked to each other. City distances use US Census 2025 place internal points (USGS GNIS populated-place point for San Francisco), not addresses, road routes or commute times; unknown or ambiguous localities remain blank. Zero means the same reference point. Regional support may be derived from reported locality; it is not address verification. Shortened cells refer to full retained observations. Budget differences use the exact evaluated purchase maximum and reported USD asking price; not affordability or total costs."];
   const markdown=["All saved properties — compact comparison (debug)",...notes,
     "| "+columns.map(cell).join(" | ")+" |",
     "|"+columns.map(()=>" --- |").join(""),
@@ -157,6 +160,8 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
       const p=model.properties.find(r=>r.id===id)!;
       lines.push("",clean(p.address)+", "+clean(p.city)+", "+clean(p.state)+" — "+formatPrice(p.askingPrice)+" · "+marketLabel(p.marketStatus));
       lines.push("Listing source: "+p.source.url);
+      if(p.cityDistance)lines.push("Approximate city proximity: "+p.cityDistance.miles+" mi from "+p.cityDistance.from+" to "+p.cityDistance.to+" (straight-line city reference points, not commute; "+p.cityDistance.reference+").");
+      for(const c of p.criteria.filter(c=>c.status==="verified"&&c.explanation.startsWith("Regional membership")))lines.push("- "+clean(c.label)+": "+clean(c.explanation),...c.geographicDerivations.map(d=>clean(d.detail)+" ("+d.source.url+")"));
       if(p.supplementalEvidence)lines.push("Same-address supplemental evidence grouped for comparison only; property identity unresolved. Fit uses the active listing record only. Supplemental source: "+p.sourceRecords.filter(r=>r.source.url!==p.source.url).map(r=>r.source.url).join("; "));
       else if(p.possibleDuplicate)lines.push("Possible duplicate listing records grouped for comparison only; property identity unresolved. Fit uses one source record, not combined evidence. Other listing source: "+p.sourceRecords.filter(r=>r.source.url!==p.source.url).map(r=>r.source.url).join("; "));
       for(const b of p.budgetDifferences)lines.push("Budget: "+budgetLabel(b)+" ("+usd(b.maximum)+" evaluated limit).");

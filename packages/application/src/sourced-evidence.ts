@@ -1,3 +1,4 @@
+import { geographicPlace, regionReferenceUrl } from "../../data/src/place-reference.ts";
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
@@ -270,6 +271,26 @@ function objectiveLocationReports(input:SourcedEvidenceInput["properties"][numbe
         derivedFromObservationId:o.observationId,sourceText:"Derived from reported location classification: "+o.label+" = "+String(o.value),
         source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
 }
+// Positive-only regional membership based on source-reported locality, not search scope.
+function geographicReferenceReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const place=geographicPlace(input.city,input.state,related);
+  if(!place?.bayArea)return [];
+  const norm=(v:string)=>v.trim().toLowerCase().replace(/\s+/g," ");
+  const members=[input,...related];
+  // Explicit source statements take precedence, even when conflicting.
+  const explicit=members.some(p=>(p.dossier?.claims??[]).some(o=>
+    /^(?:property |geographic )?region$|^(?:city|state|county)$/i.test(o.label.trim())));
+  if(explicit)return [];
+  return criteria.filter(c=>c.field==="qualitative"&&norm(c.userText)===norm(c.target)&&
+    ["northern california","san francisco bay area","bay area"].includes(norm(c.target))&&
+    !members.some(p=>(p.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c))))
+    .map(c=>({key:criterionAssessmentKey(c),label:"Geographic reference",value:true,qualifier:"reported",
+      sameRecordStructured:true,derivation:"geographic-reference",
+      sourceText:"Listing-reported locality "+place.name+", "+place.state+" matches Census place "+place.geoid+
+        "; 2020 county membership is within the nine-county Bay Area in Northern California. Address itself is not independently verified.",
+      source:{provider:"HomeLens derivation (US Census / ABAG)",recordId:place.geoid,observedAt:input.source.observedAt,url:regionReferenceUrl}}));
+}
 function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:readonly PropertyCriterion[]=[],
   related:readonly SourcedEvidenceInput["properties"][number][]=[]): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
@@ -280,7 +301,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:re
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       return [{key:assessmentKey(c.assessment),label:c.label,value:c.assessment.polarity==="unknown"?"unknown":c.assessment.polarity==="supports",
         qualifier:c.qualifier,sourceText:c.sourceText,sameRecordStructured:true,

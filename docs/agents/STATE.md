@@ -191,3 +191,8 @@ and after changing c5/c6/c7 to prefer, with 0 recommended in both: remaining
 mandatory evidence (including broad region) is still unresolved. Do not
 claim geography support or new discovery. #71 tracks approximate city-level
 proximity and dedicated school fact presentation.
+
+#71 first slice (0.2.50): offline nationwide locality reference points, positive-only
+Bay Area regional membership, and independent school information in the canonical
+comparison. No new searches, no school assignment inference; #71 nearby-school
+enrichment and on-demand expansion still pending.
