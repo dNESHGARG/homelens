@@ -202,3 +202,18 @@ existing workspace, initial top-five plan, high-rating skip, explicit expansion,
 revisioned attributed findings and independent widget/report panel. Host does
 the actual authorized lookup; offline tests simulate source facts, not live
 search or enrollment. No server-side external data dependency.
+
+#71 / PR #75 follow-up (0.2.52): MCP server owns bounded initial nearby-school
+lookup via public Census geocoder and NCES EDGE 2024–25. Checks skip high relevant
+listed ratings, use attributed listing coordinates or exact-address/locality
+Census match (estimated address-range coordinates), and record every attempted
+outcome in a separate revision without rewriting the accepted input archive.
+Explicit check_nearby_schools tool and widget button expand saved candidates.
+No lookup on read, export, criteria-only edits, offline replay or initial
+skipSchoolResearch=true. A shared process-local cap of 50 property attempts per
+UTC day limits calls. California optional data preparation joins 2026 CDE
+all-student school-level ELA/Math DFP to exact NCES FedID/CDS crosswalk; no new
+1–10 scores and no inference of assignment. Local dataset not committed.
+Public directory and preparation exercised against live government endpoints;
+host retest pending. Google and SchoolDigger remain unimplemented optional
+future providers.

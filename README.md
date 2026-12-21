@@ -126,3 +126,31 @@ This creates a new in-memory revision using the actual refinement tool; it
 does not rewrite the capture or perform discovery. The original JSON tab
 remains revision 1, and the comparison, widget and report reflect the
 refined revision. The command fails on unknown or duplicate IDs.
+
+### Free nearby-school enrichment (US)
+
+The running MCP server automatically checks up to five promising saved homes
+when relevant listing-reported school information is missing or below the
+screening threshold (8/10 unless explicitly higher). US Census Geocoder
+(address-range estimates) and NCES EDGE public school locations require no API
+key. Distances are straight-line estimates, not routes or enrollment evidence.
+School source failures do not invalidate the saved search. Read/export/offline
+replay never call providers. Set `HOMELENS_PUBLIC_SCHOOLS=off` to disable
+external requests, or submit `skipSchoolResearch:true` for a no-research search.
+
+Optional free California academic indicators (run once, then start/restart MCP):
+
+```sh
+npm run schools:prepare-ca
+npm run dev
+```
+
+This downloads public CDE 2026 ELA and Mathematics indicator files and the
+official CDE 2025–26 school identity crosswalk. Only school-level all-student
+distance-from-proficiency and exact school IDs are retained; no demographics.
+The generated `.homelens-data/ca-school-academics.json` is ignored by Git.
+Override the file path with `HOMELENS_CA_ACADEMICS_PATH`. The academic snapshot
+is optional: absent/corrupt data means directory-only results. Schools with both
+CDE measures appear first by the lower subject DFP, then distance. Those
+measures are not a 1–10 rating. Coverage/assignment/enrollment are not guaranteed.
+No provider keys or paid Google/SchoolDigger plans required.

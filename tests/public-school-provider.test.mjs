@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createPublicSchoolProvider} from "../packages/providers/src/public-schools.ts";
+import {createSchoolEnrichment} from "../apps/mcp-server/src/school-enrichment.ts";
+import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
+import {InMemoryTransport} from "@modelcontextprotocol/server";
+import {Client} from "@modelcontextprotocol/client";
+const time="2026-12-21T00:00:00Z";
+const source={publisher:"fixture",recordId:"fixture",url:"https://example.org",observedAt:time};
+const task={propertyId:"test",address:"100 Fixture Rd, Concord, CA",streetAddress:"100 Fixture Rd",city:"Concord",state:"CA",levels:["elementary"],propertyRecordIds:[]};
+const census={result:{addressMatches:[{matchedAddress:"100 FIXTURE ROAD, CONCORD, CA, 94520",addressComponents:{city:"CONCORD",state:"CA"},coordinates:{x:-122,y:37}}]}};
+const feature=(id,y=37.01,lo="KG",hi="05",status="1")=>({attributes:{NCESSCH:id,SCH_NAME:"Fixture "+id,LSTREET1:"School Street",LCITY:"Concord",LSTATE:"CA",LZIP:"94520",GSLO:lo,GSHI:hi,STATUS:status},geometry:{x:-122,y}});
+const json=value=>new Response(JSON.stringify(value));
+test("Census and NCES lookups validate address and grade, deduplicate, reject distant and inactive schools; no invented rating",async()=>{
+ const calls=[];const provider=createPublicSchoolProvider(async url=>{calls.push(new URL(url));return json(calls.length===1?census:{features:[feature("near"),feature("near"),feature("far",38),feature("high",37.01,"09","12"),feature("closed",37.01,"KG","05","2")]});},()=>time);
+ const r=await provider(task);assert.equal(r.outcome,"found");assert.equal(r.schools.length,1);assert.equal(r.schools[0].rating,null);assert.equal(r.schools[0].source.recordId,"near");assert.equal(r.schools[0].distance.propertyPoint.kind,"address-geocoded");
+ assert.equal(calls[1].searchParams.get("distance"),"4828.032");assert.match(r.note,/academic ratings unavailable/);
+});
+test("address failure, conflicting geometry, and provider error are explicit; exact saved coordinates skip Census",async()=>{
+ let count=0;const provider=createPublicSchoolProvider(async url=>{count++;return json(url.includes("census")?{result:{addressMatches:[]}}:{features:[feature("near")]});},()=>time);
+ assert.equal((await provider(task)).outcome,"distance-unavailable");assert.equal(count,1);
+ assert.equal((await provider({...task,coordinateConflict:true})).outcome,"distance-unavailable");assert.equal(count,1);
+ const result=await provider({...task,propertyPoint:{kind:"saved-listing",source,latitude:37,longitude:-122}});assert.equal(count,2);assert.equal(result.outcome,"found");
+ const error=await createPublicSchoolProvider(async()=>new Response("unavailable",{status:503}),()=>time)(task);assert.equal(error.outcome,"source-inaccessible");
+});
+const must={id:"beds",field:"bedrooms",comparison:"at-least",threshold:3,userText:"3 bedrooms",target:"3 bedrooms",importance:"must"};
+const schools={id:"school",field:"qualitative",comparison:"requires-verification",userText:"good elementary schools",target:"good elementary schools",importance:"prefer"};
+const listing=(i,rating)=>({address:(100+i)+" Fixture Rd",city:"Concord",state:"CA",source:{...source,recordId:"listing-"+i,url:source.url+"/"+i},facts:[{label:"Status",value:"For sale"},{label:"Beds",value:3},{label:"Asking price",value:1000000},...(rating?[{label:"Assigned elementary school",value:"Fixture Elementary"},{label:"School rating",value:rating}]:[])]});
+test("real MCP execution automatically enriches once then expands explicitly; reads, export, criteria-only edit and skip flag do not call provider",async()=>{
+ const calls=[];const service=createSchoolEnrichment(async t=>{calls.push(t);return {propertyId:t.propertyId,outcome:"source-inaccessible",schools:[],checkedAt:time,note:"Synthetic provider failure"};},50,()=>time);
+ const server=createHomeLensServer(service),client=new Client({name:"school-test",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r;};
+ try{
+  const input={criteria:[must,schools],listings:[listing(0,"9/10"),listing(1,"3/10"),...Array.from({length:6},(_,i)=>listing(i+2))],reviewedAt:time};
+  const first=await call("submit_discovered_homes",input),s=first.structuredContent;
+  assert.equal(s.workspace.revision,2);assert.equal(calls.length,4);assert.equal(s.schoolResearch.entries.length,4);assert.ok(s.schoolResearch.entries.every(e=>e.origin==="server"));assert.ok(calls.some(t=>t.address.includes("101 Fixture")));assert.ok(!calls.some(t=>t.address.includes("100 Fixture")));assert.doesNotMatch(first.content[0].text,/NEARBY SCHOOL LOOKUP/);
+  const id={sessionId:s.workspace.sessionId,expectedRevision:2};await call("get_home_workspace",{sessionId:id.sessionId});const report=await call("get_home_comparison",id);assert.match(report.structuredContent.markdown,/Server lookup/);assert.equal(calls.length,4);
+  const debug=await call("get_home_input_debug",id);assert.deepEqual(debug.structuredContent.archive[0].arguments,input);assert.equal(debug.structuredContent.archive.length,1);
+  const refined=await call("refine_home_workspace",{...id,operations:[{type:"set-importance",criterionId:"school",importance:"must"}]});assert.equal(calls.length,4);
+  const expanded=await call("check_nearby_schools",{...id,expectedRevision:refined.structuredContent.workspace.revision});assert.equal(calls.length,7);assert.deepEqual(expanded.structuredContent.properties,s.properties);
+  const skipped=await call("submit_discovered_homes",{...input,skipSchoolResearch:true});assert.equal(skipped.structuredContent.workspace.revision,1);assert.equal(calls.length,7);
+  await call("submit_discovered_homes",{...input,criteria:[must]});assert.equal(calls.length,7);
+ }finally{await client.close();await server.close();}
+});
+import {parseCaliforniaMetric,joinCaliforniaAcademics} from "../packages/providers/src/california-school-academics.ts";
+test("California academic data joins only exact unambiguous school IDs and all-student school-level measurements; ranks both subjects without converting to a 10-point score",async()=>{
+ const header="cds\trtype\tstudentgroup\tcurrstatus\tindicator\treportingyear";
+ const one="01100170112607",two="01100170123968",three="01100170123456";
+ const file=(subject,rows)=>[header,...rows.map(([id,type,group,dfp])=>[id,type,group,dfp,subject,"2026"].join("\t"))].join("\n");
+ const ela=parseCaliforniaMetric(file("ELA",[[one,"S","AA","-5"],[two,"S","AA","32"],[three,"S","AA","9"],[one,"S","EL","99"],[one,"D","AA","99"]]),"ELA");
+ const math=parseCaliforniaMetric(file("MATH",[[one,"S","AA","8"],[two,"S","AA","18"],[three,"S","AA",""]]),"Math");
+ const ids=["060161410947","060169112844","060169112845"];
+ const compiled=joinCaliforniaAcademics(ids.map((FedID,i)=>({FedID,CDSCode:[one,two,three][i]})),ela,math,time);
+ const provider=createPublicSchoolProvider(async()=>json({features:[feature(ids[0],37.001),feature(ids[1],37.02),feature(ids[2],37.003)]}),()=>time,compiled);
+ const results=await provider({...task,propertyPoint:{kind:"saved-listing",source,latitude:37,longitude:-122}});
+ assert.equal(results.schools[0].source.recordId,ids[1]);assert.equal(results.schools[0].rating,null);
+ assert.deepEqual(results.schools[0].academicPerformance.map(m=>m.pointsFromProficiency),[32,18]);
+ assert.equal(results.schools[2].academicPerformance.length,1);
+});

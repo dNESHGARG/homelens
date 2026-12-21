@@ -20,6 +20,7 @@ const distance=z.discriminatedUnion("method",[
   z.object({method:z.literal("straight-line"),propertyPoint,schoolPoint:point}).strict()
 ]);
 const school=z.object({name:text,address:text,gradeLevels,source:sourceSchema,
+  academicPerformance:z.array(z.object({subject:z.enum(["ELA","Math"]),year:z.literal(2026),pointsFromProficiency:z.number().finite(),source:sourceSchema}).strict()).max(2).refine(a=>new Set(a.map(m=>m.subject)).size===a.length).optional(),
   rating:z.object({value:z.number().finite().min(0),scale:z.number().finite().positive().max(100),provider:text,source:sourceSchema}).strict().refine(r=>r.value<=r.scale,"Rating exceeds scale").nullable(),
   distance}).strict();
 const result=z.object({propertyId:text,outcome:z.enum(["found","not-found","source-inaccessible","distance-unavailable"]),
@@ -29,7 +30,7 @@ export const schoolResearchOperation=z.object({type:z.literal("record-nearby-sch
   mode:z.enum(["automatic","requested"]),retentionAuthorized:z.literal(true),results:z.array(result).min(1).max(SCHOOL_BATCH_LIMIT)}).strict();
 export type SchoolResearchOperation=z.infer<typeof schoolResearchOperation>;
 type Result=z.infer<typeof result>;
-export type SchoolResearchEntry=Result & {address:string;propertyRecordIds:string[];levels:Level[];mode:SchoolResearchOperation["mode"]};
+export type SchoolResearchEntry=Result & {address:string;propertyRecordIds:string[];levels:Level[];mode:SchoolResearchOperation["mode"];origin?:"caller"|"server"};
 type Observation=NonNullable<SourcedRankingInput["properties"][number]["dossier"]>["claims"][number];
 type Row={id:string;section:string;address:string;city:string;state:string;eligibility:string;marketStatus:string;sourceRecords:{source:{publisher:string;recordId:string}}[]};
 const norm=(v:string)=>v.trim().toLowerCase().replace(/\s+/g," ");
@@ -88,7 +89,7 @@ function hasGoodSchool(claims:readonly Observation[],levels:Level[],threshold:nu
 const eligibleSections=new Set(["top","recommended-details","closer-look","unverified"]);
 function overlaps(a:readonly string[],b:readonly string[]){return a.some(id=>b.includes(id));}
 function covers(checked:readonly Level[],requested:readonly Level[]){return requested.every(l=>checked.includes(l));}
-type Task={propertyId:string;address:string;streetAddress:string;city:string;state:string;propertyRecordIds:string[];levels:Level[]};
+type Task={propertyPoint?:z.infer<typeof propertyPoint>;coordinateConflict?:boolean;propertyId:string;address:string;streetAddress:string;city:string;state:string;propertyRecordIds:string[];levels:Level[]};
 export function buildSchoolResearchPlan(rows:readonly Row[],input:SourcedRankingInput,entries:readonly SchoolResearchEntry[],revision:number){
   const levels=requestedLevels(input.criteria),threshold=triggerRating(input.criteria);
   const byId=new Map(input.properties.map(p=>[sourceIdentity(p.source),p]));
@@ -100,7 +101,10 @@ export function buildSchoolResearchPlan(rows:readonly Row[],input:SourcedRanking
     if(seen.has(identity))return [];
     seen.add(identity);
     const ids=row.sourceRecords.map(r=>sourceIdentity(r.source));
-    const task:Task={propertyId:row.id,address,streetAddress:row.address,city:row.city,state:row.state,propertyRecordIds:ids,levels};
+    const points=ids.flatMap(id=>{const item=byId.get(id),point=item?.dossier?.coordinates;
+      return item&&point&&sourceIdentity(point.source)===sourceIdentity(item.source)&&point.source.url===item.source.url?[point]:[];});
+    const coordinateConflict=points.length>1&&points.some(p=>p.latitude!==points[0]!.latitude||p.longitude!==points[0]!.longitude);
+    const task:Task={...(coordinateConflict?{coordinateConflict:true}:points[0]?{propertyPoint:{kind:"saved-listing" as const,...points[0]}}:{}),propertyId:row.id,address,streetAddress:row.address,city:row.city,state:row.state,propertyRecordIds:ids,levels};
     const claims=ids.flatMap(id=>byId.get(id)?.dossier?.claims??[]);
     return [{...task,section:row.section,skipReason:hasGoodSchool(claims,levels,threshold)?"relevant reported rating meets research trigger":
       entries.some(e=>overlaps(e.propertyRecordIds,ids)&&covers(e.levels,levels))?"already investigated":null}];
@@ -110,10 +114,10 @@ export function buildSchoolResearchPlan(rows:readonly Row[],input:SourcedRanking
   return {radiusMiles:SCHOOL_RADIUS_MILES,batchLimit:SCHOOL_BATCH_LIMIT,ratingTrigger:threshold,levels,
     automatic:revision===1?top.filter(p=>!p.skipReason):[],requested:outstanding.slice(0,SCHOOL_BATCH_LIMIT),
     remaining:outstanding.length,skipped:top.filter(p=>!!p.skipReason),entries:[...entries],
-    provenance:"caller-reported research; nearby does not imply school assignment or enrollment" as const};
+    provenance:"source-attributed research; nearby does not imply school assignment or enrollment" as const};
 }
 export type SchoolResearchPlan=ReturnType<typeof buildSchoolResearchPlan>;
-export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOperation,input:SourcedRankingInput):SchoolResearchEntry[]{
+export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOperation,input:SourcedRankingInput,origin:"caller"|"server"="caller"):SchoolResearchEntry[]{
   const allowed=op.mode==="automatic"?plan.automatic:plan.requested;
   const ids=op.results.map(r=>r.propertyId);
   if(new Set(ids).size!==ids.length||ids.some(id=>!allowed.some(t=>t.propertyId===id))||
@@ -144,15 +148,18 @@ export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOpe
         }
       }
     }
-    return {...r,address:task.address,propertyRecordIds:task.propertyRecordIds,levels:task.levels,mode:op.mode};
+    return {...r,address:task.address,propertyRecordIds:task.propertyRecordIds,levels:task.levels,mode:op.mode,origin};
   });
   return [...plan.entries,...additions];
 }
 export function schoolResearchSummary(plan:SchoolResearchPlan){
-  const lines=["Nearby school research (within "+plan.radiusMiles+" miles of the reported address; enrollment not established)."];
+  const lines=["Nearby school research (within "+plan.radiusMiles+" miles of the reported address; enrollment not established).",
+    plan.entries.length+" saved property research outcomes; "+plan.remaining+" candidates not yet investigated."];
+  for(const t of plan.skipped)if(t.skipReason!=="already investigated")lines.push(t.address+" — lookup skipped: "+t.skipReason+".");
   for(const e of plan.entries){
-    lines.push(e.address+" — "+(e.outcome==="found"?"Nearby schools reported":e.outcome==="not-found"?"No qualifying sources found; not proof none exist":e.outcome==="distance-unavailable"?"Address-level distance not established":"Source unavailable")+(e.note?"; "+e.note:"")+"; checked "+e.checkedAt);
+    lines.push(e.address+" — "+(e.origin==="server"?"Server lookup: ":"")+(e.outcome==="found"?"Nearby schools reported":e.outcome==="not-found"?"No qualifying sources found; not proof none exist":e.outcome==="distance-unavailable"?"Address-level distance not established":"Source unavailable")+(e.note?"; "+e.note:"")+"; checked "+e.checkedAt);
     for(const s of e.schools)lines.push("- "+s.name+" ("+s.gradeLevels.join(", ")+"), "+(s.rating?s.rating.value+"/"+s.rating.scale+" ("+s.rating.provider+", "+s.rating.source.url+")":"rating unknown")+
+      (s.academicPerformance?.length?"; "+s.academicPerformance.map(m=>m.subject+" "+m.pointsFromProficiency+" points from proficiency ("+m.year+" CDE, "+m.source.url+")").join(", "):"")+
       "; "+schoolDistanceMiles(s.distance).toFixed(1)+" mi ("+s.distance.method.replace("-"," ")+"); school source: "+s.source.url+"; distance source: "+(s.distance.method==="source-reported"?s.distance.source.url+" — "+s.distance.description:s.distance.schoolPoint.source.url+"; property point ("+s.distance.propertyPoint.kind+"): "+s.distance.propertyPoint.source.url));
   }
   return lines.join("\n");

@@ -1401,7 +1401,9 @@ function renderRanking(): void {
         const miles=schoolDistanceMiles(d);
         item.append(element("strong","",school.name),
           element("p","helper",school.gradeLevels.join(", ")+" · "+miles.toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+(school.rating?school.rating.value+"/"+school.rating.scale+" · "+school.rating.provider:"Rating unknown")));
-        for(const source of [school.source,school.rating?.source,d.method==="source-reported"?d.source:d.schoolPoint.source]){
+        for(const metric of school.academicPerformance??[])item.append(element("p","helper",metric.subject+" · "+metric.pointsFromProficiency+" points from proficiency · CDE "+metric.year));
+        const sources=[school.source,school.rating?.source,...(school.academicPerformance??[]).map(m=>m.source),d.method==="source-reported"?d.source:d.schoolPoint.source];
+        for(const source of sources.filter((s,i)=>s&&sources.findIndex(x=>x?.url===s.url)===i)){
           if(!source)continue;
           const link=element("a","",source.publisher+" · Source");
           link.href=source.url;link.target="_blank";link.rel="noopener noreferrer";item.append(link,document.createTextNode(" "));
@@ -1418,11 +1420,15 @@ function renderRanking(): void {
       button.addEventListener("click",async()=>{
         button.disabled=true;
         try{
-          const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Check nearby schools for the next "+schoolResearch.requested.length+" eligible properties in my existing HomeLens workspace "+workspace.sessionId+" (revision "+workspace.revision+"). Read the latest schoolResearch.requested plan, research only that batch and save source-backed results. Keep my criteria and all properties unchanged; do not run another property search."}]});
-          if(sent.isError)throw new Error("Message not accepted");
-          feedback.textContent="Request sent to chat. Refresh saved results after the update.";
+          if(!connected)throw new Error("Host not connected");
+          const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}});
+          const latest=(updated as ToolResult).structuredContent;
+          if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
+            latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
+          if(latest.workspace.revision>workspace.revision)render(updated as ToolResult);
+          else {feedback.textContent="No additional eligible properties to check.";button.disabled=false;}
         }catch{
-          feedback.textContent="Please ask in chat to check nearby schools for the next saved properties.";
+          feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
           button.disabled=false;
         }
       });

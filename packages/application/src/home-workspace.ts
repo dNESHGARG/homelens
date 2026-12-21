@@ -328,6 +328,7 @@ function output(id: string, workspace: Workspace) {
  * The caller still owns authorized discovery; its reported manifest is not a
  * market coverage guarantee. Do not publish a collecting or intermediate row. */
 export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
+  skipSchoolResearch:z.boolean().optional(),
   chatgptResponse:chatgptDebugSchema.optional(),
   discoveryLimitation: z.string().trim().min(1).max(300).optional(),
   rawEvidence: rawEvidenceBatchSchema.describe("For each retained source identity submit a minimized authorized original excerpt, or explicitly authorized omission metadata with actual reason. Leave unreported if neither is authorized/known; never fabricate source content. Legacy callers may omit.").optional()
@@ -356,7 +357,7 @@ function handoffIssues(snapshot: ReturnType<typeof output>, input: SourcedRankin
 }
 
 export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema>, capture={tool:"submit_home_search",arguments:raw as unknown}) {
-  const { discoveryLimitation, rawEvidence, chatgptResponse, ...input } = submitHomeSearchInputSchema.parse(raw);
+  const { discoveryLimitation, rawEvidence, chatgptResponse, skipSchoolResearch:_skip, ...input } = submitHomeSearchInputSchema.parse(raw);
   const retainedRaw = appendRawEvidence([], rawEvidence ?? []);
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
@@ -377,7 +378,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
 /** Default entry: caller reports facts, HomeLens constructs canonical claims.
  * No independent discovery ledger is invented from the received packet. */
 export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>,submitted:unknown=raw){
-  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,discoveryLimitation,...batch}=lightweightSearchInputSchema.parse(raw);
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,discoveryLimitation,skipSchoolResearch:_skip,...batch}=lightweightSearchInputSchema.parse(raw);
   const normalized=normalizeLightweightBatch(batch);
   return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...normalized,
     discoveryLimitation:discoveryLimitation??"Lightweight discovery; only supplied records and observations are known."},{tool:"submit_discovered_homes",arguments:submitted});
@@ -513,7 +514,7 @@ export function showHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) 
     throw new Error("DISCOVERY_IN_PROGRESS: reconcile batches and complete-discovery before showing.");
   return response;
 }
-export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>,submitted:unknown=raw) {
+export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSchema>,submitted:unknown=raw, origin:"caller"|"server"="caller") {
   const data = refineWorkspaceInputSchema.parse(raw);
   const current = requireWorkspace(data.sessionId);
   if (current.revision !== data.expectedRevision) {
@@ -521,7 +522,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   }
   const schoolOperation=data.operations.find(op=>op.type==="record-nearby-school-research");
   if(schoolOperation&&data.operations.length!==1)throw new Error("SCHOOL_RESEARCH_SCOPE: submit school results as a separate atomic revision.");
-  const schoolResearch=schoolOperation?applySchoolResearch(current.snapshot.structuredContent.schoolResearch,schoolOperation,selectWorkspaceInput(current.state)):current.schoolResearch;
+  const schoolResearch=schoolOperation?applySchoolResearch(current.snapshot.structuredContent.schoolResearch,schoolOperation,selectWorkspaceInput(current.state),origin):current.schoolResearch;
   const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
   updated.schoolResearch=schoolResearch;
   const discovered=data.operations.some(op=>op.type==="ingest-discovery"||op.type==="append-discovery");
@@ -529,7 +530,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   // an archive entry. Criteria-only edits never overwrite the prior response.
   if(discovered||data.chatgptResponse)updated.chatgptDebug=appendChatGPTDebug(current.chatgptDebug,updated.revision,
     discovered?"additional-discovery":"refinement",data.chatgptResponse);
-  updated.inputArchive=appendInputArchive(current.inputArchive,updated.revision,"refine_home_workspace",submitted);
+  if(origin==="caller")updated.inputArchive=appendInputArchive(current.inputArchive,updated.revision,"refine_home_workspace",submitted);
   const snapshot = output(data.sessionId, updated);
   if (updated.phase === "ready" && handoffIssues(snapshot, selectWorkspaceInput(updated.state)).length) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
