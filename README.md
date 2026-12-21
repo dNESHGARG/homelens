@@ -71,3 +71,45 @@ Replay an authorized local lightweight input JSON against the canonical engine a
 node --experimental-strip-types scripts/replay-lightweight.mjs /path/to/arguments-derived.json /path/to/response.json
 ```
 The script asserts exact submitted-fact and presentation-model preservation, prints baseline/replay metrics to stderr and organized consumer text to stdout. It does not redistribute the investigation archive or establish current listing availability.
+
+For the release gate, prefer the actual in-memory MCP replay. It accepts one or
+more original lightweight argument JSON files or full revision-1
+`get_home_input_debug` exports. No dev server, tunnel, connector refresh,
+ChatGPT prompt, or HTTP fetch is needed:
+
+```bash
+npm run check
+npm run replay:offline -- /path/to/original-arguments.json /path/to/input-debug.json
+```
+
+Checks include archive checksum/value equality, full fact lineage, inventory
+count, all retained observation rows, exact report/resource parity and report
+checksum. Keep actual listing captures outside Git; use synthetic fixtures for
+committed tests. Replay validates processing, not live discovery recall,
+connector display, or listing freshness. A fresh host search is a separate,
+occasional integration acceptance test.
+
+### Inspect captured results visually (no live search)
+
+```bash
+npm run preview:offline -- "/absolute/path/to/HomeLens-original-arguments.json"
+```
+
+Use an actual existing file path (drag the JSON from Finder into Terminal).
+The command builds the current widget, replays the capture via in-memory MCP,
+verifies the report and widget snapshot, writes a private temporary HTML
+preview and exact Markdown report, and opens the HTML in your default browser
+on macOS/Linux/Windows when supported. Add `--no-open` to generate files only.
+The terminal prints their actual paths. No dev server, tunnel, ChatGPT prompt,
+or provider fetch is required. Do not commit or upload the private output;
+delete the printed temporary folder after review.
+
+Tabs expose the full comparison, bundled widget, canonical text, per-source
+canonical evidence and decisions, exact report, original JSON and fact
+lineage. The widget uses an isolated simulated host and read-only snapshot;
+no criterion writes, provider calls, external images or link navigation are
+supported. Sorting, section filters and evidence inspection use the widget's
+own logic. This is not ChatGPT rendering, nor a live availability check.
+The preview does not reconstruct the host's final prose or any later
+workspace revisions. A browser/layout acceptance check remains separate from
+the automated report and message-wiring test.

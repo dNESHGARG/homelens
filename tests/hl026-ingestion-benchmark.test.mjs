@@ -78,7 +78,7 @@ test("HL-026 frozen nine-record benchmark through actual MCP across supported fo
    const request=input(format);
    const reply=await client.callTool({name:"submit_home_search",arguments:request});
    assert.ok(!reply.isError,JSON.stringify(reply));
-   const {runtimeReceipt,...s}=reply.structuredContent;assert.ok(runtimeReceipt.version);verify(s,request);
+   const {runtimeReceipt,comparisonExport,...s}=reply.structuredContent;assert.ok(runtimeReceipt.version);assert.equal(comparisonExport.revision,s.workspace.revision);verify(s,request);
    const decisions=structuredClone(s.propertyResults);
    for(const p of decisions)for(const c of p.decision.criteria)for(const f of c.featureReports??[])if(f.rawEvidenceId)delete f.sourceText;
    const comparable={raw:rawValues(s),identity:s.identityResolution,view:s.decisionView,properties:decisions,summary:s.decisionSummary};

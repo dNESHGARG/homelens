@@ -17,21 +17,22 @@ export function purchaseBudgetDifference(ask:ResolvedAsk,marketStatus:string,res
 
 type Observation={label:string;value:unknown;units:string|null;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string}};
 const clean=(s:unknown)=>String(s).replace(/[\r\n\t]+/g," ").trim();
-function display(o:Observation) {
-  return clean(o.label)+": "+clean(o.value)+(o.units?" "+clean(o.units):"")+
+function display(o:Observation,schoolContext:boolean) {
+  const label=schoolContext&&/^distance$/i.test(o.label.trim())?clean(o.label)+" (target unspecified)":schoolContext&&/^(?:grades|rating)$/i.test(o.label.trim())?clean(o.label)+" (school linkage unconfirmed)":clean(o.label);
+  return label+": "+clean(o.value)+(o.units?" "+clean(o.units):"")+
     (o.qualifier!=="reported"?" ("+o.qualifier+")":"");
 }
 /** Keep related descriptions together by exact source snapshot. A rating in
  * the same record is not necessarily for the named school; do not combine
  * separate observations into a new school identity or verified assertion. */
-export function groupComparisonEvidence(observations:readonly Observation[],indices:readonly number[]) {
+export function groupComparisonEvidence(observations:readonly Observation[],indices:readonly number[],schoolContext=false) {
   const groups=new Map<string,{source:Observation["source"];observationIndices:number[];descriptions:string[]}>();
   for(const i of indices){
     const o=observations[i]!;
     const key=JSON.stringify([o.source.publisher,o.source.recordId,o.source.url,o.source.observedAt]);
     const g=groups.get(key)??{source:o.source,observationIndices:[],descriptions:[]};
     g.observationIndices.push(i);
-    const description=display(o);
+    const description=display(o,schoolContext);
     if(!g.descriptions.includes(description))g.descriptions.push(description);
     groups.set(key,g);
   }

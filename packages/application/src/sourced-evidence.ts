@@ -230,13 +230,21 @@ function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],c
   related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
   const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>reportedPropertyClassification(c)!==undefined&&sameAssessmentRecord(c.source,p.source)&&
     (c.qualifier==="reported"||c.qualifier==="conflicting"));
-  const singleFamily=(c:ReturnType<typeof types>[number])=>c.qualifier==="reported"&&
-    /^(single[- ]family(?: (?:home|house|residence|detached))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(reportedPropertyClassification(c)??"");
+  const houseClass=(value:string)=>/^(?:single[- ]family(?: (?:home|house|residence|detached|dwelling|property))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(value)?"single":
+    /^(?:(?:multi|multiple)[- ]?family(?: (?:home|house|residence|dwelling|property|building))?|duplex|triplex|fourplex|two[- ]family(?: (?:home|house|residence|dwelling))?)$/i.test(value)?"multi":null;
+  const requestedClass=(value:string)=>/^single[- ]family /i.test(value.trim())?"single":/^(?:multi|multiple)[- ]?family /i.test(value.trim())?"multi":"either";
   const current=types(input);
-  if(!current.length||!current.every(singleFamily)||related.some(p=>types(p).some(c=>!singleFamily(c))))return [];
-  // Only a simple type request. Compound geography, detached-only and all
-  // unrelated qualitative requests remain unresolved unless explicitly assessed.
+  const supports=(o:ReturnType<typeof types>[number],requested:string)=> {
+    const kind=houseClass(reportedPropertyClassification(o)??"");
+    return o.qualifier==="reported"&&kind!==null&&(requested==="either"||kind===requested);
+  };
+  if(!current.length)return [];
+  // Generic houses include both single- and multi-family. Explicit type
+  // requests retain their narrower meaning; classification never changes dwelling scope.
   return criteria.filter(c=>c.field==="qualitative"&&isSimpleHouseCriterion(c.userText)&&isSimpleHouseCriterion(c.target)&&
+    requestedClass(c.userText)===requestedClass(c.target)&&
+    current.every(o=>supports(o,requestedClass(c.target)))&&
+    !related.some(p=>types(p).some(o=>!supports(o,requestedClass(c.target))))&&
     !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
     .flatMap(c=>current.map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",
       sourceText:"Derived from reported property classification: "+o.label+" = "+String(o.value),
@@ -592,7 +600,16 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   });
   projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
   const audit = summarizeDiscovery(data.properties,data.discoveryAudit);
-  const propertyResults=canonicalPropertyResults(projectedResults,identity);
+  // Only non-empty, attributable outdoor-only observations may be attached to
+  // a same-address lead as supplemental display evidence. No listing totals,
+  // identity claims, market claims or assessments are borrowed.
+  const supplementalIds=new Set(data.properties.filter(p=>{
+    const claims=p.dossier?.claims??[];
+    return claims.length>0&&claims.every(c=>c.qualifier==="reported"&&!c.assessment&&
+      sameAssessmentRecord(c.source,p.source)&&c.key==="sourceFact"&&typeof c.value==="string"&&
+      /^(?:yards?|front yard|backyard|back yard|rear yard|gardens?|front garden|rear garden|outdoor space|outdoor features|landscaping)$/i.test(c.label.trim()));
+  }).map(p=>sourceIdentity(p.source)));
+  const propertyResults=canonicalPropertyResults(projectedResults,identity,supplementalIds);
   const projection = buildDecisionView(propertyResults,data.transactionIntent);
   const decisionView = {...projection, counts:{...projection.counts,
     discovered:audit.discovered, handedOff: data.properties.length,

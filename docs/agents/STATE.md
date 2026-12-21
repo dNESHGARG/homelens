@@ -140,3 +140,43 @@ PR #68 presentation routing v0.2.41: latest live owner-supplied 31-record/190-fa
 Post-#68: owner merged #68 at ca56764. HL-028 #62 follow-up v0.2.42 adds read-only purchase-budget differences (exact evaluated maximum, resolved USD sale-reported ask), source-snapshot grouped school and garden/yard observations, and generic outdoor label retrieval with directional isolation. No fit or ranking change. Offline replay of actual authorized local 31-record/190-fact and 25-record/309-fact inputs preserves every fact; both retain four closer-look leads and zero recommended. Synthetic MCP tests cover below/at/above, pending/sold/foreign exclusion, exact table parity and same-session budget change, multiple school snapshots and qualifiers. All 282 tests, typecheck, widget build and packaging pass. No private payload committed, production deployment, live host test or merge. Next: contextual clarification and authorized visuals separately.
 
 PR #69 live follow-up v0.2.43: actual owner-submitted 37 records / 566 facts reproduced 0/222 qualitative supported and five unverified review leads in 0.2.42. Exact type wrapper under generic "Property detail" now interpreted for simple house criteria without changing raw claims; 36/222 supported, 5 closer-look (from 0), zero recommended. Specific localized garden context then related partial evidence sorts equally supported active unverified candidates, without upgrading any unresolved criterion or school rating. 31/190 and 25/309 earlier input replays retain previous 4 closer-look each, zero recommended. All 1,065 input facts across three independent packets preserved; synthetic MCP regression checks direction, contradictory/historical type, negative and ambiguous garden descriptions, evidence tier, ordering, no artificial recommendation. 283 tests/typecheck/build/package pass; no private input committed or live host verification/deployment/merge. 
+
+Post-#69: owner approved squash merge into develop at 36555ae. Live retest (MCP running) successfully retained 45 records/237 facts; original archive and local canonical text match. One apparent duplicate was split by missing source type. HL-028 / #62, #55 v0.2.44 introduces a narrow presentation-only possible-duplicate association, preserving physical identity, source decisions, all facts and conflicts; matching active sale pair now yields 44 comparison entries for 45 records; no change to recommendations (0) or closer-look (1). Source counts remain unchanged, unique home count unknown. Synthetic MCP regression checks mismatched price, beds, status, unit, ambiguous third source, explicit condo, conflicting/missing area, and split after refinement. No real source packet committed. Live host acceptance pending. Next: geography fallback; no merge/deployment of this follow-up.
+
+Same follow-up: derive a display-only 30-mile soft strategy for a single unambiguous named proximity preference when structured context is absent; no fabricated retrieval or geography fit. Explicit saved anchor/radius/directions/commute and null clear take precedence. Synthetic MCP test covers fallback, exact original archive, explicit 25-mile east revision, clear, ambiguous/generic/distance phrases. The owner-supplied 45-record packet is replayed locally; actual geographic search execution remains caller responsibility.
+Validation: 285/285 local tests, typecheck, widget build and package pass. Actual 45-record argument replay through MCP: exact input archive, 237/237 canonical and presentation facts, 45 source decisions, 44 comparison entries, exact get_home_comparison parity, default 30 mi San Francisco. User still needs live confirmation on refreshed registration.
+
+PR #70 follow-up (0.2.45): refreshed caller accepted all nine criteria, 17 source records/79 facts. Existing canonical projection split two outdoor-only secondary sources into separate availability-unclear entries. Narrow presentation association reduces 17 entries to 15, retains both source links, all 79 facts and 17 decisions, and keeps recommendations 0/closer-look 2. No positive verification transferred. Generic houses now accept reported single-family, multi-family, duplex/triplex/fourplex classifications; specific type requests remain distinct, reported type is visible in comparison. Private packet replayed locally only. Live host retest pending.
+
+PR #70 export follow-up (0.2.46): owner observed 18-lead Codex reply without download. Move receipt before canonical text and expose the existing exact comparison as revision-bound MCP resource with descriptor, size and SHA-256. No resource enumeration of saved sessions, public HTTP route, additional discovery, or implicit widget. Same revision get_home_comparison and resources/read return identical Markdown, and stale revision/unknown session fail. Caller materializes a verified artifact when supported, otherwise displays full inventory. Live Codex download UI remains unverified.
+
+PR #70 (0.2.47): live owner confirmed 0.2.46 download displayed. Exact 19-record/115-fact archive confirms 115 retained canonically and in full presentation model; zero living area facts; seven GreatSchools ratings and seven bare grades/distance rows retained but not shown in compact school cells. Fix bounded related retrieval and contextual linkage caveats. Replay actual packet locally: 19 rows, all 115 facts, 7 closer-look, 0 recommendations, all seven rating values visible including 4/10. No fabricated area, rating threshold or positive criterion promotion. No private packet committed. Live host retest pending; discovery handoff quality remains separate.
+
+PR #70 (0.2.48): exact latest 2-source/20-fact archive reproduced missing
+generic Rating and Type in compact cells. Scoped generic Type values establish
+only recognized reported dwelling classification, not physical identity;
+generic /10 Rating is related school context only when a school name is present
+in the same source snapshot, with linkage caveat. No rating threshold inferred.
+Both leads now 4/8 musts and closer-look rather than 3/8 unverified; no complete
+matches. The reported Zillow pending warning exists only in discoveryLimitation,
+not as a source record. Report exports coverage phase/limitations and a full
+source-observation ledger regardless of recognition, criterion or decision
+group. Offline MCP replay exercises actual tool schemas, archive, lineage,
+report observations, resource parity and digest; no live server or provider
+requests. Nine private captures: 239 total source records and 2,023 facts
+preserved and exported, all partial, none complete matches; no private data
+committed. 290 tests, typecheck, widget build and package pass. Host discovery
+coverage, source attribution and rendering remain unverified; no merge/deploy.
+
+PR #70 developer-only offline preview (plugin version remains 0.2.48):
+owner successfully replayed the 56-record/465-fact capture locally. Add
+`npm run preview:offline -- INPUT.json` using shared in-memory MCP replay,
+explicit show_home_workspace snapshot parity, local standalone HTML with
+canonical inventory/text/report, per-source decisions, original arguments,
+lineage and actual bundled widget in isolated read-only simulated host. No
+production tool changes, network/provider requests or new ChatGPT search.
+Private generated HTML/Markdown are temporary files outside Git. Local
+capture generation and simulated DOM/message contract tested; Chromium
+binary unavailable in execution environment, so actual browser rendering
+requires owner validation. Host final response and external images not
+simulated.

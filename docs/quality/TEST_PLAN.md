@@ -62,3 +62,21 @@ HL-020 Test A regression: two unknown/conflicting listing statuses and unverifie
 Use authorized synthetic equivalent structured JSON, natural text and inert HTML excerpt fixtures. Assert same defensible canonical decisions for supported equivalent evidence; unsupported content must become an explicit diagnostic, not an invented claim. Validate bounded input, provenance/span/JSON path, unit/currency/scope, explicit full and half bathroom components, event IDs and dates, unsupported/hostile text, rights and no network. Reproduce nine source records matched to one synthetic home with sale/pending/sold/off-market evidence and missing event links; retain records, prevent actionable unresolved current conflict, allow demonstrably unrelated historical event, distinguish separate apartments/ADUs and ambiguous identities. Assert source vs home counts, no best-case composite facts, unchanged legacy input, CAS/revision rollback/idempotency and canonical widget/text parity. Benchmark source identity retention separately from adjudicated property recall; live host delivery or market coverage cannot be inferred from deterministic fixtures. Every ticket adds tests; #53 runs and documents full gate. No raw live listing data in Git.
 
 HL-025/026 explorer gate: compare canonical facet counts and visible subsets, sort, requirement edits/restore and revision; ensure no source data lost. Exercise narrow inline and expanded widths, light/dark, keyboard navigation, no unintended clipped cards/criteria, no-photo fallback, conflict and unknown visibility, source drilldown and dense inventory. See [explorer UX](../product/EXPLORER_UX.md). Design not yet rendered.
+
+## Offline release replay gate
+
+Run `npm run check` and `npm run replay:offline -- <private-input-or-debug-json> ...`
+before requesting any new live search. In-memory MCP replays validate exact
+accepted values, archive/fact lineage, record counts, all report observations,
+resource parity and digests. Keep real captures local; commit synthetic positive
+and negative controls. Missing discovery traces/manifest or incomplete coverage
+are a distinct quality gap, not a normalized-data failure. Live discovery and
+host rendering remain separate acceptance checks; no automatic searches on
+read, export, diagnosis, or replay.
+
+For visual review, `npm run preview:offline -- <actual-private-capture.json>`
+generates and opens a local HTML document with the actual widget snapshot and
+complete canonical comparison. Check counts and decision groups, switch to the
+widget tab, select All saved and inspect criteria/evidence, and compare report
+and original input tabs. The simulator is read-only and not a host integration
+test. No production networking or private fixtures in Git.

@@ -205,3 +205,35 @@ Project purchase headroom and overage from the resolved asking price and exact e
 ### Objective type wrappers and conservative partial leads (0.2.43, HL-028 / #62)
 
 Interpret exact field/value type wrappers from generic facts, not a source-specific label requirement or new extracted claim. Preserve the original packet and verify only simple objective type criteria with noncontradictory current evidence. Garden/yard and school observations have conservative descriptive lead tiers independent of fit. For equal-fit active unverified opportunities, specific lead count and then related lead count order the existing candidate group (no score or threshold synthesis). Specific means localized garden evidence, not garden verification; school numbers are displayed but not used as quality scores. No blanket amenity inference, geography inference, new supplier, UI or mandatory tool handoff changes.
+
+### Conservative possible-duplicate presentation (0.2.44, HL-028 / #62, #55)
+
+A source may omit property type despite apparently describing the same active listing as another publisher. Preserve the strict identity and reconciliation ledgers; a narrow exact-address isolated pair with one explicit single-home scope, one missing scope, equal known headline dimensions, equal resolved asking price/currency and compatible actionable transaction can share a display row marked possible duplicate / identity unresolved. Any ambiguous unit, explicit unresolved type, additional possible link, reconciliation guard or contradictory criterion prevents association. Select one unmodified representative assessment; expose both source records and their observation lineage. No independent corroboration, positive fact transfer or market identity claim. Add synthetic actual-MCP coverage of both grouping and reopening on later price conflict. Next: deterministic geographic context.
+
+### Missing geographic context fallback (0.2.44)
+
+Derive a display-only default discovery anchor from a single clearly named, matching near/close-to/around preference and target if no structured anchor is supplied. Reject compound, generic and distance-qualified language; explicit user context and explicit clear win. Display a 30-mile starting strategy and optional refinement choices, not a geographic eligibility decision or a claim that discovery actually used the radius. Preserve the exact accepted input and scope history.
+
+### Inclusive house search and same-address supplemental observations (0.2.45)
+
+Owner explicitly requested single-family and multi-family homes be treated alike unless they specify type. Generic house classification accepts both, explicit type requests remain distinct, and type is descriptive in the comparison. Physical/unit identity and scope are not relaxed. An isolated exact-address outdoor-only secondary record may be associated with an active single-home listing for presentation, not eligibility or verified identity. Original observations, provenance and source decisions remain unchanged.
+
+### Revision-specific comparison resource (0.2.46)
+
+The owner observed intermittent omitted download links despite successful saves. Host file creation is optional and cannot be guaranteed by prose. Emit a server-backed, non-enumerated revision-specific MCP resource with exact Markdown, filename and SHA-256; move the brief receipt and instructions to the front of the canonical response without removing facts. Keep get_home_comparison as the exact text fallback. No public download route, new widget, persistence change or discovery call. Host download rendering remains a live acceptance check.
+
+### Compact school labels in comparison (0.2.47)
+
+Owner-supplied revision-1 audit proved all 115/115 facts retained; no living area was transmitted, despite host prose giving square footage. Seven explicit GreatSchools ratings, assignedSchool names, grades and bare distances were present, but compact comparison related retrieval missed ratings and contextual labels. Recognize compact school names/ratings and surface unlinked grades/distance from the same school-bearing source snapshot with explicit caveats. Do not manufacture missing facts, school assignments, thresholds or verified fit.
+
+### Offline acceptance gate and complete evidence report (0.2.48)
+
+Separate deterministic MCP replay from non-deterministic host discovery.
+Retain the original input and expose all observations regardless of interpreted
+semantics. Compact generic labels require bounded contextual interpretation:
+a recognized Type classification is not physical identity; a bare /10 rating
+in a school-bearing source snapshot is not a verified school link or quality
+threshold. Include caller-reported coverage limitations in the report, without
+inventing source records or altering market status from arbitrary warning text.
+Private captures stay outside Git; synthetic regressions exercise the real MCP
+boundary. Reads, exports, audits and criteria-only edits require no fresh search.
