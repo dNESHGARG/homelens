@@ -62,3 +62,27 @@ test("offline preview uses exact MCP report and widget snapshot, safely embeds d
   emit("tools/call",{name:"get_home_workspace",arguments:{sessionId:"unrelated"}},4);assert.equal(messages.at(-1).result.isError,true);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("offline preference edit uses actual revision and keeps original archive and all observations intact",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"homelens-pref-"));
+ try{
+  const time="2026-12-20T00:00:00Z";
+  const input={reviewedAt:time,criteria:[
+   {id:"beds",field:"bedrooms",comparison:"at-least",threshold:3,userText:"3 bedrooms",target:"3 bedrooms",importance:"must"},
+   {id:"garden",field:"qualitative",comparison:"requires-verification",userText:"Front garden",target:"Front garden",importance:"must"}],
+   listings:[{address:"1 Fixture St",city:"Fixture City",state:"CA",source:{publisher:"Fixture",url:"https://example.org/home",observedAt:time},facts:[
+     {label:"Beds",value:3},{label:"Status",value:"For sale"}]}]};
+  const file=join(dir,"input.json");writeFileSync(file,JSON.stringify(input));
+  const before=await replayCapture(file);
+  const after=await replayCapture(file,{includeWidget:true,prefer:["garden"]});
+  assert.equal(before.metrics.recommended,0);
+  assert.equal(after.metrics.revision,2);
+  assert.equal(after.metrics.recommended,1);
+  assert.equal(after.metrics.recommendationsWithTradeoffs,1);
+  assert.equal(after.metrics.exportedObservations,2);
+  assert.deepEqual(after.debug.archive[0].arguments,input);
+  assert.match(after.s.textPresentation.text,/Recommendations with Trade-offs/);
+  assert.doesNotMatch(after.s.textPresentation.text,/No complete source-supported matches established yet/);
+  await assert.rejects(replayCapture(file,{prefer:["unknown"]}),/Unknown criterion ID/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

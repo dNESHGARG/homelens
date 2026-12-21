@@ -98,3 +98,23 @@ test("legacy and partial projections preserve unmatched saved records without cl
   assert.deepEqual(out.map(g=>[g.id,g.ids]),[["top",["a"]],["off-market",["b"]],["other-saved",["c"]]]);
   assert.deepEqual(buildBrowseSections({},undefined,[]),[]);
 });
+
+test("preference gaps remain visible but only mandatory fit can admit a recommendation",()=>{
+  const input=scenario();
+  const before=buildRankedSourcedProperties(input).structuredContent;
+  assert.ok(before.decisionView.groups.unverified.includes(key("unknown")));
+  input.criteria=input.criteria.map(c=>c.id==="patio"?{...c,importance:"prefer"}:c);
+  const after=buildRankedSourcedProperties(input).structuredContent;
+  const view=after.decisionView;
+  assert.deepEqual(view.consumer.sections.top,[key("top")]);
+  assert.deepEqual(view.consumer.sections["recommended-details"],[key("unknown")]);
+  assert.deepEqual(view.groups.recommended,[key("top"),key("unknown")]);
+  assert.deepEqual(view.browse.find(s=>s.id==="recommended-details").ids,[key("unknown")]);
+  assert.ok(view.presentation.explanations.find(x=>x.id===key("unknown")).reasons.some(r=>r.code==="preference-unresolved"));
+  for(const id of ["short","stretch","sold","pending","weak"])assert.ok(!view.groups.recommended.includes(key(id)));
+  assert.equal(new Set(view.browse.flatMap(s=>s.ids)).size,after.propertyResults.length);
+  // Known preference failure remains a trade-off, never becomes support.
+  const top=after.propertyResults.find(r=>r.decision.property.sourceId==="top");
+  const mismatch={...top,decision:{...top.decision,criteria:top.decision.criteria.map(d=>d.criterion.id==="garage"?{...d,status:"contradicted"}:d)}};
+  assert.deepEqual(buildConsumerSections([mismatch],"buy").sections["recommended-details"],[key("top")]);
+});

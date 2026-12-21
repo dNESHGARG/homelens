@@ -66,15 +66,15 @@ function numericOrder(a:number|null,b:number|null,ascending:boolean):number {
 export function compareCandidates(a:Candidate,b:Candidate,mode:SortMode):number {
   const fit=statedFit(a,b);
   if(fit) return fit;
-  // Within equally supported active unverified homes only, prioritize specific
+  // Within equally supported active recommended or unverified homes, prioritize specific
   // descriptive leads before less localized context. Never change eligibility,
-  // explicit price/space sort, recommendations or market-status grouping.
+  // explicit price/space sort, recommendation membership or market-status grouping.
   if(mode==="best-match"){
     // Use a lexicographic tie break (including across market groups) to
     // keep the comparator transitive. Inactive candidates get no lead credit.
     const market=a.opportunity.statusRank-b.opportunity.statusRank;
     if(market)return market;
-    const count=(c:Candidate,strength:"specific"|"related")=>primaryGroup(c)==="unverified"?(c.partialEvidence??[]).filter(l=>l.strength===strength).length:0;
+    const count=(c:Candidate,strength:"specific"|"related")=>["recommended","unverified"].includes(primaryGroup(c))?(c.partialEvidence??[]).filter(l=>l.strength===strength).length:0;
     const order=count(b,"specific")-count(a,"specific")||count(b,"related")-count(a,"related");
     if(order)return order;
   }
@@ -113,6 +113,10 @@ function explainCandidate(candidate:Candidate) {
     reasons.push({code:detail.status==="contradicted"?"required-mismatch":detail.status==="conflicting"?"required-conflicting":"required-unresolved",
       message:detail.criterion.userText+": "+(detail.status==="contradicted"?"known mismatch.":detail.status==="conflicting"?"conflicting evidence.":"not established.")});
   }
+  for(const detail of candidate.decision.criteria.filter(d=>d.criterion.importance==="prefer" && d.status!=="verified")) {
+    reasons.push({code:detail.status==="contradicted"?"preference-mismatch":detail.status==="conflicting"?"preference-conflicting":"preference-unresolved",
+      message:detail.criterion.userText+": "+(detail.status==="contradicted"?"preferred feature not met.":detail.status==="conflicting"?"conflicting preference evidence.":"preference not established.")});
+  }
   return {id:decisionIdentity(candidate),address:candidate.decision.property.address,group,eligibility:candidate.eligibility,
     marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,partialEvidence:candidate.partialEvidence??[],
     dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
@@ -126,7 +130,7 @@ function explainCandidate(candidate:Candidate) {
     sourceSupportedFeatures:candidate.decision.criteria.filter(d=>d.status==="verified"&&d.reportStatus==="source-reported-support").map(d=>d.criterion.userText)};
 }
 
-export type ConsumerSectionId = "top" | "closer-look" | "alternatives" | "stretch-budget";
+export type ConsumerSectionId = "top" | "recommended-details" | "closer-look" | "alternatives" | "stretch-budget";
 export type ConsumerSections = {
   sections: Record<ConsumerSectionId, string[]>;
   budgetOverages: Record<string, { amount: number; ceiling: number; currency: "USD" }>;
@@ -140,7 +144,7 @@ export type ConsumerSections = {
  * only enter stretch when every other requirement is supported. Others remain
  * accessible in saved inventory. No implied appraisal or affordability advice. */
 export function buildConsumerSections(ordered: readonly Candidate[], intent: "buy"|"rent"|"both"): ConsumerSections {
-  const sections: ConsumerSections["sections"] = {top: [], "closer-look": [], alternatives: [], "stretch-budget": []};
+  const sections: ConsumerSections["sections"] = {top: [], "recommended-details": [], "closer-look": [], alternatives: [], "stretch-budget": []};
   const budgetOverages: ConsumerSections["budgetOverages"] = Object.create(null);
   const otherSaved: string[] = [];
   const numericTradeoffs: ConsumerSections["numericTradeoffs"] = Object.create(null);
@@ -159,7 +163,11 @@ export function buildConsumerSections(ordered: readonly Candidate[], intent: "bu
     });
     if(tradeoffs.length)numericTradeoffs[id]=tradeoffs;
     const budgetGaps = gaps.filter(d => d.criterion.field === "askingPrice" && d.criterion.comparison === "at-most");
-    if (group === "recommended") { sections.top.push(id); continue; }
+    if (group === "recommended") {
+      const preferenceGap = candidate.decision.criteria.some(d => d.criterion.importance === "prefer" && d.status !== "verified");
+      sections[preferenceGap ? "recommended-details" : "top"].push(id);
+      continue;
+    }
     if (group !== "unverified" && group !== "known-mismatch") { otherSaved.push(id); continue; }
     // Never infer an over-budget amount from unknown currencies, historical
     // amounts, unresolved prices or a qualitative price-related criterion.
@@ -209,9 +217,13 @@ export function buildBrowseSections(
   };
   // Top membership always comes from the actual recommended group; sorting
   // may change its order, never promote any other record.
-  const top=new Set(groups.recommended??[]);
-  add("top","Top Recommendations","Meet your must-haves, based on listing details.",
-    [...recommendationOrder,...top].filter(id=>top.has(id)));
+  const recommended=new Set(groups.recommended??[]);
+  const details=new Set(consumer?.sections["recommended-details"]??[]);
+  const orderedRecommendations=[...recommendationOrder,...recommended].filter(id=>recommended.has(id));
+  add("top","Top Recommendations",consumer?.sections["recommended-details"] ? "Meet your must-haves and stated preferences, based on listing details." : "Meet your must-haves, based on listing details.",
+    orderedRecommendations.filter(id=>!details.has(id)));
+  add("recommended-details","Recommendations with Trade-offs","Meet your must-haves; some preferences are not met or still need confirmation.",
+    orderedRecommendations.filter(id=>details.has(id)));
   add("closer-look","Worth a Closer Look","Promising homes with details still to confirm.",consumer?.sections["closer-look"]??[]);
   add("alternatives","Great Alternatives","Consider the trade-offs before widening your search.",consumer?.sections.alternatives??[]);
   add("stretch-budget","If You Stretch Your Budget","Meet your other must-haves, but exceed your purchase budget.",consumer?.sections["stretch-budget"]??[]);
@@ -289,6 +301,6 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
     counts:{evaluated:candidates.length,unverified:groups.unverified.length,disqualified:groups.excluded.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
       needsVerification:candidates.filter(c=>c.eligibility==="needs-verification").length,
       recommended:recommended.length,rendered:null,visibleAfterFilter:null},
-    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity status, then specific and related descriptive leads for equally supported active unverified homes only, then stable property or unresolved source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
+    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity status, then specific and related descriptive leads for equally supported active recommended or unverified homes, then stable property or unresolved source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
   };
 }

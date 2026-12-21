@@ -180,3 +180,14 @@ capture generation and simulated DOM/message contract tested; Chromium
 binary unavailable in execution environment, so actual browser rendering
 requires owner validation. Host final response and external images not
 simulated.
+
+Preference recommendation change (#72, 0.2.49): #70 squash-merged into
+develop. Host contract clarifies priority classification; source-backed
+mandatory fit remains gating. Canonical browse now separates full preference
+matches and recommendations with preference trade-offs. Offline replay and
+preview accept repeated --prefer=CRITERION_ID flags and create a real revision
+without modifying the capture. The 56-record/465-fact capture passes before
+and after changing c5/c6/c7 to prefer, with 0 recommended in both: remaining
+mandatory evidence (including broad region) is still unresolved. Do not
+claim geography support or new discovery. #71 tracks approximate city-level
+proximity and dedicated school fact presentation.

@@ -237,3 +237,6 @@ threshold. Include caller-reported coverage limitations in the report, without
 inventing source records or altering market status from arbitrary warning text.
 Private captures stay outside Git; synthetic regressions exercise the real MCP
 boundary. Reads, exports, audits and criteria-only edits require no fresh search.
+
+### Preference-aware recommendations (0.2.49, #72)
+Owner approved treating flexible or ambiguous aspirational wishes as provisional preferences while preserving explicit requirements, and using revisioned edits to adjust the current capture. Chosen approach: strict eligibility plus two recommendation tiers; no garden/school-specific mandatory relaxation, no fabricated thresholds, no changes to original accepted arguments. Test priority changes offline through the real MCP refinement API. City-level proximity and independent school details tracked separately in #71.

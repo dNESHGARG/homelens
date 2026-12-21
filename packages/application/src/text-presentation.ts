@@ -145,11 +145,12 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
   }
   if(model.preferenceAnchor)lines.push("- Proximity reference from your preference: "+clean(model.preferenceAnchor)+" (not a measured search boundary).");
   if(model.defaultDiscoveryRadius) lines.push("- Discovery starting radius: 30 mi (HomeLens default, not a hard limit or verified distance).");
-  if(!model.sections.some(s=>s.id==="top")) lines.push("","Top Recommendations","No complete source-supported matches established yet.");
+  if(!model.sections.some(s=>s.id==="top")) lines.push("","Top Recommendations",
+    model.sections.some(s=>s.id==="recommended-details")?"No homes with every stated preference supported yet; recommendations meeting must-haves follow.":"No complete source-supported matches established yet.");
   // Curated leads get detail; every remaining property is represented in the
   // complete compact inventory below, not a long sequence of property cards.
   for(const section of model.sections){
-    const primary=["top","closer-look","alternatives","stretch-budget","unverified"].includes(section.id);
+    const primary=["top","recommended-details","closer-look","alternatives","stretch-budget","unverified"].includes(section.id);
     if(!primary)continue;
     lines.push("",section.label+" ("+section.ids.length+")",section.description);
     for(const id of section.ids.slice(0,5)){

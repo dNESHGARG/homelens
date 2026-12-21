@@ -414,7 +414,7 @@ function renderRanking(): void {
   // without browse metadata use the same pure projection and safe fallback.
   const browsePlan=view?.browse??buildBrowseSections(view?.groups??{recommended:recommended.map(identity)},
     view?.consumer,canonicalCards.map(identity),recommended.map(identity));
-  const browseSections=browsePlan.map(section=>({...section,items:section.id==="top"?recommended:fromIds(section.ids)}))
+  const browseSections=browsePlan.map(section=>({...section,items:["top","recommended-details"].includes(section.id)?recommended.filter(r=>section.ids.includes(identity(r))):fromIds(section.ids)}))
     .filter(section=>section.items.length);
   if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&s.items.length))activePropertyGroup="browse";
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
