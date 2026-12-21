@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.41");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.43");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -440,5 +440,121 @@ test("audit replay shape: exact discovery limitation, explicit listing bathroom 
   const comparison=await call("get_home_comparison",readArgs);
   assert.deepEqual(comparison.structuredContent.comparison,s.textPresentation.comparison);
   assert.equal(comparison.structuredContent.comparison.rows.length,5);
+ }finally{await client.close();await server.close();}
+});
+
+test("text-first comparison calculates budget differences and groups all relevant school and garden evidence without changing fit",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"comparison-insights",version:"1"}); 
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const budget={id:"budget",field:"askingPrice",comparison:"at-most",threshold:1749999,userText:"Under $1.75 million",target:"purchase price",importance:"must"};
+  const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const facts=[{label:"Beds",value:4},{label:"Baths",value:3},{label:"Assigned elementary school",value:"Fixture Elementary"},{label:"School rating",value:"9/10"},{label:"School distance",value:"0.3 mi"},
+     {label:"Nearby elementary school",value:"Another Elementary"},{label:"Front yard",value:"Landscaped"},{label:"Outdoor",value:"Mature fruit trees"},{label:"Backyard",value:"Fenced garden"}];
+  const make=(id,price,status="For sale",units="USD")=>({address:id+" Fixture Rd",city:"Example City",state:"CA",source:{...source,url:"https://example.org/"+id},
+    facts:[...facts,{label:"Asking price",value:price,units},{label:"Listing status",value:status}]});
+  const listings=[make("100",1498000),make("200",1800000),make("300",1749999),make("400",1000000,"Sold"),make("500",1000000,"For sale","CAD"),make("600",1000000,"Pending")];
+  const req=[...criteria,budget,q("front","Front garden"),q("rear","Rear garden")];
+  const start=await call("submit_discovered_homes",{criteria:req,reviewedAt:time,listings,transactionIntent:"buy"});
+  const m=start.textPresentation;
+  const row=id=>m.inventory.find(p=>p.address.startsWith(id+" "));
+  assert.equal(row("100").budgetDifferences[0].difference,251999);
+  assert.equal(row("100").budgetDifferences[0].direction,"below");
+  assert.equal(row("200").budgetDifferences[0].direction,"above");
+  assert.equal(row("200").budgetDifferences[0].difference,50001);
+  assert.equal(row("300").budgetDifferences[0].direction,"at");
+  for(const id of ["400","500","600"])assert.deepEqual(row(id).budgetDifferences,[]);
+  const comp=id=>row("100").criterionComparison.find(c=>c.criterionId===id);
+  assert.match(comp("school").preview,/Fixture Elementary/);
+  assert.match(comp("school").preview,/Another Elementary/);
+  assert.match(comp("school").preview,/9\/10/);
+  assert.match(comp("school").preview,/0.3 mi/);
+  assert.equal(comp("school").status,"unknown");
+  assert.equal(comp("school").evidenceGroups[0].source.url,"https://example.org/100");
+  assert.equal(comp("front").status,"unknown");
+  assert.equal(comp("rear").status,"unknown");
+  assert.match(comp("front").preview,/Landscaped/);
+  assert.match(comp("front").preview,/Mature fruit trees/);
+  assert.doesNotMatch(comp("front").preview,/Fenced garden/);
+  assert.match(comp("rear").preview,/Fenced garden/);
+  assert.match(comp("rear").preview,/Mature fruit trees/);
+  assert.doesNotMatch(comp("rear").preview,/Landscaped/);
+  assert.equal(start.decisionView.counts.recommended,0);
+  assert.match(m.comparison.markdown,/\$251,999 below maximum/);
+  assert.match(m.comparison.markdown,/\$50,001 above maximum/);
+  assert.equal(m.properties.flatMap(x=>x.observations).length,listings.flatMap(x=>x.facts).length);
+  const read=await call("get_home_comparison",{sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision});
+  assert.deepEqual(read.comparison,m.comparison);
+  const revised=await call("refine_home_workspace",{sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision,
+    operations:[{type:"set-numeric-threshold",criterionId:"budget",threshold:2000000,userText:"At most $2 million",target:"purchase price"}]});
+  assert.deepEqual(revised.properties,start.properties);
+  assert.equal(revised.textPresentation.inventory.find(p=>p.address.startsWith("100 ")).budgetDifferences[0].difference,502000);
+ }finally{await client.close();await server.close();}
+});
+
+test("related observation previews preserve differing school reports by source snapshot, without merging ratings",async()=>{
+ const {groupComparisonEvidence,evidenceGroupPreview}=await import("../packages/application/src/comparison-insights.ts");
+ const obs=[
+  {label:"Assigned elementary school",value:"School A",units:null,qualifier:"reported",source},
+  {label:"School rating",value:"9/10",units:null,qualifier:"reported",source},
+  {label:"School rating",value:"4/10",units:null,qualifier:"historical",source:{...source,observedAt:"2025-01-01T00:00:00Z"}},
+  {label:"Nearby school",value:"School B",units:null,qualifier:"reported",source:{...source,url:"https://example.org/b",recordId:"b"}}
+ ];
+ const groups=groupComparisonEvidence(obs,[0,1,2,3]);
+ assert.equal(groups.length,3);
+ assert.deepEqual(groups.map(g=>g.observationIndices),[[0,1],[2],[3]]);
+ assert.match(evidenceGroupPreview(groups),/snapshot 1.*School A.*9\/10.*snapshot 2.*4\/10 \(historical\).*snapshot 3.*School B/);
+ assert.equal(groups[0].source,source);
+});
+
+test("generic detail classification and partial evidence order preserve source facts without promoting unknown criteria",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"partial-evidence-audit",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const req=[criteria[0],q("house","House"),q("front","Front garden"),q("rear","Rear garden"),q("school","Good elementary schools")];
+  const type={label:"Property detail",value:"Single-family Property Type"};
+  const detail=value=>({label:"Property detail",value});
+  const school={label:"Elementary school rating",value:"9/10"};
+  const make=(id,facts)=>({...listing,address:id+" Fixture Rd",source:{...source,url:source.url+"/"+id},facts:[{label:"Beds",value:4},{label:"Listing status",value:"For sale"},...facts]});
+  const listings=[
+   make("100",[type,detail("* Landscaped front and back"),school]),
+   make("200",[type,detail("* Front yard"),detail("Landscaped backyard"),school]),
+   make("300",[type,detail("* Front yard"),detail("* Back yard"),school]),
+   make("400",[type]),
+   make("500",[detail("Not single-family Property Type"),detail("A nearby single-family residence")]),
+   make("600",[type,{label:"Property detail",value:"Condominium Property Type",qualifier:"conflicting"}]),
+   make("700",[type,detail("No front garden"),detail("Landscaped front and back")]),
+   make("800",[type,detail("Front yard and landscaped backyard")]),
+   make("900",[{...type,qualifier:"historical"},detail("Potential front garden")])
+  ];
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:req,reviewedAt:time,listings}});
+  assert.ok(!r.isError,JSON.stringify(r));
+  const s=r.structuredContent,m=s.textPresentation;
+  const row=id=>m.properties.find(p=>p.address.startsWith(id+" "));
+  const criterion=(id,c)=>row(id).criteria.find(x=>x.id===c);
+  for(const id of ["100","200","300","400","700","800"])assert.equal(criterion(id,"house").status,"verified");
+  for(const id of ["500","600","900"])assert.notEqual(criterion(id,"house").status,"verified");
+  assert.equal(row("100").observations.find(o=>o.value===type.value).label,type.label);
+  for(const id of ["100","200","300","400","700","800"])for(const c of ["front","rear","school"])assert.equal(criterion(id,c).status,"unknown");
+  assert.equal(criterion("100","front").partialEvidence.strength,"specific");
+  assert.equal(criterion("100","rear").partialEvidence.strength,"specific");
+  assert.equal(criterion("200","front").partialEvidence.strength,"related");
+  assert.equal(criterion("200","rear").partialEvidence.strength,"specific");
+  assert.equal(criterion("300","front").partialEvidence.strength,"related");
+  assert.equal(criterion("400","front").partialEvidence,null);
+  assert.equal(criterion("700","front").partialEvidence,null);
+  assert.equal(criterion("800","front").partialEvidence.strength,"related");
+  assert.equal(criterion("800","rear").partialEvidence.strength,"specific");
+  assert.equal(criterion("900","front").partialEvidence,null);
+  const order=m.inventory.map(p=>p.address.split(" ")[0]);
+  assert.ok(order.indexOf("100")<order.indexOf("200")&&order.indexOf("200")<order.indexOf("300")&&order.indexOf("300")<order.indexOf("400"),order.join(","));
+  assert.equal(s.decisionView.counts.recommended,0);
+  assert.equal(m.inventory.length,listings.length);
+  assert.equal(m.properties.flatMap(x=>x.observations).length,listings.flatMap(x=>x.facts).length);
+  assert.match(m.comparison.markdown,/specific partial evidence/);
  }finally{await client.close();await server.close();}
 });

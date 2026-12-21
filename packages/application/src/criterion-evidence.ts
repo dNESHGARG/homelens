@@ -1,7 +1,8 @@
+import { reportedPropertyClassification } from "./claim-semantics.ts";
 /** Retrieval of relevant retained observations, not an eligibility engine.
  * The exact labels, values, qualifiers and source identity remain available in
  * the canonical dossier. Lexical relations never imply a positive match. */
-type Observation = {label:string;value:unknown;originalValue?:unknown;qualifier:string};
+type Observation = {label:string;value:unknown;originalValue?:unknown;qualifier:string;key?:string;category?:string};
 const stop=new Set(["at","least","the","a","an","with","in","and","or","of","to","good","must","have","for","under","over","near","close","preferably","prefer","minimum"]);
 function tokens(value:string) {
   return new Set((value.toLowerCase().replace(/\b(front|back|rear)yard(s?)\b/g,"$1 yard$2").match(/[a-z0-9]+/g)??[])
@@ -15,6 +16,7 @@ export function relatedObservationIndices(target:string,claims:readonly Observat
   const terms=tokens(target);
   const requestedDirections=hits(terms,direction);
   const isOutdoor=hits(terms,outdoor).length>0;
+  const houseType=[...terms].every(t=>["house","single","family","home"].includes(t))&&terms.size>0;
   return claims.flatMap((claim,index)=>{
     const label=tokens(claim.label);
     const value=tokens(String(claim.originalValue??claim.value));
@@ -22,12 +24,14 @@ export function relatedObservationIndices(target:string,claims:readonly Observat
     const contentTerms=new Set([...terms].filter(t=>!direction.has(t)));
     const direct=hits(contentTerms,all);
     const schoolRating=contentTerms.has("school")&&/^(greatschools rating|school rating|elementary school rating)$/i.test(claim.label.trim());
-    const outdoorRelated=isOutdoor&&hits(all,outdoor).length>0;
+    const typeRelated=houseType&&reportedPropertyClassification(claim)!==undefined;
+    const localizedIrrigation=isOutdoor&&requestedDirections.length>0&&requestedDirections.some(t=>all.has(t))&&/\b(?:sprinklers?|irrigation)\b/i.test(String(claim.originalValue??claim.value));
+    const outdoorRelated=isOutdoor&&(hits(all,outdoor).length>0||/^(outdoor|outdoor features|outdoor details|outdoor space|exterior features)$/i.test(claim.label.trim()));
     // A front-only description cannot establish or even serve as a rear-only
     // lead; unlocated outdoor information remains useful but unlocalized.
     const specified=hits(all,direction);
     if(requestedDirections.length&&specified.length&&!requestedDirections.some(t=>specified.includes(t)))return [];
-    if(!direct.length&&!outdoorRelated&&!schoolRating)return [];
+    if(!direct.length&&!outdoorRelated&&!schoolRating&&!typeRelated&&!localizedIrrigation)return [];
     const score=hits(contentTerms,label).length*4+direct.length*2+
       (outdoorRelated?1:0)+(requestedDirections.some(t=>specified.includes(t))?3:0);
     return [{index,score}];
@@ -37,4 +41,64 @@ export function matchesNamedScope(target:string,scope:string|undefined) {
   if(!scope)return false;
   const a=tokens(target),b=tokens(scope);
   return b.size>0&&a.size===b.size&&hits(a,b).length===b.size;
+}
+
+/** A descriptive lead is neither criterion satisfaction nor a confidence
+ * probability. Only bounded garden and school relations have an ordinal
+ * distinction; arbitrary text remains accessible but is not ranked. */
+export type PartialEvidenceLead = {
+  criterionId:string; strength:"specific"|"related"; observationIds:string[];
+};
+type LeadObservation=Observation & {observationId?:string;key?:string;category?:string;source?:unknown};
+type LeadCriterion={criterion:{id:string;userText:string;target:string;importance:string;field:string};status:string};
+const uncertain=/\b(?:no|not|never|without|unknown|unverified|unconfirmed|unclear|possible|potential|proposed|planned|future|needs?|missing|verify|confirm|former|removed|nearby)\b/i;
+function leadStrength(target:string,o:LeadObservation):"specific"|"related"|null {
+  if(o.qualifier!=="reported"||typeof (o.originalValue??o.value)!=="string")return null;
+  const value=String(o.originalValue??o.value).trim();
+  const text=o.label+" "+value;
+  if(uncertain.test(text))return null;
+  const terms=tokens(target);
+  const all=tokens(text);
+  if(terms.has("school")){
+    // Ratings are reported observations, never a threshold for "good".
+    // Do not rank a higher number as better fit absent the user's threshold.
+    if(/^(?:elementary school rating|school rating|greatschools rating)$/i.test(o.label)&&/^\d+(?:\.\d+)?\s*\/\s*10$/.test(value)&&Number(value.split("/")[0])<=10)return "related";
+    if(/^(?:assigned elementary school|assigned school|school assignment(?: and distance)?)$/i.test(o.label)&&(/\bassigned\b/i.test(text)))return "related";
+    if(/^(?:elementary school|school name|school distance|elementary school distance)$/i.test(o.label))return "related";
+    return null;
+  }
+  if(!hits(terms,outdoor).length)return null;
+  const sides=hits(terms,direction);
+  const specified=hits(all,direction);
+  if(sides.length&&specified.length&&!sides.every(d=>specified.includes(d)))return null;
+  // For a directional request, explicitly localized planting or landscaping
+  // is more informative than just a yard. Unlocated context is never specific.
+  // Evidence may still fail the user's definition of garden.
+  const localized=!sides.length||sides.every(d=>specified.includes(d));
+  const phrase=text.toLowerCase().replace(/\b(front|back|rear)yards?\b/g,"$1 yard").replace(/\brear\b/g,"back");
+  const both=/\b(?:landscaped|landscaping|gardens?) (?:in |at |on )?(?:the )?(?:front and back|back and front)\b|\b(?:front and back|back and front) (?:gardens?|landscaping|landscaped)\b/.test(phrase);
+  const direct=(side:string)=>new RegExp("\\b"+side+" (?:gardens?|landscaping|landscaped)\\b|\\b(?:landscaped|landscaping|gardens?) (?:in |at |on )?(?:the )?"+side+"(?: yard)?\\b|\\b"+side+" yard (?:is )?(?:landscaped|with (?:a )?garden)\\b").test(phrase);
+  if(localized&&(sides.length?both||sides.every(d=>direct(d)):hits(all,new Set(["garden","landscaping","landscaped"])).length>0))return "specific";
+  if(hits(all,outdoor).length||localized&&/\b(?:sprinklers?|irrigation)\b/i.test(text))return "related";
+  return null;
+}
+
+export function partialEvidenceLeads(criteria:readonly LeadCriterion[],claims:readonly LeadObservation[],otherClaims:readonly LeadObservation[]=[]):PartialEvidenceLead[] {
+  return criteria.flatMap(({criterion:c,status})=>{
+    if(c.importance!=="must"||c.field!=="qualitative"||status!=="unknown")return [];
+    const target=c.userText+" "+c.target;
+    const candidates=relatedObservationIndices(target,claims);
+    // Do not let positive descriptions boost a criterion whose relevant
+    // source observations explicitly conflict, are negated or are unresolved.
+    const blocked=(list:readonly LeadObservation[])=>relatedObservationIndices(target,list).some(i=>{
+      const o=list[i]!;return o.qualifier==="conflicting"||o.qualifier==="reported"&&/\b(?:no|not|without|never)\b/i.test(o.label+" "+String(o.originalValue??o.value));
+    });
+    if(blocked(claims)||blocked(otherClaims))return [];
+    const leads=candidates.flatMap(i=>{const o=claims[i]!;const strength=leadStrength(target,o);return strength?[{strength,id:o.observationId}]:[];});
+    // Explicitly directional irrigation is context even when the source did
+    // not use the word garden/yard (handled in retrieval above).
+    if(!leads.length)return [];
+    const strength=leads.some(l=>l.strength==="specific")?"specific":"related";
+    return [{criterionId:c.id,strength,observationIds:[...new Set(leads.flatMap(l=>l.id?[l.id]:[]))]}];
+  });
 }
