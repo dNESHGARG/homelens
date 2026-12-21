@@ -115,3 +115,19 @@ No specific paid vendor is required.
 
 No provider changes listing facts, ranking, or school assignment/enrollment.
 All replay and report paths remain network-free.
+
+### Grade-specific school coverage (0.2.54)
+When school criteria are relevant, report elementary, middle and high
+school groups without adding mandatory criteria. Explicit school focus
+determines research priority and the explicit threshold; supplementary
+groups use the default 8/10 screening trigger. Parse each self-contained
+listing school observation independently, including listing-style
+name + rating + grade span + distance. A free-standing rating is linked
+only to a single unambiguous school in the same source snapshot. Preserve
+original facts. Conflicting evidence or out-of-radius reported distances
+do not suppress lookup. Each property task contains only uninvestigated,
+unsatisfied grade groups. Reserve representation from each returned
+requested group within the ten-school cap. Missing groups remain unknown.
+Listing-reported and provider-discovered observations appear separately
+in the canonical tool response, widget and comparison. No enrollment,
+criterion satisfaction or ranking inference from school proximity.

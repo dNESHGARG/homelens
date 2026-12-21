@@ -294,3 +294,15 @@ excludes the disputed candidate. Preserve default free Census/NCES/CDE wiring.
 Map links have a separate replaceable strategy; no routing or paid map API
 added. Test composition with synthetic complementary and failing adapters;
 external providers remain subject to explicit terms and budget review.
+
+### Grade-specific school research and permission audit (0.2.54, #71 / PR #75)
+The owner live test retained 25 properties and identical listing observations
+across revisions 2–3, but four of five follow-up lookups duplicated highly
+rated listing schools because multiple individually rated rows were treated
+as ambiguous. Parse independently linked grade evidence, check missing
+groups independently, and surface K–12 evidence separately from independent
+research. Preserve explicit user criteria and five-property batch budget.
+Keep truthful read-only/write/open-world annotations; server-owned initial
+enrichment and one explicit expansion avoid per-school tool calls.
+The host controls approval prompts; production approval behavior remains
+unverified. No external provider or paid API added.

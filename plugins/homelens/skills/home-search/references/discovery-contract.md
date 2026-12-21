@@ -46,3 +46,11 @@ For explicit "Check nearby schools" / "Check more properties" calls, invoke
 check_nearby_schools with the current sessionId and expectedRevision; do not
 delegate the lookup to the host. Preserve listing facts and criteria. If the
 server records unavailable data or unestablished distance, disclose that.
+
+For school-relevant searches report elementary, middle and high groups.
+The server chooses only missing or low-rated groups for each bounded property
+task. Do not change the user's explicit requirements. Distinguish listing
+ratings from independently returned school discoveries; show newly returned
+school names, grade, distance method and academic measures, not merely the
+original listing ratings. Do not call extra lookup or write tools to summarize
+already returned evidence. Respect host approval and authorization.

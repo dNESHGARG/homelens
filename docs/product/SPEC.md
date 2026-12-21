@@ -228,3 +228,17 @@ School related-observation retrieval accepts compact caller labels such as assig
 
 ### Preference-aware recommendation tiers (P0, #72)
 Preserve every user criterion and explicit mandatory priority. For initial interpretation only, clearly flexible criteria and ambiguous aspirational qualitative wishes may be provisionally preferred; disclose the interpretation and offer a priority edit. Explicit mandatory language, quantitative limits, and requested property/geographic scope remain hard unless the user changes them. Never retroactively reinterpret saved priorities. Every source-reported actionable candidate with all must-haves supported remains a recommendation: **Top Recommendations** when all preferences are supported (or none stated), **Recommendations with Trade-offs** otherwise. Show each unresolved, conflicting or unmet preference; do not conflate those states. Partial evidence can order equally supported active candidates but cannot establish a criterion or admit an ineligible candidate. Both sections partition canonical recommendations and all saved records remain accessible. School quality and commute thresholds are not invented. City-level distance and dedicated school display are separately tracked in #71.
+
+### K–12 school research and host approvals (#71)
+For school-relevant searches, report elementary, middle and high school
+evidence and investigate only missing or low-rated groups for up to five
+promising properties per batch. Never replace a user's explicit school
+criterion or elevate supplementary groups into mandatory filters.
+Keep listing-reported ratings and independent school findings separate.
+An explicit higher screening threshold applies to the requested level(s);
+other groups use the default lookup trigger. The threshold is a research
+budget heuristic, not a verified enrollment or school-quality decision.
+Use one initial save with server-owned enrichment; reads, report export
+and offline replay remain read-only. Explicit expansion saves one revision.
+Correct tool annotations are mandatory; ChatGPT controls its own approval
+dialogs. Never hide writes or external lookup to avoid confirmation.

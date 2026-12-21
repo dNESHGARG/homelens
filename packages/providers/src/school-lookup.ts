@@ -115,11 +115,14 @@ export function createSchoolLookup({geocoders,directories,academicProviders=[],c
         ...(c.observations.length>1?{directoryObservations:c.observations}:{})};
     });
     schools.sort((a,b)=>comparable(b)-comparable(a)||schoolDistanceMiles(a.distance)-schoolDistanceMiles(b.distance)||a.source.recordId.localeCompare(b.source.recordId));
+    // Reserve representation for every requested grade group before filling
+    // the bounded result with the globally prioritized schools.
+    const selected=[...new Set([...task.levels.flatMap(l=>schools.find(s=>l==="any"||s.gradeLevels.includes(l as "elementary"|"middle"|"high"))??[]),...schools])].slice(0,10);
     const note=(schools.some(s=>s.ratingObservations?.length)?"Ratings kept by provider and scale. ":"academic ratings unavailable (1–10). ")+
-      (schools.some(s=>s.academicPerformance?.length)?"2026 CDE ELA/Math DFP where available; both subjects first, weaker subject then proximity. ":"")+
+      (schools.some(s=>s.academicPerformance?.length)?"2026 CDE ELA/Math points from proficiency; both subjects first, weaker subject then proximity. ":"")+
       "Approximate straight-line distances. "+(partial?"Provider coverage incomplete. ":"")+(conflicts?"Conflicting school identities or radius evidence. ":"")+
       (schools.length>10?"Top 10 returned records.":"");
-    return schools.length?{propertyId:task.propertyId,outcome:"found",schools:schools.slice(0,10),checkedAt,note:note.trim()}:
+    return schools.length?{propertyId:task.propertyId,outcome:"found",schools:selected,checkedAt,note:note.trim()}:
       empty(partial||conflicts?"source-inaccessible":"not-found",note.trim());
   };
 }

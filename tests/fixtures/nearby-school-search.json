@@ -44,12 +44,16 @@
           "value": 1000000
         },
         {
-          "label": "Assigned elementary school",
-          "value": "Synthetic Assigned Elementary"
+          "label": "Nearby school",
+          "value": "Synthetic Elementary School 9/10 Grades: K-5 Distance: 1 mi"
         },
         {
-          "label": "School rating",
-          "value": "9/10"
+          "label": "Nearby school",
+          "value": "Synthetic Middle School 9/10 Grades: 6-8 Distance: 1 mi"
+        },
+        {
+          "label": "Nearby school",
+          "value": "Synthetic High School 9/10 Grades: 9-12 Distance: 1 mi"
         }
       ]
     },

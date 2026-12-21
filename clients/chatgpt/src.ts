@@ -1390,18 +1390,36 @@ function renderRanking(): void {
   if(schoolResearch&&(schoolResearch.levels.length||schoolResearch.entries.length)){
     schoolPanel.append(element("h3","consumer-section-title","Nearby schools"),
       element("p","helper","Within 3 miles of the reported property address; nearby schools are not confirmed enrollment options."));
+    for(const property of schoolResearch.listingSchools??[]){
+      if(!property.schools.length)continue;
+      const row=element("details","discovery-audit-candidate");
+      row.append(element("summary","",property.address+" · Listing-reported schools"));
+      for(const level of ["elementary","middle","high"] as const){
+        const items=property.schools.filter(s=>s.levels.includes(level));
+        row.append(element("strong","",level==="elementary"?"Elementary":level==="middle"?"Middle":"High"));
+        if(!items.length)row.append(element("p","helper","No listing-reported school for this level."));
+        for(const school of items){
+          const line=element("p","helper",school.name+" · "+(school.rating===null?"Rating unknown":school.rating+"/10")+(school.distanceMiles===null?"":" · "+school.distanceMiles+" mi (reported)")+" · ");
+          const link=element("a","",school.source.publisher);link.href=school.source.url;link.target="_blank";link.rel="noopener noreferrer";line.append(link);row.append(line);
+        }
+      }
+      schoolPanel.append(row);
+    }
     for(const entry of schoolResearch.entries){
       const row=element("details","discovery-audit-candidate");
       const status=entry.outcome==="found"?entry.schools.length+" nearby schools reported":entry.outcome==="not-found"?"No qualifying records found":entry.outcome==="distance-unavailable"?"Distance not established":"Source unavailable";
-      row.append(element("summary","",entry.address+" · "+status));
+      row.append(element("summary","",entry.address+" · Independent lookup: "+status));
       if(entry.note)row.append(element("p","helper",entry.note));
+      row.append(element("p","helper","Grade groups checked: "+entry.levels.join(", ")));
+      const absent=entry.levels.filter(l=>!entry.schools.some(s=>l==="any"||s.gradeLevels.includes(l as "elementary"|"middle"|"high")));
+      if(absent.length)row.append(element("p","helper","No findings established for: "+absent.join(", ")));
       for(const school of entry.schools){
         const item=element("div","evidence-body");
         const d=school.distance;
         const miles=schoolDistanceMiles(d);
         item.append(element("strong","",school.name),
           element("p","helper",school.gradeLevels.join(", ")+" · "+miles.toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+((school.ratingObservations?.length?school.ratingObservations:school.rating?[school.rating]:[]).map(r=>r.value+"/"+r.scale+" · "+r.provider).join(" · ")||"Rating unknown")));
-        for(const metric of school.academicPerformance??[])item.append(element("p","helper",metric.subject+" · "+metric.pointsFromProficiency+" points from proficiency · CDE "+metric.year));
+        for(const metric of school.academicPerformance??[])item.append(element("p","helper",metric.subject+" · "+Math.abs(metric.pointsFromProficiency)+" points "+(metric.pointsFromProficiency===0?"from":metric.pointsFromProficiency>0?"above":"below")+" proficiency · CDE "+metric.year));
         const sources=[school.source,...(school.directoryObservations??[]).map(o=>o.source),...(school.ratingObservations??[]).map(r=>r.source),school.rating?.source,...(school.academicPerformance??[]).map(m=>m.source),d.method==="source-reported"?d.source:d.schoolPoint.source];
         for(const source of sources.filter((s,i)=>s&&sources.findIndex(x=>x?.url===s.url)===i)){
           if(!source)continue;

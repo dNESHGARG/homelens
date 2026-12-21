@@ -225,3 +225,12 @@ with source-linked observations, failure isolation and conservative identity.
 Google map links now use a replaceable link strategy. Existing default free
 providers, automatic school trigger and offline behavior unchanged. Additional
 live providers and real host acceptance remain pending.
+
+#71 / PR #75 grade coverage follow-up (0.2.54): owner live report
+verified 25 properties preserved and 47 independently discovered school
+observations, but unnecessary lookups for highly rated individually
+reported schools and weak conversational handoff. Fix compound rows,
+per-grade coverage, grade diversity in the bounded result, separate
+listing and independent evidence, and readable CDE measures. Audit tool
+annotations and avoid redundant lookup/write instructions. Host prompt
+frequency and live rendering still require owner testing.

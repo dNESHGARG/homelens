@@ -31,7 +31,11 @@ test("real MCP execution automatically enriches once then expands explicitly; re
  const server=createHomeLensServer(service),client=new Client({name:"school-test",version:"1"});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r;};
  try{
-  const input={criteria:[must,schools],listings:[listing(0,"9/10"),listing(1,"3/10"),...Array.from({length:6},(_,i)=>listing(i+2))],reviewedAt:time};
+  const tools=await client.listTools();
+  const annotations=name=>tools.tools.find(t=>t.name===name).annotations;
+  for(const name of ["get_home_workspace","get_home_comparison"])assert.deepEqual([annotations(name).readOnlyHint,annotations(name).destructiveHint,annotations(name).openWorldHint],[true,false,false]);
+  for(const name of ["submit_discovered_homes","check_nearby_schools"])assert.deepEqual([annotations(name).readOnlyHint,annotations(name).destructiveHint,annotations(name).openWorldHint],[false,false,true]);
+  const input={criteria:[must,schools],listings:[({...listing(0),facts:[...listing(0).facts,{label:"Nearby school",value:"Fixture Elementary School 9/10 Grades: K-5 Distance: 0.6 mi"},{label:"Nearby school",value:"Fixture Middle School 9/10 Grades: 6-8 Distance: 1 mi"},{label:"Nearby school",value:"Fixture High School 9/10 Grades: 9-12 Distance: 2 mi"}]}),listing(1,"3/10"),...Array.from({length:6},(_,i)=>listing(i+2))],reviewedAt:time};
   const first=await call("submit_discovered_homes",input),s=first.structuredContent;
   assert.equal(s.workspace.revision,2);assert.equal(calls.length,4);assert.equal(s.schoolResearch.entries.length,4);assert.ok(s.schoolResearch.entries.every(e=>e.origin==="server"));assert.ok(calls.some(t=>t.address.includes("101 Fixture")));assert.ok(!calls.some(t=>t.address.includes("100 Fixture")));assert.doesNotMatch(first.content[0].text,/NEARBY SCHOOL LOOKUP/);
   const id={sessionId:s.workspace.sessionId,expectedRevision:2};await call("get_home_workspace",{sessionId:id.sessionId});const report=await call("get_home_comparison",id);assert.match(report.structuredContent.markdown,/Server lookup/);assert.equal(calls.length,4);

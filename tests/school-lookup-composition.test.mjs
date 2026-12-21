@@ -31,7 +31,7 @@ test("ordered geocoder fallback, parallel directory union, exact duplicate prove
  assert.equal(school.distance.propertyPoint.source.publisher,"geocoder");
  assert.match(result.note,/incomplete/);
  assert.ok(schoolResearchOperation.safeParse({type:"record-nearby-school-research",mode:"automatic",retentionAuthorized:true,results:[result]}).success);
- const report=schoolResearchSummary({radiusMiles:3,entries:[{...result,address:task.address}],remaining:0,skipped:[]});
+ const report=schoolResearchSummary({radiusMiles:3,entries:[{...result,address:task.address,levels:task.levels}],remaining:0,skipped:[]});
  assert.match(report,/8\/10/);assert.match(report,/92\/100/);assert.match(report,/example.org\/b/);
 });
 test("provider failure is isolated, no result from incomplete coverage is not a definitive absence",async()=>{
@@ -55,4 +55,12 @@ test("conflicting radius evidence is not promoted; incompatible directory IDs bl
 test("map links can be supplied independently of school and geocoder APIs",()=>{
  assert.equal(locationLookupUrl("1 Main St","Concord","CA",{locationUrl:q=>"custom:"+q}),"custom:1 Main St, Concord, CA, USA");
  assert.match(locationLookupUrl("1 Main St","Concord","CA"),/^https:\/\/www.google.com\/maps/);
+});
+
+test("bounded school selection includes each requested grade even when one grade dominates",async()=>{
+ const many=Array.from({length:12},(_,i)=>record("elem-"+i,{name:"Elementary "+i,point:{latitude:37.001+i*0.0001,longitude:-122}}));
+ const middle=record("middle",{name:"Middle School",gradeLevels:["middle"],point:{latitude:37.025,longitude:-122}});
+ const high=record("high",{name:"High School",gradeLevels:["high"],point:{latitude:37.03,longitude:-122}});
+ const result=await lookup({directories:[directory("fixture",[...many,middle,high])]} )({...task,levels:["elementary","middle","high"]});
+ assert.equal(result.schools.length,10);assert.ok(result.schools.some(s=>s.gradeLevels.includes("middle")));assert.ok(result.schools.some(s=>s.gradeLevels.includes("high")));
 });
