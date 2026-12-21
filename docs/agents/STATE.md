@@ -151,3 +151,19 @@ PR #70 follow-up (0.2.45): refreshed caller accepted all nine criteria, 17 sourc
 PR #70 export follow-up (0.2.46): owner observed 18-lead Codex reply without download. Move receipt before canonical text and expose the existing exact comparison as revision-bound MCP resource with descriptor, size and SHA-256. No resource enumeration of saved sessions, public HTTP route, additional discovery, or implicit widget. Same revision get_home_comparison and resources/read return identical Markdown, and stale revision/unknown session fail. Caller materializes a verified artifact when supported, otherwise displays full inventory. Live Codex download UI remains unverified.
 
 PR #70 (0.2.47): live owner confirmed 0.2.46 download displayed. Exact 19-record/115-fact archive confirms 115 retained canonically and in full presentation model; zero living area facts; seven GreatSchools ratings and seven bare grades/distance rows retained but not shown in compact school cells. Fix bounded related retrieval and contextual linkage caveats. Replay actual packet locally: 19 rows, all 115 facts, 7 closer-look, 0 recommendations, all seven rating values visible including 4/10. No fabricated area, rating threshold or positive criterion promotion. No private packet committed. Live host retest pending; discovery handoff quality remains separate.
+
+PR #70 (0.2.48): exact latest 2-source/20-fact archive reproduced missing
+generic Rating and Type in compact cells. Scoped generic Type values establish
+only recognized reported dwelling classification, not physical identity;
+generic /10 Rating is related school context only when a school name is present
+in the same source snapshot, with linkage caveat. No rating threshold inferred.
+Both leads now 4/8 musts and closer-look rather than 3/8 unverified; no complete
+matches. The reported Zillow pending warning exists only in discoveryLimitation,
+not as a source record. Report exports coverage phase/limitations and a full
+source-observation ledger regardless of recognition, criterion or decision
+group. Offline MCP replay exercises actual tool schemas, archive, lineage,
+report observations, resource parity and digest; no live server or provider
+requests. Nine private captures: 239 total source records and 2,023 facts
+preserved and exported, all partial, none complete matches; no private data
+committed. 290 tests, typecheck, widget build and package pass. Host discovery
+coverage, source attribution and rendering remain unverified; no merge/deploy.

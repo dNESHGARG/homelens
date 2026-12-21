@@ -18,7 +18,7 @@ export function purchaseBudgetDifference(ask:ResolvedAsk,marketStatus:string,res
 type Observation={label:string;value:unknown;units:string|null;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string}};
 const clean=(s:unknown)=>String(s).replace(/[\r\n\t]+/g," ").trim();
 function display(o:Observation,schoolContext:boolean) {
-  const label=schoolContext&&/^distance$/i.test(o.label.trim())?clean(o.label)+" (target unspecified)":schoolContext&&/^grades$/i.test(o.label.trim())?clean(o.label)+" (school linkage unconfirmed)":clean(o.label);
+  const label=schoolContext&&/^distance$/i.test(o.label.trim())?clean(o.label)+" (target unspecified)":schoolContext&&/^(?:grades|rating)$/i.test(o.label.trim())?clean(o.label)+" (school linkage unconfirmed)":clean(o.label);
   return label+": "+clean(o.value)+(o.units?" "+clean(o.units):"")+
     (o.qualifier!=="reported"?" ("+o.qualifier+")":"");
 }

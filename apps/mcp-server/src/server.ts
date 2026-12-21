@@ -175,7 +175,7 @@ export function createHomeLensServer(): McpServer {
   // conversational follow-up should not cause the host to mount another widget.
   server.registerTool("get_home_workspace", {
     title: "Read the latest HomeLens workspace",
-    description: "Read the saved property facts, criteria, revision and investigation history without rendering a search widget. Use for focused follow-up questions, costs, comparisons, checking evidence, and requests for all saved/discovered homes or exclusion reasons. Distinguish actual retained records from caller-reported inventory or unknown coverage. Investigate missing facts with authorized sources where appropriate. Never invent observations; sessions can expire.",
+    description: "Read the saved property facts, criteria, revision and investigation history without rendering a search widget. Use for focused follow-up questions, costs, comparisons, checking evidence, and requests for all saved/discovered homes or exclusion reasons. Distinguish actual retained records from caller-reported inventory or unknown coverage. This is a saved-state read. Do not initiate live discovery for inspection, export, debugging, replay or criteria-only edits. Investigate missing facts only when the user requests new research. Never invent observations; sessions can expire.",
     inputSchema: getWorkspaceInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }, async input => { try {return withWorkspaceReceipt(getHomeWorkspace(input),true);} catch(error){return workspaceError(input,error);} });
@@ -212,7 +212,7 @@ export function createHomeLensServer(): McpServer {
 
   server.registerTool("get_home_comparison",{
     title:"All saved homes — exact comparison",
-    description:"Read the complete HomeLens-generated comparison for the current saved revision. Use when exporting every initial or refined search if the attached resource is not usable, when asked for all listings or when the host omitted the inventory. This is a text-only read, not a visual widget. Supply sessionId and expectedRevision from the latest successful workspace receipt; stale revisions fail. Provide the exact Markdown as a verified downloadable file when supported, otherwise display the full table. The attached resource is revision-bound; it is not a public HTTP or local filesystem path. Never rewrite, sample or omit rows. Does not perform discovery, mutate a workspace, or verify listings.",
+    description:"Read the complete HomeLens-generated comparison for the current saved revision, including discovery limitations and the full retained observation ledger. Use when exporting every initial or refined search if the attached resource is not usable, when asked for all listings or when the host omitted the inventory. This is a text-only read, not a visual widget. Supply sessionId and expectedRevision from the latest successful workspace receipt; stale revisions fail. Provide the exact Markdown as a verified downloadable file when supported, otherwise display the full table. The attached resource is revision-bound; it is not a public HTTP or local filesystem path. Never rewrite, sample or omit rows. Does not perform discovery, mutate a workspace, or verify listings.",
     inputSchema:comparisonInputSchema,
     annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}
   },async input=>{try{return getSavedComparison(input);}catch(error){return workspaceError(input,error);}});

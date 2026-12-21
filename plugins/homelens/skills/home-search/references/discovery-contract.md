@@ -21,3 +21,12 @@ HomeLens does not independently browse, inspect the host's hidden tool results, 
 PRESENTATION ROUTING: Both initial submission tools, get_home_workspace, refine_home_workspace, get_home_comparison and debug reads are text-only. Do not open a widget for a comparison, export, search, refinement or audit unless the user explicitly asks for the visual workspace. For that request use show_home_workspace on the existing session, without searching again.
 
 OUTPUT CONSISTENCY (no change to native discovery): HomeLens generates a canonical complete comparison, including every saved property entry and dynamic criterion column. Use the saved workspace sessionId and revision. For every successful initial or search-refinement response deliver the server-provided comparisonExport resource as a downloadable file when the host supports it. If the host must materialize a local file or cannot read the attached resource, retrieve exact Markdown using get_home_comparison with expectedRevision, save it under comparisonExport.filename, and verify the bytes/checksum before linking. If file creation is unavailable, explicitly state that and display the full canonical inventory. Do not claim a download exists when it does not. Never reconstruct the report or perform more property discovery for export. Use get_homelens_runtime for build questions, not plugin ID guesses. A successful refinement returns the new workspace revision and matching runtime receipt. If it errors, say no changes were saved; read the latest revision before any explicit retry, and never pretend conversational filtering updated the workspace. No automatic replay or new search on error. Process-local sessions can expire; do not conflate workspace expiration with discovery failure.
+
+SAVED-STATE ONLY: Debugging, auditing, exporting, viewing saved results, and
+criteria-only edits must not initiate discovery. Use saved session/revision
+reads and edits. Do not rerun a search simply because evidence was not
+submitted, an export failed, the workspace expired, or the search was partial.
+Explain the missing evidence or unavailable workspace and ask before initiating
+new discovery when not already requested. The exact report includes the
+caller-reported coverage limitations and all retained observations, including
+unclassified facts. Free-text warnings are not structured source observations.

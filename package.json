@@ -8,9 +8,11 @@
   "scripts": {
     "build:widget": "vite build --config clients/chatgpt/vite.config.ts",
     "dev": "npm run build:widget && tsx apps/mcp-server/src/main.ts",
+    "start": "node --experimental-strip-types apps/mcp-server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check": "npm run typecheck && npm run test",
+    "replay:offline": "node --experimental-strip-types scripts/replay-offline.mjs",
     "smoke:rentcast": "node --env-file=.env --import tsx scripts/smoke-rentcast-properties.ts",
     "package:plugin": "node scripts/package-plugin.mjs"
   },

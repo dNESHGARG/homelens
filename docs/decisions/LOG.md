@@ -225,3 +225,15 @@ The owner observed intermittent omitted download links despite successful saves.
 ### Compact school labels in comparison (0.2.47)
 
 Owner-supplied revision-1 audit proved all 115/115 facts retained; no living area was transmitted, despite host prose giving square footage. Seven explicit GreatSchools ratings, assignedSchool names, grades and bare distances were present, but compact comparison related retrieval missed ratings and contextual labels. Recognize compact school names/ratings and surface unlinked grades/distance from the same school-bearing source snapshot with explicit caveats. Do not manufacture missing facts, school assignments, thresholds or verified fit.
+
+### Offline acceptance gate and complete evidence report (0.2.48)
+
+Separate deterministic MCP replay from non-deterministic host discovery.
+Retain the original input and expose all observations regardless of interpreted
+semantics. Compact generic labels require bounded contextual interpretation:
+a recognized Type classification is not physical identity; a bare /10 rating
+in a school-bearing source snapshot is not a verified school link or quality
+threshold. Include caller-reported coverage limitations in the report, without
+inventing source records or altering market status from arbitrary warning text.
+Private captures stay outside Git; synthetic regressions exercise the real MCP
+boundary. Reads, exports, audits and criteria-only edits require no fresh search.

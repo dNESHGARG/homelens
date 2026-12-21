@@ -8,7 +8,7 @@ export const VERSION: string = JSON.parse(readFileSync(new URL("../../../plugins
 const configuredCommit=process.env.HOMELENS_BUILD_COMMIT??process.env.RENDER_GIT_COMMIT;
 export const runtimeReceipt = Object.freeze({
   version:VERSION, buildCommit:configuredCommit&&/^[0-9a-f]{40}$/i.test(configuredCommit)?configuredCommit:null,
-  instanceId:randomUUID(), persistence:"process-local" as const, comparisonFormatVersion:1
+  instanceId:randomUUID(), persistence:"process-local" as const, comparisonFormatVersion:2
 });
 type WorkspaceResult = ReturnType<typeof getHomeWorkspace>;
 // The complete comparison is a revision-bound MCP resource, not a host-created
@@ -20,8 +20,25 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
   const oneLine=(text:string)=>text.replace(/[\r\n\t]+/g," ");
   const metadataLines=metadata.length?["","## Other encountered leads (metadata only, not evaluated)",...metadata.map(lead=>"- "+oneLine(lead.address)+" — "+oneLine(lead.reason??"not fully acquired"))]:[];
   const unaccountedCount=s.textPresentation.unaccounted.length;
+  // The compact table is intentionally selective. The report must also expose
+  // every retained observation, including unrecognized labels and duplicates,
+  // independently of any semantic mapping, criterion or decision group.
+  const mdCell=(value:unknown)=>String(value??"—").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("|","\\|").replace(/[\r\n\t]/g," ");
+  const coverageLines=["","## Discovery coverage","Workspace phase: "+s.workspace.phase+". Market coverage unknown.",
+    ...(s.workspace.discoveryLimitation?["Caller-reported limitations and handoff gaps: "+mdCell(s.workspace.discoveryLimitation)]:[]),
+    "Unstructured limitations are not reconciled listing-status evidence. Missing source records cannot be evaluated."];
+  const evidenceLines=["","## Retained source observations","All retained observations, including facts not interpreted by HomeLens. Source reports only; the exact accepted argument archive is available separately."];
+  for(const property of s.textPresentation.properties){
+    evidenceLines.push("","### "+mdCell([property.address,property.city,property.state].filter(Boolean).join(", ")),
+      "| Original label | Reported value | Units | Qualifier | Source | Observed at |",
+      "| --- | --- | --- | --- | --- | --- |");
+    for(const o of property.observations){
+      evidenceLines.push("| "+[o.label,o.value,o.units,o.qualifier,o.source.publisher+" — "+o.source.url,o.source.observedAt].map(mdCell).join(" | ")+" |");
+    }
+    if(!property.observations.length)evidenceLines.push("| — | No retained observations | — | — | — | — |");
+  }
   const markdown=["# HomeLens comparison — revision "+s.workspace.revision,
-    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[])].join("\n");
+    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...evidenceLines].join("\n");
   const report={filename:"HomeLens-"+s.workspace.sessionId+"-revision-"+s.workspace.revision+".md",
     uri:"homelens://workspace/"+s.workspace.sessionId+"/"+s.workspace.revision+"/comparison.md",mimeType:"text/markdown",
     bytes:Buffer.byteLength(markdown,"utf8"),sha256:createHash("sha256").update(markdown,"utf8").digest("hex"),revision:s.workspace.revision,

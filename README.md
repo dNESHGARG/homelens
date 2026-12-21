@@ -71,3 +71,20 @@ Replay an authorized local lightweight input JSON against the canonical engine a
 node --experimental-strip-types scripts/replay-lightweight.mjs /path/to/arguments-derived.json /path/to/response.json
 ```
 The script asserts exact submitted-fact and presentation-model preservation, prints baseline/replay metrics to stderr and organized consumer text to stdout. It does not redistribute the investigation archive or establish current listing availability.
+
+For the release gate, prefer the actual in-memory MCP replay. It accepts one or
+more original lightweight argument JSON files or full revision-1
+`get_home_input_debug` exports. No dev server, tunnel, connector refresh,
+ChatGPT prompt, or HTTP fetch is needed:
+
+```bash
+npm run check
+npm run replay:offline -- /path/to/original-arguments.json /path/to/input-debug.json
+```
+
+Checks include archive checksum/value equality, full fact lineage, inventory
+count, all retained observation rows, exact report/resource parity and report
+checksum. Keep actual listing captures outside Git; use synthetic fixtures for
+committed tests. Replay validates processing, not live discovery recall,
+connector display, or listing freshness. A fresh host search is a separate,
+occasional integration acceptance test.

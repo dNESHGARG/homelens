@@ -72,6 +72,13 @@ export function reportedPropertyClassification(claim:{key?:string;category?:stri
   const typed=["propertytype","propertyscope","hometype"].includes(semanticKey(claim.key??""))||["propertytype","propertyscope","hometype"].includes(label);
   const wrapped=/^(?:property type|home type)\s*:\s*(.+)$/i.exec(value)?.[1]??/^(.+?)\s+(?:property type|home type)$/i.exec(value)?.[1];
   if(typed)return wrapped??value;
+  // Bare "Type" is ambiguous. Only exact recognized dwelling classifications
+  // in generic rows qualify; never use this heuristic for property identity.
+  if(label==="type"&&["sourcefact",""].includes(semanticKey(claim.key??""))){
+    const candidate=wrapped??value;
+    const scope=explicitPropertyScope(candidate);
+    if(scope&&scope!=="unknown")return candidate;
+  }
   // Generic rows with a full explicit type marker can carry negative or
   // conflicting classifications too; only the evaluator decides fit.
   if(["sourcefact",""].includes(semanticKey(claim.key??""))&&["propertydetail","propertydetails","detail","details","feature","features"].includes(label)){

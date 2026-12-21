@@ -15,13 +15,17 @@ function snapshotKey(o:Observation):string|null {
   const values=[r.publisher,r.recordId,r.url,r.observedAt];
   return values.every(v=>typeof v==="string"&&v.length>0)?JSON.stringify(values):null;
 }
+function genericRating(claim:Observation) {
+  const v=String(claim.originalValue??claim.value).trim();
+  return semanticKey(claim.label)==="rating"&&claim.qualifier==="reported"&&/^\d+(?:\.\d+)?\s*\/\s*10$/.test(v)&&Number(v.split("/")[0])<=10;
+}
 function contextualSchoolField(claim:Observation,schoolSnapshots:Set<string>) {
   const key=semanticKey(claim.label),snapshot=snapshotKey(claim);
   if(!snapshot||!schoolSnapshots.has(snapshot))return false;
   const value=String(claim.originalValue??claim.value).trim();
   // Bare distance/grades are only related context in a school-bearing source
   // snapshot; never assert they are for any particular institution.
-  return key==="grades"&&/^(?:PK|TK|K|[0-9]{1,2})(?:\s*[-–]\s*(?:PK|TK|K|[0-9]{1,2}))?$/i.test(value)||
+  return genericRating(claim)||key==="grades"&&/^(?:PK|TK|K|[0-9]{1,2})(?:\s*[-–]\s*(?:PK|TK|K|[0-9]{1,2}))?$/i.test(value)||
     key==="distance"&&/^\d+(?:\.\d+)?\s*(?:mi|miles?|km|kilometers?)$/i.test(value);
 }
 function tokens(value:string) {
@@ -42,7 +46,7 @@ export function relatedObservationIndices(target:string,claims:readonly Observat
     .map(snapshotKey).filter((k):k is string=>k!==null));
   // Require an explicit rating observation in the same snapshot before
   // surfacing otherwise ambiguous grade and distance labels.
-  const ratingSnapshots=new Set(claims.filter(c=>schoolRatingLabels.has(semanticKey(c.label))).map(snapshotKey));
+  const ratingSnapshots=new Set(claims.filter(c=>schoolRatingLabels.has(semanticKey(c.label))||genericRating(c)).map(snapshotKey));
   for(const k of schoolSnapshots)if(!ratingSnapshots.has(k))schoolSnapshots.delete(k);
   return claims.flatMap((claim,index)=>{
     const label=tokens(claim.label);
