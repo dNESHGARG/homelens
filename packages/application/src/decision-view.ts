@@ -1,6 +1,7 @@
 import type { ReconciliationGuard } from "./evidence-reconciliation.ts";
 import type { RankedDecision } from "./personalized-ranking.ts";
 import { dwellingDescription, type dwellingContext } from "./dwelling-context.ts";
+import type { PartialEvidenceLead } from "./criterion-evidence.ts";
 import type { ResolvedAsk } from "./asking-price.ts";
 export type SortMode = "best-match"|"best-value"|"lowest-price"|"most-space";
 export const SORT_MODES: readonly SortMode[] = ["best-match","best-value","lowest-price","most-space"];
@@ -23,6 +24,7 @@ export type Candidate = RankedDecision & {
   dwelling?: ReturnType<typeof dwellingContext>;
   listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   reconciliationGuard?: ReconciliationGuard;
+  partialEvidence?: readonly PartialEvidenceLead[];
   canonicalProperty?: {id:string; status:"resolved-reported"|"unresolved"; sourceRecordIds:string[]; representativeSourceId:string};
 };
 export function decisionIdentity(candidate: Pick<RankedDecision,"decision"> & Pick<Candidate,"canonicalProperty">): string {
@@ -64,6 +66,18 @@ function numericOrder(a:number|null,b:number|null,ascending:boolean):number {
 export function compareCandidates(a:Candidate,b:Candidate,mode:SortMode):number {
   const fit=statedFit(a,b);
   if(fit) return fit;
+  // Within equally supported active unverified homes only, prioritize specific
+  // descriptive leads before less localized context. Never change eligibility,
+  // explicit price/space sort, recommendations or market-status grouping.
+  if(mode==="best-match"){
+    // Use a lexicographic tie break (including across market groups) to
+    // keep the comparator transitive. Inactive candidates get no lead credit.
+    const market=a.opportunity.statusRank-b.opportunity.statusRank;
+    if(market)return market;
+    const count=(c:Candidate,strength:"specific"|"related")=>primaryGroup(c)==="unverified"?(c.partialEvidence??[]).filter(l=>l.strength===strength).length:0;
+    const order=count(b,"specific")-count(a,"specific")||count(b,"related")-count(a,"related");
+    if(order)return order;
+  }
   if(mode==="best-value"){
     const order=numericOrder(pricePerSquareFoot(a),pricePerSquareFoot(b),true);
     if(order) return order;
@@ -100,7 +114,7 @@ function explainCandidate(candidate:Candidate) {
       message:detail.criterion.userText+": "+(detail.status==="contradicted"?"known mismatch.":detail.status==="conflicting"?"conflicting evidence.":"not established.")});
   }
   return {id:decisionIdentity(candidate),address:candidate.decision.property.address,group,eligibility:candidate.eligibility,
-    marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,
+    marketStatus:candidate.opportunity.status,askingPrice:candidate.askingPrice,reasons,partialEvidence:candidate.partialEvidence??[],
     dwellingDescription:candidate.dwelling?dwellingDescription(candidate.dwelling):null,
     physicalFacts:candidate.dwelling?.primary??null,
     listingFacts:candidate.listingTotals??null,
@@ -275,6 +289,6 @@ export function buildDecisionView(candidates:readonly Candidate[],intent:"buy"|"
     counts:{evaluated:candidates.length,unverified:groups.unverified.length,disqualified:groups.excluded.length,eligible:candidates.filter(c=>c.eligibility==="eligible").length,
       needsVerification:candidates.filter(c=>c.eligibility==="needs-verification").length,
       recommended:recommended.length,rendered:null,visibleAfterFilter:null},
-    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity recency, then stable property or unresolved source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
+    policy:"Best Match ranks hard fit, explicit source-reported mandatory feature support (not verification), stated preference support, source-reported opportunity status, then specific and related descriptive leads for equally supported active unverified homes only, then stable property or unresolved source identity. Equal stated fit is not a value judgment. Value is lower reported USD asking price per supported living sq ft, within equal fit; missing/conflicting values are not comparable. Recommendations are source-reported opportunities, not independently verified availability or fully verified homes."
   };
 }

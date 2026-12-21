@@ -61,3 +61,25 @@ export function explicitPropertyScope(value:unknown):string|undefined {
   if(/^(multi[- ]family|duplex|triplex|fourplex|multi[- ]unit)$/.test(v))return "multi-unit";
   if(/^(vacant land|vacant lot|land only)$/.test(v))return "land";
 }
+
+/** An explicit property classification in an original generic detail row.
+ * Recognize field/value wrappers, not incidental prose about another home,
+ * neighborhood, planned construction or a feature. Retain the original claim. */
+export function reportedPropertyClassification(claim:{key?:string;category?:string;label:string;value:unknown}):string|undefined {
+  if(typeof claim.value!=="string")return;
+  const value=claim.value.trim().replace(/^\s*[*•-]\s+/,"").trim();
+  const label=semanticKey(claim.label);
+  const typed=["propertytype","propertyscope","hometype"].includes(semanticKey(claim.key??""))||["propertytype","propertyscope","hometype"].includes(label);
+  const wrapped=/^(?:property type|home type)\s*:\s*(.+)$/i.exec(value)?.[1]??/^(.+?)\s+(?:property type|home type)$/i.exec(value)?.[1];
+  if(typed)return wrapped??value;
+  // Generic rows with a full explicit type marker can carry negative or
+  // conflicting classifications too; only the evaluator decides fit.
+  if(["sourcefact",""].includes(semanticKey(claim.key??""))&&["propertydetail","propertydetails","detail","details","feature","features"].includes(label)){
+    if(wrapped)return wrapped;
+    if(/^(?:single[- ]family (?:residence|home|house)|condominium|condo|townhouse|duplex|triplex|fourplex|vacant land)$/i.test(value))return value;
+  }
+}
+
+export function isSimpleHouseCriterion(value:string):boolean {
+  return /^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(value.trim());
+}

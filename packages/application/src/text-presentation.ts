@@ -25,7 +25,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
       observations:claims.map(c=>({observationId:c.observationId??null,label:c.label,value:c.originalValue??c.value,
         normalizedValue:c.value,semantic:claimSemantic(c),units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
       criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
-        status:c.status,explanation:c.explanation,caveat:c.caveat??null,
+        status:c.status,partialEvidence:r.partialEvidence.find(l=>l.criterionId===c.criterion.id)??null,explanation:c.explanation,caveat:c.caveat??null,
         derivedObservationIds:(c.featureReports??[]).flatMap(r=>r.derivedFromObservationId?[r.derivedFromObservationId]:[]),
         relatedObservationIndices:relatedObservationIndices(c.criterion.userText+" "+c.criterion.target,claims),
         locationContext:c.criterion.field==="qualitative"&&location&&
@@ -78,7 +78,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
         const preview=criterion.locationContext?criterion.locationContext.label+": "+clean(criterion.locationContext.value):
           groupedPreview?groupedPreview:observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
             (observation.qualifier!=="reported"?" ("+observation.qualifier+")":""):"";
-        return {criterionId:column.id,status:criterion.status,relatedObservationIndices:criterion.relatedObservationIndices,
+        return {criterionId:column.id,status:criterion.status,partialEvidence:criterion.partialEvidence,relatedObservationIndices:criterion.relatedObservationIndices,
           locationContext:criterion.locationContext,fullPreview:!!groupedPreview,evidenceGroups,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
       }),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
   });
@@ -101,7 +101,7 @@ const criterionStatus=(status:string)=>status==="verified"?"Supported":status===
 const short=(s:string,max=120)=>s.length>max?s.slice(0,max-1)+"…":s;
 function relatedSummary(c:Model["inventory"][number]["criterionComparison"][number]) {
   if(!c.evidenceCount)return criterionStatus(c.status);
-  return criterionStatus(c.status)+"; related: "+(c.fullPreview?c.preview:short(c.preview))+(!c.fullPreview&&c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
+  return criterionStatus(c.status)+(c.partialEvidence?"; "+(c.partialEvidence.strength==="specific"?"specific partial evidence":"related partial evidence"):"")+"; related: "+(c.fullPreview?c.preview:short(c.preview))+(!c.fullPreview&&c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
 }
 export function buildTextPresentation(s:Snapshot,discoveryLimitation?:string) {
   const model=buildModel(s,discoveryLimitation);

@@ -5,11 +5,12 @@ import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathro
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPropertyClassification, isSimpleHouseCriterion } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { resolveAskingPrice, isAskingPrice, type ResolvedAsk } from "./asking-price.ts";
+import { partialEvidenceLeads } from "./criterion-evidence.ts";
 import { buildDecisionView, decisionIdentity, compareCandidates } from "./decision-view.ts";
 import { discoveryPassesSchema, reconcileDiscovery } from "./discovery-receipt.ts";
 import { evaluatePropertyDecision } from "./property-decision.ts";
@@ -227,16 +228,15 @@ function bathroomCaveat(input:SourcedEvidenceInput["properties"][number]){
 // is explicitly labelled as an interpretation of a retained observation.
 function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
   related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
-  const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>c.key==="propertyType"&&sameAssessmentRecord(c.source,p.source)&&
+  const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>reportedPropertyClassification(c)!==undefined&&sameAssessmentRecord(c.source,p.source)&&
     (c.qualifier==="reported"||c.qualifier==="conflicting"));
-  const singleFamily=(c:ReturnType<typeof types>[number])=>c.qualifier==="reported"&&typeof c.value==="string"&&
-    /^(single[- ]family(?: (?:home|house|residence|detached))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(c.value.trim());
+  const singleFamily=(c:ReturnType<typeof types>[number])=>c.qualifier==="reported"&&
+    /^(single[- ]family(?: (?:home|house|residence|detached))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(reportedPropertyClassification(c)??"");
   const current=types(input);
   if(!current.length||!current.every(singleFamily)||related.some(p=>types(p).some(c=>!singleFamily(c))))return [];
   // Only a simple type request. Compound geography, detached-only and all
   // unrelated qualitative requests remain unresolved unless explicitly assessed.
-  return criteria.filter(c=>c.field==="qualitative"&&/^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(c.userText.trim())&&
-    /^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(c.target.trim())&&
+  return criteria.filter(c=>c.field==="qualitative"&&isSimpleHouseCriterion(c.userText)&&isSimpleHouseCriterion(c.target)&&
     !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
     .flatMap(c=>current.map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",
       sourceText:"Derived from reported property classification: "+o.label+" = "+String(o.value),
@@ -581,7 +581,11 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     const dwelling={...dwellingContext(property.dossier?.claims ?? [],primary),listingBathroomLayout:listingBath?.bathroomLayout&&listingBath.value!==undefined?{...listingBath.bathroomLayout,equivalent:listingBath.value,headline:listingBath.reportedHeadline!}:null,bathroomEquivalentDerived:property.bathrooms===undefined&&breakdown.equivalent!==null&&primary.bathrooms===breakdown.equivalent};
     const listingTotals=Object.fromEntries(Object.entries(scoped.get(key)??{}).map(([field,fact])=>[field,
       result.decision.classification==="excluded"||fact.status!=="reported"||guard?.physicalFields.includes(field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea")||guard?.physicalFields.includes(field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea")?null:fact.reportedHeadline??fact.value??null]));
-    return {...result, dwelling, listingTotals, opportunity: opportunities.get(key)!,
+    const group=identity.groups.find(g=>g.sourceRecordIds.includes(key));
+    const otherClaims=data.properties.filter(p=>p!==property&&group?.sourceRecordIds.includes(sourceIdentity(p.source))).flatMap(p=>p.dossier?.claims??[]);
+    const partialEvidence=partialEvidenceLeads(result.decision.criteria,
+      (property.dossier?.claims??[]).filter(c=>sameAssessmentRecord(c.source,property.source)),otherClaims);
+    return {...result, partialEvidence, dwelling, listingTotals, opportunity: opportunities.get(key)!,
       askingPrice:asks.get(key)!, 
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
       livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : sameRecordNumeric(property,"squareFeet") ?? null};
