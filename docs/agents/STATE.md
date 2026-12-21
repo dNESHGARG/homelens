@@ -167,3 +167,16 @@ requests. Nine private captures: 239 total source records and 2,023 facts
 preserved and exported, all partial, none complete matches; no private data
 committed. 290 tests, typecheck, widget build and package pass. Host discovery
 coverage, source attribution and rendering remain unverified; no merge/deploy.
+
+PR #70 developer-only offline preview (plugin version remains 0.2.48):
+owner successfully replayed the 56-record/465-fact capture locally. Add
+`npm run preview:offline -- INPUT.json` using shared in-memory MCP replay,
+explicit show_home_workspace snapshot parity, local standalone HTML with
+canonical inventory/text/report, per-source decisions, original arguments,
+lineage and actual bundled widget in isolated read-only simulated host. No
+production tool changes, network/provider requests or new ChatGPT search.
+Private generated HTML/Markdown are temporary files outside Git. Local
+capture generation and simulated DOM/message contract tested; Chromium
+binary unavailable in execution environment, so actual browser rendering
+requires owner validation. Host final response and external images not
+simulated.

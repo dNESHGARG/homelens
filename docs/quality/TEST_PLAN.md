@@ -73,3 +73,10 @@ and negative controls. Missing discovery traces/manifest or incomplete coverage
 are a distinct quality gap, not a normalized-data failure. Live discovery and
 host rendering remain separate acceptance checks; no automatic searches on
 read, export, diagnosis, or replay.
+
+For visual review, `npm run preview:offline -- <actual-private-capture.json>`
+generates and opens a local HTML document with the actual widget snapshot and
+complete canonical comparison. Check counts and decision groups, switch to the
+widget tab, select All saved and inspect criteria/evidence, and compare report
+and original input tabs. The simulator is read-only and not a host integration
+test. No production networking or private fixtures in Git.
