@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import { sourceIdentity } from "./workspace-state.ts";
-import { isMarketStatusClaim, marketValue, explicitPropertyScope } from "./claim-semantics.ts";
+import { isMarketStatusClaim, marketValue, explicitPropertyScope, reportedPropertyClassification } from "./claim-semantics.ts";
 import { dwellingContext } from "./dwelling-context.ts";
 type Property = SourcedRankingInput["properties"][number];
 type Identifier = {namespace:string; id:string};
@@ -109,7 +109,14 @@ function resolveRecord(p:Property, extraction:ExtractionResult[]):RecordIdentity
   if(nonHomeScope)diagnostics.push("non-single-dwelling-or-scope-ambiguous");
   const scope=nonHomeScope||scopes.length>1||units.length>1||(scopes.includes("single-home")&&units.length)?"unknown":
     units.length===1?"individual-unit":scopes.includes("single-home")?"single-home":"unknown";
-  if(scope==="unknown")diagnostics.push("unit-or-single-home-scope-not-established");
+  if(scope==="unknown"){
+    diagnostics.push("unit-or-single-home-scope-not-established");
+    // An explicitly reported but unresolved type (e.g., condo without unit ID)
+    // is not equivalent to missing scope for a possible duplicate display pair.
+    if(scopes.length||p.identity?.propertyScope||(p.dossier?.claims??[]).some(c=>
+      sourceIdentity(c.source)===sourceRecordId&&c.source.url===p.source.url&&reportedPropertyClassification(c)!==undefined))
+      diagnostics.push("reported-property-type-scope-unresolved");
+  }
   const blocked=diagnostics.some(d=>d!=="ambiguous-or-incomplete-listing-event");
   const scopeKey=address&&scope!=="unknown"&&!blocked?tuple(address.addressKey,scope,units[0]??null):null;
   return {sourceRecordId,addressKey:address?.addressKey??null,unit:units.length===1?units[0]:undefined,zip:address?.zip,scopeKey,scope,parcels,coordinates:p.dossier?.coordinates,events,evidenceIds:linked.map(e=>e.evidenceId),diagnostics:unique(diagnostics)};

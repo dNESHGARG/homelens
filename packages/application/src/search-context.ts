@@ -68,3 +68,18 @@ export function updateSearchContext(previous: SearchContext | undefined, update:
   return searchContextSchema.parse({ observations: unique, questions: update.questions ?? previous?.questions ?? [],
     ...(geography !== undefined ? { geography } : {}) });
 }
+
+/** Recover a clearly named proximity preference from the already supplied
+ * criterion text, without geocoding, changing the brief or asserting coverage.
+ * Deliberately reject compound, distance-qualified and ambiguous phrases. */
+export function proximityPreferenceAnchor(criteria:readonly {field:string;importance:string;userText:string;target:string}[]):string|null {
+  const proximity=criteria.filter(c=>c.field==="qualitative"&&c.importance==="prefer"&&/\b(?:near|close to|around)\b/i.test(c.userText));
+  if(proximity.length!==1)return null;
+  const c=proximity[0];
+  const extract=(value:string)=>/^(?:preferably\s+)?(?:near|close to|around)\s+(.+)$/i.exec(value.trim())?.[1];
+  const name=extract(c.userText);
+  if(!name||name.length>100||/\b(?:and|or|within|miles?|minutes?|hours?|school|schools|park|parks|station|stations|transit|downtown|work|office)\b/i.test(name))return null;
+  if(!/^[A-Z][a-z]+(?:[ '-][A-Z][a-z]+)*(?:, [A-Z]{2})?$/.test(name))return null;
+  const target=extract(c.target)??c.target.trim();
+  return target.toLowerCase()===name.toLowerCase()?name:null;
+}

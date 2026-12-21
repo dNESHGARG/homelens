@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.43");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.44");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -556,5 +556,86 @@ test("generic detail classification and partial evidence order preserve source f
   assert.equal(m.inventory.length,listings.length);
   assert.equal(m.properties.flatMap(x=>x.observations).length,listings.flatMap(x=>x.facts).length);
   assert.match(m.comparison.markdown,/specific partial evidence/);
+ }finally{await client.close();await server.close();}
+});
+
+test("same-address compatible cross-publisher records appear once without resolving identity or transferring facts",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"possible-identity",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const shared=[{label:"Beds",value:5},{label:"Baths",value:4},{label:"Square feet",value:1934},{label:"Asking price",value:1180000},{label:"Listing status",value:"For sale"}];
+  const make=(n,publisher,extra=[],replace={},address=n+" Synthetic Road")=>({
+    address,city:"Example City",state:"CA",source:{publisher,url:"https://example.org/"+publisher+"/"+n+"/"+encodeURIComponent(address),observedAt:time},
+    facts:[...shared.map(f=>({...f,value:replace[f.label]??f.value})),...extra]});
+  const house={label:"Property type",value:"Single Family Residence"},garden={label:"Outdoor space",value:"Landscaped front yard"};
+  const pair=(n,override={},extra=[],address)=>[make(n,"A",[house]),make(n,"B",extra,override,address)];
+  const listings=[
+   make("100","A",[house]),make("100","B",[garden]),
+   ...pair("200",{"Asking price":1200000}),
+   ...pair("300",{"Beds":4}),
+   ...pair("400",{"Listing status":"Sold"}),
+   ...pair("500",{},[],"500 Synthetic Road Unit 2"),
+   ...pair("600"),make("600","C"),
+   ...pair("700",{},[{label:"Property type",value:"Condominium"}]),
+   ...pair("800",{},[{label:"Square feet",value:2000}]),
+   make("900","A",[house]),{...make("900","B"),facts:shared.filter(f=>f.label!=="Square feet")}
+  ];
+  const req=[...criteria,q("house","houses"),q("front","front garden")];
+  const input={criteria:req,reviewedAt:time,listings};
+  const response=await client.callTool({name:"submit_discovered_homes",arguments:input});
+  assert.ok(!response.isError,JSON.stringify(response));const s=response.structuredContent;
+  assert.equal(s.properties.length,listings.length);assert.equal(s.results.length,listings.length);
+  assert.equal(s.propertyResults.length,listings.length-1);
+  const grouped=s.propertyResults.filter(r=>r.canonicalProperty.possibleDuplicate);
+  assert.equal(grouped.length,1);assert.equal(grouped[0].decision.property.address,"100 Synthetic Road");
+  assert.equal(grouped[0].canonicalProperty.status,"unresolved");assert.equal(grouped[0].canonicalProperty.sourceRecordIds.length,2);
+  assert.equal(s.identityResolution.duplicateSourceRecordCount,0);
+  assert.equal(grouped[0].decision.criteria.find(c=>c.criterion.id==="front").status,"unknown");
+  assert.equal(s.textPresentation.properties.flatMap(p=>p.observations).length,listings.reduce((n,p)=>n+p.facts.length,0));
+  assert.match(s.textPresentation.comparison.markdown,/2 \(possible duplicate; identity unresolved\)/);
+  const row=s.textPresentation.properties.find(p=>p.address==="100 Synthetic Road");
+  assert.equal(row.sourceRecords.length,2);assert.equal(row.observations.filter(o=>o.label==="Outdoor space").length,1);
+  const d=await client.callTool({name:"get_home_input_debug",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision}});
+  assert.deepEqual(d.structuredContent.archive[0].arguments,input);
+  assert.equal(d.structuredContent.lineage.received,d.structuredContent.lineage.presentationPreserved);
+  assert.equal(d.structuredContent.lineage.received,d.structuredContent.lineage.canonicalPreserved);
+  // New contradiction must split the provisional display association, not erase the old source.
+  const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,
+    operations:[{type:"ingest-discovery",listings:[{...listings[1],facts:[{label:"Asking price",value:1250000}]}]}]}});
+  assert.ok(!next.isError,JSON.stringify(next));
+  assert.equal(next.structuredContent.propertyResults.length,listings.length);
+  assert.equal(next.structuredContent.properties.length,listings.length);
+ }finally{await client.close();await server.close();}
+});
+
+test("missing context derives a soft radius from one clear proximity preference, not a verified search area",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"anchor-fallback",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const near=(userText)=>({id:"near",userText,target:userText,field:"qualitative",comparison:"requires-verification",importance:"prefer"});
+  const input={criteria:[...criteria,near("close to Example City")],reviewedAt:time,listings:[listing]};
+  const s=await call("submit_discovered_homes",input);
+  assert.equal(s.searchContext,undefined);
+  assert.deepEqual(s.textPresentation.defaultDiscoveryRadius,{distance:30,unit:"mi",anchor:"Example City",origin:"default"});
+  assert.match(s.textPresentation.text,/Proximity reference from your preference: Example City/);
+  assert.match(s.textPresentation.text,/15 \/ 30 \/ 50 miles/);
+  assert.equal(s.results[0].decision.criteria.find(c=>c.criterion.id==="near").status,"unknown");
+  const snapshot=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1});
+  assert.deepEqual(snapshot.archive[0].arguments,input);
+  const next=await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:1,operations:[{type:"update-search-context",geography:{anchor:"Example City",radius:{distance:25,unit:"mi"},directions:["east"]}}]});
+  assert.equal(next.textPresentation.defaultDiscoveryRadius,null);
+  assert.equal(next.textPresentation.preferenceAnchor,null);
+  assert.match(next.textPresentation.text,/Radius: 25 mi/);
+  assert.deepEqual(next.properties,s.properties);assert.deepEqual(next.criteria,s.criteria);
+  const cleared=await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:next.workspace.revision,operations:[{type:"update-search-context",geography:null}]});
+  assert.equal(cleared.textPresentation.defaultDiscoveryRadius,null);
+  for(const label of ["near good schools","near Example City or Other City","near Downtown","near Example City within 20 miles"]){
+    const testResult=await call("submit_discovered_homes",{...input,criteria:[...criteria,near(label)]});
+    assert.equal(testResult.textPresentation.defaultDiscoveryRadius,null,label);
+  }
  }finally{await client.close();await server.close();}
 });
