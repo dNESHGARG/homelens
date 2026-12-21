@@ -8,7 +8,7 @@ import {InMemoryTransport} from "@modelcontextprotocol/server";
 import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
 
 const hash=text=>createHash("sha256").update(text,"utf8").digest("hex");
-export async function replayCapture(path,{includeWidget=false,prefer=[]}={}){
+export async function replayCapture(path,{includeWidget=false,prefer=[],schoolResults}={}){
   const originalFetch=globalThis.fetch;
   globalThis.fetch=async()=>{throw new Error("Offline replay forbids HTTP fetch");};
   try{
@@ -31,13 +31,20 @@ export async function replayCapture(path,{includeWidget=false,prefer=[]}={}){
     };
     const initial=await call("submit_discovered_homes",input),original=initial.structuredContent;
     let s=original;
+    if(schoolResults){
+      const operation=JSON.parse(readFileSync(schoolResults,"utf8"));
+      assert.equal(operation.type,"record-nearby-school-research","Expected an exact captured school research operation");
+      s=(await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[operation]})).structuredContent;
+      assert.deepEqual(s.properties,original.properties,"School research must not mutate listing facts");
+      assert.deepEqual(s.criteria,original.criteria,"School research must not mutate criteria");
+    }
     if(prefer.length){
       assert.equal(new Set(prefer).size,prefer.length,"Duplicate preference criterion ID");
       for(const id of prefer)assert.ok(original.criteria.some(c=>c.id===id),"Unknown criterion ID: "+id);
-      const refined=await call("refine_home_workspace",{sessionId:original.workspace.sessionId,expectedRevision:original.workspace.revision,
+      const refined=await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,
         operations:prefer.map(criterionId=>({type:"set-importance",criterionId,importance:"prefer"}))});
       s=refined.structuredContent;
-      assert.equal(s.workspace.revision,original.workspace.revision+1);
+      assert.equal(s.workspace.revision,original.workspace.revision+1+(schoolResults?1:0));
       assert.deepEqual(s.properties,original.properties,"Priority change must preserve source records");
       assert.deepEqual(s.criteria,original.criteria.map(c=>prefer.includes(c.id)?{...c,importance:"prefer"}:c));
     }
@@ -65,9 +72,9 @@ export async function replayCapture(path,{includeWidget=false,prefer=[]}={}){
     assert.match(report.markdown,/Market coverage unknown/);
     const metrics={file:path,version:s.runtimeReceipt.version,sourceRecords:s.properties.length,facts:count,canonicalPreserved:debug.lineage.canonicalPreserved,
       presentationPreserved:debug.lineage.presentationPreserved,exportedObservations:rows.length,propertyEntries:s.textPresentation.inventory.length,
-      phase:s.workspace.phase,revision:s.workspace.revision,preferredEdits:prefer,recommended:s.decisionView.counts.recommended,recommendationsWithTradeoffs:s.decisionView.consumer.sections["recommended-details"].length,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
+      phase:s.workspace.phase,revision:s.workspace.revision,preferredEdits:prefer,schoolResearch:{initialTasks:original.schoolResearch.automatic.length,investigated:s.schoolResearch.entries.length,remaining:s.schoolResearch.remaining},recommended:s.decisionView.counts.recommended,recommendationsWithTradeoffs:s.decisionView.consumer.sections["recommended-details"].length,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
     const widget=includeWidget?await call("show_home_workspace",{sessionId:key.sessionId}):null;
-    if(widget)assert.deepEqual(widget.structuredContent.textPresentation,s.textPresentation,"Widget and canonical text diverged");
+    if(widget){assert.deepEqual(widget.structuredContent.textPresentation,s.textPresentation,"Widget and canonical text diverged");assert.deepEqual(widget.structuredContent.schoolResearch,s.schoolResearch,"Widget school research diverged");}
     return {input,s,debug,report,metrics,widget};
   }finally{await client.close();await server.close();}
   }finally{globalThis.fetch=originalFetch;}

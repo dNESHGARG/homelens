@@ -1,0 +1,216 @@
+{
+  "criteria": [
+    {
+      "id": "beds",
+      "field": "bedrooms",
+      "comparison": "at-least",
+      "threshold": 3,
+      "importance": "must",
+      "userText": "3 bedrooms",
+      "target": "3 bedrooms"
+    },
+    {
+      "id": "school",
+      "field": "qualitative",
+      "comparison": "requires-verification",
+      "importance": "prefer",
+      "userText": "good elementary schools",
+      "target": "good elementary schools"
+    }
+  ],
+  "reviewedAt": "2026-12-21T00:00:00Z",
+  "listings": [
+    {
+      "address": "100 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/0",
+        "recordId": "fixture-0",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        },
+        {
+          "label": "Assigned elementary school",
+          "value": "Synthetic Assigned Elementary"
+        },
+        {
+          "label": "School rating",
+          "value": "9/10"
+        }
+      ]
+    },
+    {
+      "address": "101 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/1",
+        "recordId": "fixture-1",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        },
+        {
+          "label": "Assigned elementary school",
+          "value": "Synthetic Assigned Elementary"
+        },
+        {
+          "label": "School rating",
+          "value": "6/10"
+        }
+      ]
+    },
+    {
+      "address": "102 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/2",
+        "recordId": "fixture-2",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        }
+      ]
+    },
+    {
+      "address": "103 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/3",
+        "recordId": "fixture-3",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        }
+      ]
+    },
+    {
+      "address": "104 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/4",
+        "recordId": "fixture-4",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        }
+      ]
+    },
+    {
+      "address": "105 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/5",
+        "recordId": "fixture-5",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        }
+      ]
+    },
+    {
+      "address": "106 Synthetic Fixture Rd",
+      "city": "Fixture City",
+      "state": "CA",
+      "source": {
+        "publisher": "Synthetic fixture \u2014 not a real listing",
+        "url": "https://example.org/fixture/6",
+        "recordId": "fixture-6",
+        "observedAt": "2026-12-21T00:00:00Z"
+      },
+      "facts": [
+        {
+          "label": "Beds",
+          "value": 3
+        },
+        {
+          "label": "Status",
+          "value": "For sale"
+        },
+        {
+          "label": "Asking price",
+          "value": 1000000
+        }
+      ]
+    }
+  ],
+  "discoveryLimitation": "Synthetic test data only \u2014 not real homes or schools."
+}

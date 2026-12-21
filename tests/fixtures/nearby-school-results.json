@@ -1,0 +1,71 @@
+{
+  "type": "record-nearby-school-research",
+  "mode": "automatic",
+  "retentionAuthorized": true,
+  "results": [
+    {
+      "propertyId": "[\"Synthetic fixture — not a real listing\",\"fixture-1\"]",
+      "checkedAt": "2026-12-21T00:00:00Z",
+      "outcome": "found",
+      "schools": [
+        {
+          "name": "Synthetic Nearby Elementary",
+          "address": "1 Synthetic School Rd, Fixture City",
+          "gradeLevels": [
+            "elementary"
+          ],
+          "source": {
+            "publisher": "Synthetic school fixture",
+            "recordId": "fixture-school",
+            "url": "https://example.org/fixture-school",
+            "observedAt": "2026-12-21T00:00:00Z"
+          },
+          "rating": {
+            "value": 9,
+            "scale": 10,
+            "provider": "Synthetic fixture",
+            "source": {
+              "publisher": "Synthetic school fixture",
+              "recordId": "fixture-school",
+              "url": "https://example.org/fixture-school",
+              "observedAt": "2026-12-21T00:00:00Z"
+            }
+          },
+          "distance": {
+            "method": "source-reported",
+            "miles": 1.2,
+            "source": {
+              "publisher": "Synthetic school fixture",
+              "recordId": "fixture-school",
+              "url": "https://example.org/fixture-school",
+              "observedAt": "2026-12-21T00:00:00Z"
+            },
+            "description": "Synthetic address-distance evidence for test only"
+          }
+        }
+      ],
+      "note": "Synthetic test evidence only, not a real school search."
+    },
+    {
+      "propertyId": "[\"Synthetic fixture — not a real listing\",\"fixture-2\"]",
+      "checkedAt": "2026-12-21T00:00:00Z",
+      "outcome": "distance-unavailable",
+      "schools": [],
+      "note": "Synthetic test evidence only, not a real school search."
+    },
+    {
+      "propertyId": "[\"Synthetic fixture — not a real listing\",\"fixture-3\"]",
+      "checkedAt": "2026-12-21T00:00:00Z",
+      "outcome": "not-found",
+      "schools": [],
+      "note": "Synthetic test evidence only, not a real school search."
+    },
+    {
+      "propertyId": "[\"Synthetic fixture — not a real listing\",\"fixture-4\"]",
+      "checkedAt": "2026-12-21T00:00:00Z",
+      "outcome": "not-found",
+      "schools": [],
+      "note": "Synthetic test evidence only, not a real school search."
+    }
+  ]
+}

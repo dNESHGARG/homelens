@@ -86,3 +86,16 @@ test("offline preference edit uses actual revision and keeps original archive an
   await assert.rejects(replayCapture(file,{prefer:["unknown"]}),/Unknown criterion ID/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("captured synthetic school results replay into the real saved report and widget without HTTP",async()=>{
+ const path=new URL("./fixtures/nearby-school-search.json",import.meta.url);
+ const results=new URL("./fixtures/nearby-school-results.json",import.meta.url);
+ const captured=await replayCapture(path,{includeWidget:true,schoolResults:results});
+ assert.equal(captured.metrics.revision,2);
+ assert.deepEqual(captured.metrics.schoolResearch,{initialTasks:4,investigated:4,remaining:2});
+ assert.equal(captured.metrics.facts,captured.metrics.exportedObservations);
+ assert.match(captured.report.markdown,/Synthetic Nearby Elementary/);
+ assert.match(captured.report.markdown,/Distance not established|Address-level distance not established/);
+ assert.deepEqual(captured.widget.structuredContent.schoolResearch,captured.s.schoolResearch);
+ assert.equal(captured.s.schoolResearch.requested.length,2);
+});

@@ -196,3 +196,9 @@ proximity and dedicated school fact presentation.
 Bay Area regional membership, and independent school information in the canonical
 comparison. No new searches, no school assignment inference; #71 nearby-school
 enrichment and on-demand expansion still pending.
+
+#71 second slice (0.2.51): #74 merged. Bounded nearby-school research in
+existing workspace, initial top-five plan, high-rating skip, explicit expansion,
+revisioned attributed findings and independent widget/report panel. Host does
+the actual authorized lookup; offline tests simulate source facts, not live
+search or enrollment. No server-side external data dependency.

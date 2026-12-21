@@ -1,3 +1,5 @@
+import { schoolDistanceMiles } from "../../packages/application/src/school-distance.ts";
+import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
 import type { SearchContext } from "../../packages/application/src/search-context.ts";
 import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
 import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
@@ -42,6 +44,7 @@ type RankingOutput = {
     distinctUrls: number; level: "single-publisher" | "multiple-publishers";
     independentlyVerified: false; qualification: string
   }[];
+  schoolResearch?:SchoolResearchPlan;
   investigationPlan?: {
     priority: number; propertyAddress: string; propertySourceId: string; propertyPublisher: string;
     criterionId: string; requirement: string; reason: string;
@@ -1382,13 +1385,57 @@ function renderRanking(): void {
     }
     contextPanel.append(refine);
   }
+  const schoolPanel=element("section","context-topic");
+  const schoolResearch=ranking.schoolResearch;
+  if(schoolResearch&&(schoolResearch.levels.length||schoolResearch.entries.length)){
+    schoolPanel.append(element("h3","consumer-section-title","Nearby schools"),
+      element("p","helper","Within 3 miles of the reported property address; nearby schools are not confirmed enrollment options."));
+    for(const entry of schoolResearch.entries){
+      const row=element("details","discovery-audit-candidate");
+      const status=entry.outcome==="found"?entry.schools.length+" nearby schools reported":entry.outcome==="not-found"?"No qualifying records found":entry.outcome==="distance-unavailable"?"Distance not established":"Source unavailable";
+      row.append(element("summary","",entry.address+" · "+status));
+      if(entry.note)row.append(element("p","helper",entry.note));
+      for(const school of entry.schools){
+        const item=element("div","evidence-body");
+        const d=school.distance;
+        const miles=schoolDistanceMiles(d);
+        item.append(element("strong","",school.name),
+          element("p","helper",school.gradeLevels.join(", ")+" · "+miles.toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+(school.rating?school.rating.value+"/"+school.rating.scale+" · "+school.rating.provider:"Rating unknown")));
+        for(const source of [school.source,school.rating?.source,d.method==="source-reported"?d.source:d.schoolPoint.source]){
+          if(!source)continue;
+          const link=element("a","",source.publisher+" · Source");
+          link.href=source.url;link.target="_blank";link.rel="noopener noreferrer";item.append(link,document.createTextNode(" "));
+        }
+        row.append(item);
+      }
+      schoolPanel.append(row);
+    }
+    if(schoolResearch.requested.length&&ranking.workspace){
+      const button=element("button","secondary",schoolResearch.entries.length?"Check more properties":"Check nearby schools");
+      button.type="button";
+      const feedback=element("p","helper",schoolResearch.remaining+" saved candidates have not been investigated.");
+      const workspace=ranking.workspace;
+      button.addEventListener("click",async()=>{
+        button.disabled=true;
+        try{
+          const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Check nearby schools for the next "+schoolResearch.requested.length+" eligible properties in my existing HomeLens workspace "+workspace.sessionId+" (revision "+workspace.revision+"). Read the latest schoolResearch.requested plan, research only that batch and save source-backed results. Keep my criteria and all properties unchanged; do not run another property search."}]});
+          if(sent.isError)throw new Error("Message not accepted");
+          feedback.textContent="Request sent to chat. Refresh saved results after the update.";
+        }catch{
+          feedback.textContent="Please ask in chat to check nearby schools for the next saved properties.";
+          button.disabled=false;
+        }
+      });
+      schoolPanel.append(button,feedback);
+    }
+  }
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
-  results.replaceChildren(heading, decisionNote, filterBar, galleryHost,
+  results.replaceChildren(heading, decisionNote, filterBar, galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
     ...(points.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);

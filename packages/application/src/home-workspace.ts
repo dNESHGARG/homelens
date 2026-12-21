@@ -1,3 +1,4 @@
+import { buildSchoolResearchPlan, applySchoolResearch, schoolResearchOperation, type SchoolResearchEntry } from "./nearby-schools.ts";
 import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
 import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
 import { buildTextPresentation } from "./text-presentation.ts";
@@ -32,7 +33,7 @@ type InvestigationAttempt = {
 };
 type Workspace = {
   state: CanonicalWorkspaceState; originalCriteria: SourcedRankingInput["criteria"];
-  revision: number; attempts: InvestigationAttempt[]; chatgptDebug:ChatGPTDebugArchive; inputArchive:InputArchive;
+  revision: number; attempts: InvestigationAttempt[]; schoolResearch: SchoolResearchEntry[]; chatgptDebug:ChatGPTDebugArchive; inputArchive:InputArchive;
   phase: "collecting" | "ready" | "partial";
   discoveryLimitation?: string;
 };
@@ -80,6 +81,8 @@ function output(id: string, workspace: Workspace) {
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
   const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries);
+  const textPresentation=buildTextPresentation(ranked.structuredContent,workspace.discoveryLimitation);
+  const schoolResearch=buildSchoolResearchPlan(textPresentation.properties,input,workspace.schoolResearch,workspace.revision);
   const evidenceGaps = ranked.structuredContent.results.flatMap(result =>
     result.decision.criteria
       .filter(detail => detail.criterion.importance !== "open" &&
@@ -287,7 +290,8 @@ function output(id: string, workspace: Workspace) {
       ...ranked.structuredContent,
       workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
-      textPresentation: buildTextPresentation(ranked.structuredContent,workspace.discoveryLimitation),
+      textPresentation,
+      schoolResearch,
       chatgptDebugReceipt:chatgptDebugReceipt(workspace.chatgptDebug),
       inputArchiveReceipt:inputArchiveReceipt(workspace.inputArchive),
       visualHandoff: {
@@ -357,7 +361,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = {state: normalizeWorkspace(input, retainedRaw), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], inputArchive:appendInputArchive([],1,capture.tool,capture.arguments), chatgptDebug:appendChatGPTDebug([],1,"initial-search",chatgptResponse), phase: "ready"};
+    revision: 1, attempts: [], schoolResearch: [], inputArchive:appendInputArchive([],1,capture.tool,capture.arguments), chatgptDebug:appendChatGPTDebug([],1,"initial-search",chatgptResponse), phase: "ready"};
   let snapshot = output(id, session);
   const issues = handoffIssues(snapshot, input);
   if (discoveryLimitation || issues.length) {
@@ -384,7 +388,7 @@ export function startHomeWorkspace(raw: SourcedRankingInput, staged = false) {
   if (!input.transactionIntentConfirmedByUser) input.transactionIntent = "buy";
   const id = randomUUID();
   const session: Workspace = { state: normalizeWorkspace(input), originalCriteria: clone(input.criteria),
-    revision: 1, attempts: [], inputArchive:appendInputArchive([],1,"start_home_workspace",raw), chatgptDebug:appendChatGPTDebug([],1,"legacy-search"), phase: staged ? "collecting" : "partial",
+    revision: 1, attempts: [], schoolResearch: [], inputArchive:appendInputArchive([],1,"start_home_workspace",raw), chatgptDebug:appendChatGPTDebug([],1,"legacy-search"), phase: staged ? "collecting" : "partial",
     ...(staged ? {} : {discoveryLimitation: "Legacy initial display; discovery handoff may be incomplete."}) };
   const snapshot = output(id, session);
   sessions.create(id, { ...session, snapshot });
@@ -461,7 +465,7 @@ export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -515,7 +519,11 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   if (current.revision !== data.expectedRevision) {
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
+  const schoolOperation=data.operations.find(op=>op.type==="record-nearby-school-research");
+  if(schoolOperation&&data.operations.length!==1)throw new Error("SCHOOL_RESEARCH_SCOPE: submit school results as a separate atomic revision.");
+  const schoolResearch=schoolOperation?applySchoolResearch(current.snapshot.structuredContent.schoolResearch,schoolOperation,selectWorkspaceInput(current.state)):current.schoolResearch;
   const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
+  updated.schoolResearch=schoolResearch;
   const discovered=data.operations.some(op=>op.type==="ingest-discovery"||op.type==="append-discovery");
   // Only search turns (or explicit research text supplied on a refinement) add
   // an archive entry. Criteria-only edits never overwrite the prior response.
@@ -539,7 +547,10 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   const attempts = clone(current.attempts);
   let rawEvidence = clone(current.state.rawEvidence);
   for (const operation of operations) {
-    if (operation.type === "update-search-context") {
+    if (operation.type === "record-nearby-school-research") {
+      // Validated against the saved plan before reduction; no listing facts are mutated.
+      continue;
+    } else if (operation.type === "update-search-context") {
       next.searchContext = updateSearchContext(next.searchContext, operation);
     } else if (operation.type === "attach-property-visuals") {
       const property = next.properties.find(p => p.source.recordId === operation.propertySourceId && p.source.publisher === operation.propertyPublisher);
@@ -722,5 +733,5 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
   }
   const valid = accumulatedRankingInputSchema.parse(next);
   return { state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
-    revision: current.revision + 1, attempts, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug,inputArchive:current.inputArchive };
+    revision: current.revision + 1, attempts, schoolResearch:current.schoolResearch, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug,inputArchive:current.inputArchive };
 }

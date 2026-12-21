@@ -256,3 +256,23 @@ or quality. No new network provider, no school-rating cutoff for ranking.
 Nearby-school enrichment (bounded 5–10 homes, approximately 2–3 miles,
 skip if relevant 8/10+ school already established, explicit expansion and
 no inference of enrollment) remains a separate slice of #71.
+
+### Nearby-school targeted research (0.2.51, #71)
+ 
+A school criterion enables a caller-side lookup plan for the first five
+promising active canonical homes. Skip an unambiguous relevant reported
+rating at least 8/10 (or an explicit higher threshold). Ambiguous, generic,
+incompatible-scale or low ratings do not suppress research. No automatic
+lookup on inspection, export, replay, criteria-only edit, or without school
+interest. An initial plan is not proof of execution; host must do authorized
+research and submit every selected outcome in one revision. Explicit UI/chat
+requests advance through bounded batches of up to five remaining candidates.
+The API rejects duplicate, out-of-plan, stale, wrong-grade or out-of-radius
+results atomically. Reliable source-reported address distances or deterministic
+straight-line distances from exact saved property coordinates or attributed exact-address geocoding and sourced
+school coordinates only; unknown distance is not a nearby school finding.
+Store minimal authorized school/rating/distance sources and outcomes separately
+from listing data; findings never alter school assignment, mandatory fit,
+ranking, or historical source facts. No new provider credentials, paid calls,
+school eligibility assertions or server-side web access. Live host behavior
+remains an acceptance gate.

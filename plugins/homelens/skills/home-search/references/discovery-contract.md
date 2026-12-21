@@ -31,3 +31,22 @@ Explain the missing evidence or unavailable workspace and ask before initiating
 new discovery when not already requested. The exact report includes the
 caller-reported coverage limitations and all retained observations, including
 unclassified facts. Free-text warnings are not structured source observations.
+
+### Bounded nearby-school enrichment
+When the initial submission returns a nonempty `schoolResearch.automatic`
+plan, and the user's request permits research, perform those targeted school
+lookups within the same turn; do not ask the user to repeat the property
+search. Do not run school lookups for inspection, replay, export or criteria-only
+edits, or when the user forbids new research. Use only the exact reported house
+address and requested school levels. The initial five promising active homes
+are the maximum scope; high relevant reported ratings may reduce the number.
+Use authorized, attributable school sources; neither school proximity nor a
+rating establishes school assignment or eligibility. Preserve rating source
+and distance evidence separately; never substitute a city reference distance.
+Record all outcomes in one separate revision using
+`refine_home_workspace` → `record-nearby-school-research` (mode `automatic`, `retentionAuthorized: true` only for authorized facts).
+For explicit "Check nearby schools" or "Check more properties" requests, get
+the latest workspace and use only its next `schoolResearch.requested` batch
+(mode `requested`). Do not rediscover homes. If results cannot be sourced or
+address-level distances aren't established, record the actual limitation.
+Use the latest revision's exact downloadable report.
