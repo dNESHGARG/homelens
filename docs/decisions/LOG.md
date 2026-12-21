@@ -197,3 +197,7 @@ A whole-property generic listing headline may count bathroom rooms while exact f
 
 ### Text-only data operations; explicit visual presentation (0.2.41)
 Separate structured discovery from display modality. Both initial submission tools and complete comparison return text without app resource metadata, with all saved properties exposed via canonical comparison. Saved workspace visualization is the explicit show_home_workspace read of the current revision, not another discovery or a write. Compatibility stateless evidence widgets remain distinct. An unexpected widget on an old conversation may involve cached tool definitions or a different tool selection; no unsupported conclusion about the original call. In-memory registry and saved snapshot parity tests establish the server contract, not host rendering.
+
+### Additive evidence comparison (0.2.42, HL-028 / #62)
+
+Project purchase headroom and overage from the resolved asking price and exact evaluated maximum; do not reinterpret the user's original amount or create an affordability estimate. Group related school and garden facts by explicit source snapshot rather than synthesize an unsupported school assignment or feature match. Generic outdoor/exterior labels can retrieve descriptive context without semantic promotion. Keep the evaluator, ranking, user criteria, accepted archive and text-first routing unchanged. Comparison schema version 2 adds budget columns. Images, map, durable state and live host compliance remain separate concerns.

@@ -22,7 +22,7 @@ export function relatedObservationIndices(target:string,claims:readonly Observat
     const contentTerms=new Set([...terms].filter(t=>!direction.has(t)));
     const direct=hits(contentTerms,all);
     const schoolRating=contentTerms.has("school")&&/^(greatschools rating|school rating|elementary school rating)$/i.test(claim.label.trim());
-    const outdoorRelated=isOutdoor&&hits(all,outdoor).length>0;
+    const outdoorRelated=isOutdoor&&(hits(all,outdoor).length>0||/^(outdoor|outdoor features|outdoor space|exterior features)$/i.test(claim.label.trim()));
     // A front-only description cannot establish or even serve as a rear-only
     // lead; unlocated outdoor information remains useful but unlocalized.
     const specified=hits(all,direction);

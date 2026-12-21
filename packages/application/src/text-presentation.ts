@@ -3,6 +3,7 @@ import { decisionIdentity } from "./decision-view.ts";
 import { claimSemantic } from "./claim-semantics.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { relatedObservationIndices, matchesNamedScope } from "./criterion-evidence.ts";
+import { purchaseBudgetDifference, groupComparisonEvidence, evidenceGroupPreview } from "./comparison-insights.ts";
 
 type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredContent"];
 type Claim = NonNullable<Snapshot["properties"][number]["dossier"]>["claims"][number];
@@ -20,7 +21,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
     const location=[representative.city,representative.state].filter(Boolean).join(", ");
     return {id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
       source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
-      askingPrice:r.askingPrice,listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,dwelling:r.dwelling,
+      askingPrice:r.askingPrice,budgetDifferences:r.decision.criteria.flatMap(c=>{const difference=purchaseBudgetDifference(r.askingPrice,r.opportunity.status,c);return difference?[difference]:[];}),listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,dwelling:r.dwelling,
       observations:claims.map(c=>({observationId:c.observationId??null,label:c.label,value:c.originalValue??c.value,
         normalizedValue:c.value,semantic:claimSemantic(c),units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
       criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
@@ -36,6 +37,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
   const defaultDiscoveryRadius=geo?.anchor&&geo.radius===undefined&&geo.commute===undefined
     ?{distance:30,unit:"mi" as const,anchor:geo.anchor,origin:"default" as const}:null;
   const comparisonColumns=s.criteria.filter(c=>c.importance!=="open"&&(c.field==="qualitative"||c.field==="viewDescription")).map(c=>({id:c.id,label:c.userText,importance:c.importance}));
+  const budgetColumns=s.criteria.filter(c=>c.field==="askingPrice"&&c.comparison==="at-most"&&c.importance!=="open").map(c=>({id:c.id,label:c.userText}));
   const inventory=rows.map(p=>{
     const section=s.decisionView.browse.find(section=>section.id===p.section)!;
     const musts=p.criteria.filter(c=>c.importance==="must");
@@ -66,20 +68,21 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
     return {id:p.id,address:[p.address,p.city,p.state].filter(Boolean).join(", "),source:p.source,
       sourceRecordCount:p.sourceRecords.length,section:section.label,marketStatus:p.marketStatus,price:formatPrice(p.askingPrice),
       bedrooms:dimensions("bedrooms",p.dwelling.combinedBedrooms),bathrooms:dimensions("bathrooms",p.dwelling.combinedBathrooms),
-      area:dimensions("squareFeet",p.dwelling.combinedArea),criterionComparison:comparisonColumns.map(column=>{
+      area:dimensions("squareFeet",p.dwelling.combinedArea),budgetDifferences:p.budgetDifferences,criterionComparison:comparisonColumns.map(column=>{
         const criterion=p.criteria.find(c=>c.id===column.id)!;
         const evidence=criterion.relatedObservationIndices.map(i=>p.observations[i]!);
         const observation=evidence[0];
-        const schoolEvidence=/\bschools?\b/i.test(criterion.label)?evidence.filter(o=>/school|rating/i.test(o.label)):[];
-        const schoolPreview=schoolEvidence.map(o=>clean(o.label)+": "+clean(o.value)+(o.qualifier!=="reported"?" ("+o.qualifier+")":"")).filter((v,i,a)=>a.indexOf(v)===i).join("; ");
+        const scopeComparison=/\b(schools?|gardens?|yards?|landscaping)\b/i.test(criterion.label);
+        const evidenceGroups=groupComparisonEvidence(p.observations,criterion.relatedObservationIndices);
+        const groupedPreview=scopeComparison?evidenceGroupPreview(evidenceGroups):"";
         const preview=criterion.locationContext?criterion.locationContext.label+": "+clean(criterion.locationContext.value):
-          schoolPreview?schoolPreview:observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
+          groupedPreview?groupedPreview:observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
             (observation.qualifier!=="reported"?" ("+observation.qualifier+")":""):"";
         return {criterionId:column.id,status:criterion.status,relatedObservationIndices:criterion.relatedObservationIndices,
-          locationContext:criterion.locationContext,fullPreview:schoolPreview.length>0,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
+          locationContext:criterion.locationContext,fullPreview:!!groupedPreview,evidenceGroups,evidenceCount:evidence.length+(criterion.locationContext?1:0),preview};
       }),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
   });
-  const model={criteria:s.criteria,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,defaultDiscoveryRadius,
+  const model={criteria:s.criteria,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,budgetColumns,defaultDiscoveryRadius,
     discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
     unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
   return model;
@@ -89,6 +92,8 @@ type Ask=Snapshot["propertyResults"][number]["askingPrice"];
 const formatPrice=(ask:Ask)=>ask.status==="resolved"&&ask.amount!==null
   ?new Intl.NumberFormat("en-US",{style:"currency",currency:ask.currency??"USD",minimumFractionDigits:0,maximumFractionDigits:2}).format(ask.amount)+(ask.currencyAssumed?" (USD assumed)":"")
   :ask.status==="conflicting"?"Conflicting":"—";
+const usd=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
+const budgetLabel=(b:ReturnType<typeof purchaseBudgetDifference>)=>!b?"—":(b.direction==="at"?"At maximum":usd(b.difference)+" "+b.direction+" maximum")+(b.currencyAssumed?" (USD assumed)":"");
 const marketLabel=(status:string)=>(Object.assign(Object.create(null),{"sale-reported":"For sale","rental-reported":"For rent","pending":"Pending","sold":"Sold","off-market":"Off market","unknown":"Unclear","conflicting":"Conflicting","active-reported":"Active; type unclear"})[status]??status) as string;
 const cell=(value:unknown)=>clean(value).replaceAll("|","\\|");
 type Model = ReturnType<typeof buildModel>;
@@ -96,7 +101,7 @@ const criterionStatus=(status:string)=>status==="verified"?"Supported":status===
 const short=(s:string,max=120)=>s.length>max?s.slice(0,max-1)+"…":s;
 function relatedSummary(c:Model["inventory"][number]["criterionComparison"][number]) {
   if(!c.evidenceCount)return criterionStatus(c.status);
-  return criterionStatus(c.status)+"; related: "+(c.fullPreview?c.preview:short(c.preview))+(c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
+  return criterionStatus(c.status)+"; related: "+(c.fullPreview?c.preview:short(c.preview))+(!c.fullPreview&&c.evidenceCount>1?" (+"+(c.evidenceCount-1)+" observations)":"");
 }
 export function buildTextPresentation(s:Snapshot,discoveryLimitation?:string) {
   const model=buildModel(s,discoveryLimitation);
@@ -106,16 +111,16 @@ export function buildTextPresentation(s:Snapshot,discoveryLimitation?:string) {
 /** One compact table, consumed verbatim by text and the explicit comparison view. */
 function buildCompactComparison(model:Model) {
   const columns=["Address","Asking price","Beds","Baths","Living area (sq ft unless noted)","Market status","Decision group","Must-haves supported","Records",
-    ...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
+    ...model.budgetColumns.map(c=>"Budget difference — "+clean(c.label)),...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
   const rows=model.inventory.map(p=>({id:p.id,sourceUrl:p.source.url,cells:
-    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount),...p.criterionComparison.map(relatedSummary)]}));
+    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount),...model.budgetColumns.map(c=>budgetLabel(p.budgetDifferences.find(b=>b.criterionId===c.id)??null)),...p.criterionComparison.map(relatedSummary)]}));
   const notes=[model.inventory.length+" property entries from "+model.retainedSourceRecords+" saved listing records, including the featured homes. Grouped source records may describe the same property; unresolved identities may still overlap. — means not established. Reported listing facts, not independently verified.",
-    "Related evidence is not criterion support; shortened cells refer to the full retained observations in the canonical model."];
+    "Related evidence is not criterion support; school names, assignments, ratings and distances are separate source reports, not confirmed enrollment or necessarily linked to each other. Shortened cells refer to full retained observations. Budget differences use the exact evaluated purchase maximum and reported USD asking price; not affordability or total costs."];
   const markdown=["All saved properties — compact comparison (debug)",...notes,
     "| "+columns.map(cell).join(" | ")+" |",
     "|"+columns.map(()=>" --- |").join(""),
     ...rows.map(row=>"| "+row.cells.map(cell).join(" | ")+" |")].join("\n");
-  return {formatVersion:1 as const,columns,rows,notes,markdown};
+  return {formatVersion:2 as const,columns,rows,notes,markdown};
 }
 function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
   const lines=["HomeLens — saved home search",model.retainedSourceRecords+" listing records retained. Market coverage unknown.",
@@ -145,6 +150,7 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
       const p=model.properties.find(r=>r.id===id)!;
       lines.push("",clean(p.address)+", "+clean(p.city)+", "+clean(p.state)+" — "+formatPrice(p.askingPrice)+" · "+marketLabel(p.marketStatus));
       lines.push("Listing source: "+p.source.url);
+      for(const b of p.budgetDifferences)lines.push("Budget: "+budgetLabel(b)+" ("+usd(b.maximum)+" evaluated limit).");
       // Preserve all supplied facts in the model; render observations with simple
       // labels and compact source attribution (the primary listing link is above).
       const physical={...p.physicalFacts,...Object.fromEntries(Object.entries(p.listingFacts).filter(([,v])=>v!=null))};

@@ -195,3 +195,9 @@ Initial lightweight discovery accepts an optional actual discovery limitation an
 
 ### Saved workspace presentation routing (0.2.41)
 Default and advanced initial discovery, read, refine, comparison/export and debug tools are text-only and have no app resource metadata. The saved workspace visual widget is opt-in via show_home_workspace, reusing the existing session/revision. A request for complete comparison or an export is not a request to open a widget. The stateless evidence comparison tools are distinct explicit workflows, not ordinary saved-search routes. Canonical Markdown output and exact comparison remain available; host-generated file creation and prior conversation cache behavior are host capabilities, not HomeLens guarantees.
+
+### Comparable evidence and budget differences (0.2.42)
+
+The text-first comparison matrix adds a budget-difference column for each explicit active purchase-price maximum. Use the canonical evaluated USD ask, exact criterion threshold, and source-reported for-sale status only; show below/at/above the evaluated maximum (including any USD assumption). Do not calculate from a foreign, conflicting, unknown, pending, sold, or off-market offer. No affordability implication. Recalculate on criterion refinement without acquiring new listings.
+
+For school and garden/yard criteria, retain all related observations, including exact labels, values, qualifiers and source-snapshot grouping. Show rating, school name, assignment/nearby and distance reports separately rather than assigning a rating or distance to a school identity without evidence. Outdoor descriptions can be useful unlocalized leads, not proof of either garden; front-only and rear-only evidence must remain isolated. Neither evidence grouping nor descriptive relevance modifies supported counts or ranking. Keep full original input, complete saved inventory and canonical text/Markdown parity; no mandatory narrative, source provider or widget changes.
