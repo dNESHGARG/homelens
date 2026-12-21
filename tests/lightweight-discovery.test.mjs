@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.49");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.50");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -708,7 +708,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.49 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.50 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -808,5 +808,40 @@ test("lossless downloadable comparison exposes ambiguous labels, repeated observ
   assert.equal(debug.lineage.received,rows.length);
   assert.equal(debug.lineage.canonicalPreserved,rows.length);
   assert.equal(debug.lineage.presentationPreserved,rows.length);
+ }finally{await client.close();await server.close();}
+});
+
+test("place-reference distance and regional support use known localities, not the search anchor or invented school matches",async()=>{
+ const {approximateCityDistance,geographicPlace}=await import("../packages/data/src/place-reference.ts");
+ const distance=approximateCityDistance("Concord","CA","San Francisco");
+ assert.ok(distance.miles>=24&&distance.miles<=29); // catches offshore Census SF point
+ assert.equal(approximateCityDistance("San Francisco","CA","San Francisco").miles,0);
+ assert.equal(approximateCityDistance("Springfield","IL","Springfield"),null);
+ assert.equal(approximateCityDistance("Example City","CA","San Francisco"),null);
+ assert.equal(geographicPlace("Concord","CA",[{city:"Oakland",state:"CA"}]),null);
+ assert.equal(geographicPlace("Los Angeles","CA").bayArea,false);
+ const server=createHomeLensServer(),client=new Client({name:"place-reference-test",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const q=(id,label,importance="must")=>({id,field:"qualitative",comparison:"requires-verification",userText:label,target:label,importance});
+  const make=(i,city,facts)=>({...listing,city,address:(100+i)+" Fixture Rd",source:{...source,url:source.url+"/geo/"+i},facts});
+  const facts=[{label:"Status",value:"For sale"},{label:"Beds",value:4},{label:"Assigned elementary school",value:"Fixture Elementary"},{label:"Rating",value:"8/10"},{label:"School miles",value:0.4}];
+  const input={criteria:[criteria[0],q("region","Northern California"),q("near","Close to San Francisco","prefer")],reviewedAt:time,searchContext:{geography:{anchor:"San Francisco"}},listings:[make(0,"Concord",facts),make(1,"Los Angeles",facts),make(2,"Example City",[{label:"Rating",value:"8/10"}]),make(3,"Concord",[...facts,{label:"Region",value:"Southern California",qualifier:"conflicting"}])]};
+  const call=async(name,arguments_)=>{const r=await client.callTool({name,arguments:arguments_});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const s=await call("submit_discovered_homes",input);
+  const row=i=>s.textPresentation.inventory.find(p=>p.address.startsWith((100+i)+" "));
+  const status=(i,id)=>row(i).criterionComparison.find(c=>c.criterionId===id).status;
+  assert.equal(status(0,"region"),"verified");assert.equal(status(0,"near"),"unknown");
+  for(const i of [1,2,3])assert.equal(status(i,"region"),"unknown");
+  assert.equal(row(0).cityDistance.miles,distance.miles);
+  assert.equal(row(2).cityDistance,null);
+  assert.match(row(0).schoolFacts,/Fixture Elementary/);assert.match(row(0).schoolFacts,/8\/10/);assert.match(row(0).schoolFacts,/School miles: 0.4/);
+  assert.equal(row(2).schoolFacts,"—");
+  const report=await call("get_home_comparison",{sessionId:s.workspace.sessionId,expectedRevision:1});
+  assert.match(report.markdown,/Approx\. city distance to San Francisco/);assert.match(report.markdown,/Reported school information/);
+  const debug=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1});
+  assert.deepEqual(debug.archive[0].arguments,input);
+  assert.equal(debug.lineage.received,debug.lineage.presentationPreserved);
  }finally{await client.close();await server.close();}
 });

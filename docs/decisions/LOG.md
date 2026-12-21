@@ -240,3 +240,19 @@ boundary. Reads, exports, audits and criteria-only edits require no fresh search
 
 ### Preference-aware recommendations (0.2.49, #72)
 Owner approved treating flexible or ambiguous aspirational wishes as provisional preferences while preserving explicit requirements, and using revisioned edits to adjust the current capture. Chosen approach: strict eligibility plus two recommendation tiers; no garden/school-specific mandatory relaxation, no fabricated thresholds, no changes to original accepted arguments. Test priority changes offline through the real MCP refinement API. City-level proximity and independent school details tracked separately in #71.
+
+### Offline reference geography and independent school observations (0.2.50, #71)
+ 
+A source-reported place with an unambiguous Census place match may support broad
+regional membership in a conservative, explicitly sourced nine-county Bay Area
+subset of Northern California. No unsupported negative region inference; no
+inference for conflicting explicit geographic claims. Distances are rounded
+straight-line locality reference point estimates, not address or commute
+distances; vague proximity preferences remain unverified. Dataset vintage,
+generation and exceptions are documented in packages/data/resources/README.md.
+School observations are independent of the criteria and retain the original
+labels, sources and qualifiers; a rating alone does not establish assignment
+or quality. No new network provider, no school-rating cutoff for ranking.
+Nearby-school enrichment (bounded 5–10 homes, approximately 2–3 miles,
+skip if relevant 8/10+ school already established, explicit expansion and
+no inference of enrollment) remains a separate slice of #71.
