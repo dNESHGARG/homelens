@@ -217,3 +217,7 @@ Derive a display-only default discovery anchor from a single clearly named, matc
 ### Inclusive house search and same-address supplemental observations (0.2.45)
 
 Owner explicitly requested single-family and multi-family homes be treated alike unless they specify type. Generic house classification accepts both, explicit type requests remain distinct, and type is descriptive in the comparison. Physical/unit identity and scope are not relaxed. An isolated exact-address outdoor-only secondary record may be associated with an active single-home listing for presentation, not eligibility or verified identity. Original observations, provenance and source decisions remain unchanged.
+
+### Revision-specific comparison resource (0.2.46)
+
+The owner observed intermittent omitted download links despite successful saves. Host file creation is optional and cannot be guaranteed by prose. Emit a server-backed, non-enumerated revision-specific MCP resource with exact Markdown, filename and SHA-256; move the brief receipt and instructions to the front of the canonical response without removing facts. Keep get_home_comparison as the exact text fallback. No public download route, new widget, persistence change or discovery call. Host download rendering remains a live acceptance check.

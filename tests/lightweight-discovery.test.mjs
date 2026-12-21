@@ -82,7 +82,7 @@ test("canonical text retains all observations, separates unresolved features, sh
   assert.equal(row.criteria.find(c=>c.id==="school").status,"unknown");
   assert.ok(row.criteria.find(c=>c.id==="school").relatedObservationIndices.length);
   assert.equal(s.decisionView.counts.recommended,0);
-  assert.equal(r.content[0].text,s.textPresentation.text);
+  assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
   assert.match(r.content[0].text,/School rating: 9\/10/);
   assert.match(r.content[0].text,/Another lead/);
   assert.deepEqual(s.discoveryAudit.candidates[0].missingFields,["Lot area"]);
@@ -161,7 +161,7 @@ test("MCP comparison inventory includes all 40 saved records, not merely feature
   assert.match(table,/40 property entries from 40 saved listing records/);
   assert.match(table,/\$895,000 \| 4 \| 3 \| 2,100 \| For sale/);
   assert.match(table,/139 Synthetic Fixture Rd.*\| — \| — \| — \| — \| Sold/);
-  assert.equal(text,s.textPresentation.text);
+  assert.ok(text.endsWith(s.textPresentation.text));
   const get=await client.callTool({name:"get_home_workspace",arguments:{sessionId:s.workspace.sessionId}});
   assert.deepEqual(get.structuredContent.textPresentation.inventory,s.textPresentation.inventory);
  }finally{await client.close();await server.close();}
@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.45");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.46");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -691,5 +691,45 @@ test("outdoor-only same-address secondary publishers remain source-attributed, n
   assert.equal(s.textPresentation.properties.flatMap(p=>p.observations).length,listings.reduce((n,p)=>n+p.facts.length,0));
   const debug=await client.callTool({name:"get_home_input_debug",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision}});
   assert.deepEqual(debug.structuredContent.archive[0].arguments,input);
+ }finally{await client.close();await server.close();}
+});
+
+test("every saved search revision offers the exact non-enumerated Markdown report with receipt before large content",async()=>{
+ const {createHash}=await import("node:crypto");
+ const server=createHomeLensServer(),client=new Client({name:"report-artifact",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+100)+" Report Road",source:{...source,url:source.url+"/report/"+i}}));
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r;};
+  const start=await call("submit_discovered_homes",{criteria,reviewedAt:time,listings});
+  const verify=async r=>{
+   const s=r.structuredContent,report=s.comparisonExport;
+   assert.equal(report.revision,s.workspace.revision);
+   assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
+   assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.46 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
+   assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
+   const link=r.content.find(c=>c.type==="resource_link");
+   assert.equal(link.uri,report.uri);assert.equal(link.name,report.filename);assert.equal(link.mimeType,"text/markdown");
+   const read=await client.readResource({uri:report.uri});
+   const comparison=await call("get_home_comparison",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision});
+   assert.deepEqual(comparison.structuredContent.comparisonExport,report);
+   const markdown=read.contents[0].text;
+   assert.equal(markdown,comparison.structuredContent.markdown);
+   assert.equal(comparison.content[0].text,markdown);
+   assert.equal(Buffer.byteLength(markdown,"utf8"),report.bytes);
+   assert.equal(createHash("sha256").update(markdown).digest("hex"),report.sha256);
+   assert.equal(comparison.structuredContent.comparison.rows.length,40);
+   const resources=await client.listResources();assert.ok(!resources.resources.some(r=>r.uri===report.uri));
+   return report;
+  };
+  const report=await verify(start);
+  const next=await call("refine_home_workspace",{sessionId:start.structuredContent.workspace.sessionId,expectedRevision:1,operations:[{type:"update-search-context",geography:{region:"Example Region"}}]});
+  const revised=await verify(next);
+  assert.notEqual(revised.uri,report.uri);assert.notEqual(revised.filename,report.filename);
+  await assert.rejects(client.readResource({uri:report.uri}));
+  await assert.rejects(client.readResource({uri:"homelens://workspace/00000000-0000-4000-8000-000000000001/1/comparison.md"}));
  }finally{await client.close();await server.close();}
 });

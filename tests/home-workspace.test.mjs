@@ -607,7 +607,7 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     const started = await client.callTool({name:"submit_home_search",arguments:initialInput});
     assert.equal(started.isError, undefined);
     const initial = started.structuredContent;
-    assert.equal(started.content[0].text,initial.textPresentation.text);
+    assert.ok(started.content[0].text.endsWith(initial.textPresentation.text));
     assert.equal(initial.discoveryReceipt.reportedPassIdentities,3);
     assert.deepEqual(initial.discoveryReceipt.unaccounted,[]);
     const {sessionId,revision} = initial.workspace;
