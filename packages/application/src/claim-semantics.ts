@@ -76,10 +76,10 @@ export function reportedPropertyClassification(claim:{key?:string;category?:stri
   // conflicting classifications too; only the evaluator decides fit.
   if(["sourcefact",""].includes(semanticKey(claim.key??""))&&["propertydetail","propertydetails","detail","details","feature","features"].includes(label)){
     if(wrapped)return wrapped;
-    if(/^(?:single[- ]family (?:residence|home|house)|condominium|condo|townhouse|duplex|triplex|fourplex|vacant land)$/i.test(value))return value;
+    if(/^(?:(?:single|multi|multiple)[- ]?family (?:residence|home|house|dwelling|property)|condominium|condo|townhouse|duplex|triplex|fourplex|vacant land)$/i.test(value))return value;
   }
 }
 
 export function isSimpleHouseCriterion(value:string):boolean {
-  return /^(?:houses?|single[- ]family (?:homes?|houses?))$/i.test(value.trim());
+  return /^(?:houses?|(?:single|multi|multiple)[- ]?family (?:homes?|houses?|residences?))$/i.test(value.trim());
 }

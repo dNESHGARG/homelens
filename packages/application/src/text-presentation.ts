@@ -1,6 +1,6 @@
 import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
 import { decisionIdentity } from "./decision-view.ts";
-import { claimSemantic } from "./claim-semantics.ts";
+import { claimSemantic, reportedPropertyClassification } from "./claim-semantics.ts";
 import { proximityPreferenceAnchor } from "./search-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { relatedObservationIndices, matchesNamedScope } from "./criterion-evidence.ts";
@@ -21,8 +21,10 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
     const geo=s.searchContext?.geography;
     const location=[representative.city,representative.state].filter(Boolean).join(", ");
     return {id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
-      possibleDuplicate:r.canonicalProperty.possibleDuplicate===true,source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
-      askingPrice:r.askingPrice,budgetDifferences:r.decision.criteria.flatMap(c=>{const difference=purchaseBudgetDifference(r.askingPrice,r.opportunity.status,c);return difference?[difference]:[];}),listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,dwelling:r.dwelling,
+      possibleDuplicate:r.canonicalProperty.possibleDuplicate===true,supplementalEvidence:r.canonicalProperty.supplementalEvidence===true,source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
+      reportedPropertyTypes:[...new Set((representative.dossier?.claims??[]).filter(c=>c.qualifier==="reported"||c.qualifier==="conflicting").flatMap(c=>{
+        const type=reportedPropertyClassification(c);return type?[type+(c.qualifier==="conflicting"?" (conflicting)":"")]:[];
+      }))],askingPrice:r.askingPrice,budgetDifferences:r.decision.criteria.flatMap(c=>{const difference=purchaseBudgetDifference(r.askingPrice,r.opportunity.status,c);return difference?[difference]:[];}),listingFacts:r.listingTotals,physicalFacts:r.dwelling.primary,dwelling:r.dwelling,
       observations:claims.map(c=>({observationId:c.observationId??null,label:c.label,value:c.originalValue??c.value,
         normalizedValue:c.value,semantic:claimSemantic(c),units:c.originalUnits??c.units??null,qualifier:c.qualifier,source:c.source,sourceText:c.sourceText??null,effectiveDate:c.effectiveDate??null,listingEventId:c.listingEventId??null})),
       criteria:r.decision.criteria.map(c=>({id:c.criterion.id,label:c.criterion.userText,importance:c.criterion.importance,
@@ -69,7 +71,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
       return Number(primary).toLocaleString("en-US")+label;
     };
     return {id:p.id,address:[p.address,p.city,p.state].filter(Boolean).join(", "),source:p.source,
-      possibleDuplicate:p.possibleDuplicate,sourceRecordCount:p.sourceRecords.length,section:section.label,marketStatus:p.marketStatus,price:formatPrice(p.askingPrice),
+      possibleDuplicate:p.possibleDuplicate,supplementalEvidence:p.supplementalEvidence,sourceRecordCount:p.sourceRecords.length,section:section.label,marketStatus:p.marketStatus,price:formatPrice(p.askingPrice),propertyType:p.reportedPropertyTypes.join("; ")||"—",
       bedrooms:dimensions("bedrooms",p.dwelling.combinedBedrooms),bathrooms:dimensions("bathrooms",p.dwelling.combinedBathrooms),
       area:dimensions("squareFeet",p.dwelling.combinedArea),budgetDifferences:p.budgetDifferences,criterionComparison:comparisonColumns.map(column=>{
         const criterion=p.criteria.find(c=>c.id===column.id)!;
@@ -113,10 +115,10 @@ export function buildTextPresentation(s:Snapshot,discoveryLimitation?:string) {
 }
 /** One compact table, consumed verbatim by text and the explicit comparison view. */
 function buildCompactComparison(model:Model) {
-  const columns=["Address","Asking price","Beds","Baths","Living area (sq ft unless noted)","Market status","Decision group","Must-haves supported","Records",
+  const columns=["Address","Asking price","Beds","Baths","Living area (sq ft unless noted)","Market status","Decision group","Must-haves supported","Records","Reported property type",
     ...model.budgetColumns.map(c=>"Budget difference — "+clean(c.label)),...model.comparisonColumns.map(c=>clean(c.label)+(c.importance==="prefer"?" (preferred)":""))];
   const rows=model.inventory.map(p=>({id:p.id,sourceUrl:p.source.url,cells:
-    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount)+(p.possibleDuplicate?" (possible duplicate; identity unresolved)":""),...model.budgetColumns.map(c=>budgetLabel(p.budgetDifferences.find(b=>b.criterionId===c.id)??null)),...p.criterionComparison.map(relatedSummary)]}));
+    [p.address,p.price,p.bedrooms,p.bathrooms,p.area,marketLabel(p.marketStatus),p.section,p.mustsSupported+"/"+p.mustsTotal,String(p.sourceRecordCount)+(p.supplementalEvidence?" (supplemental evidence; identity unresolved)":p.possibleDuplicate?" (possible duplicate; identity unresolved)":""),p.propertyType,...model.budgetColumns.map(c=>budgetLabel(p.budgetDifferences.find(b=>b.criterionId===c.id)??null)),...p.criterionComparison.map(relatedSummary)]}));
   const notes=[model.inventory.length+" property entries from "+model.retainedSourceRecords+" saved listing records, including the featured homes. Grouped source records may describe the same property; unresolved identities may still overlap. — means not established. Reported listing facts, not independently verified.",
     "Related evidence is not criterion support; school names, assignments, ratings and distances are separate source reports, not confirmed enrollment or necessarily linked to each other. Shortened cells refer to full retained observations. Budget differences use the exact evaluated purchase maximum and reported USD asking price; not affordability or total costs."];
   const markdown=["All saved properties — compact comparison (debug)",...notes,
@@ -154,7 +156,8 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
       const p=model.properties.find(r=>r.id===id)!;
       lines.push("",clean(p.address)+", "+clean(p.city)+", "+clean(p.state)+" — "+formatPrice(p.askingPrice)+" · "+marketLabel(p.marketStatus));
       lines.push("Listing source: "+p.source.url);
-      if(p.possibleDuplicate)lines.push("Possible duplicate listing records grouped for comparison only; property identity unresolved. Fit uses one source record, not combined evidence. Other listing source: "+p.sourceRecords.filter(r=>r.source.url!==p.source.url).map(r=>r.source.url).join("; "));
+      if(p.supplementalEvidence)lines.push("Same-address supplemental evidence grouped for comparison only; property identity unresolved. Fit uses the active listing record only. Supplemental source: "+p.sourceRecords.filter(r=>r.source.url!==p.source.url).map(r=>r.source.url).join("; "));
+      else if(p.possibleDuplicate)lines.push("Possible duplicate listing records grouped for comparison only; property identity unresolved. Fit uses one source record, not combined evidence. Other listing source: "+p.sourceRecords.filter(r=>r.source.url!==p.source.url).map(r=>r.source.url).join("; "));
       for(const b of p.budgetDifferences)lines.push("Budget: "+budgetLabel(b)+" ("+usd(b.maximum)+" evaluated limit).");
       // Preserve all supplied facts in the model; render observations with simple
       // labels and compact source attribution (the primary listing link is above).

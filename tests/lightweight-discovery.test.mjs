@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.44");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.45");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -637,5 +637,59 @@ test("missing context derives a soft radius from one clear proximity preference,
     const testResult=await call("submit_discovered_homes",{...input,criteria:[...criteria,near(label)]});
     assert.equal(testResult.textPresentation.defaultDiscoveryRadius,null,label);
   }
+ }finally{await client.close();await server.close();}
+});
+
+test("generic house requests accept single and multi-family classifications without inferring unit scope",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"house-type",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const types=["Single-family","Multi-family","Duplex","Triplex","Fourplex","Condominium","Not single-family",null];
+  const listings=types.map((type,i)=>({...listing,address:(100+i)+" Type Rd",source:{...source,url:source.url+"/type/"+i},facts:[
+    {label:"Listing status",value:"For sale"},{label:"Price",value:1000000},{label:"Beds",value:4},
+    ...(type?[{label:"Property type",value:type}]:[])]}));
+  const call=async userText=>{
+    const r=await client.callTool({name:"submit_discovered_homes",arguments:{criteria:[q("house",userText)],reviewedAt:time,listings}});
+    assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;
+  };
+  const s=await call("houses");
+  const status=(s,i)=>s.textPresentation.properties.find(p=>p.address===(100+i)+" Type Rd").criteria[0].status;
+  for(let i=0;i<5;i++)assert.equal(status(s,i),"verified",types[i]);
+  for(let i=5;i<types.length;i++)assert.notEqual(status(s,i),"verified",types[i]);
+  for(let i=0;i<5;i++)assert.equal(s.textPresentation.inventory.find(p=>p.address.startsWith((100+i)+" ")).propertyType,types[i]);
+  const single=await call("single-family houses"),multi=await call("multi-family houses");
+  assert.equal(status(single,0),"verified");assert.notEqual(status(single,1),"verified");
+  assert.notEqual(status(multi,0),"verified");assert.equal(status(multi,1),"verified");assert.equal(status(multi,2),"verified");
+ }finally{await client.close();await server.close();}
+});
+
+test("outdoor-only same-address secondary publishers remain source-attributed, not separate availability leads",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"supplemental-yard",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const q=(id,userText)=>({id,userText,target:userText,importance:"must",field:"qualitative",comparison:"requires-verification"});
+  const make=(n,publisher,facts,address=n+" Fixture Road")=>({address,city:"Example City",state:"CA",source:{publisher,url:"https://example.org/"+publisher+"/"+n+"/"+encodeURIComponent(address),observedAt:time},facts});
+  const active=[{label:"Property type",value:"Single-family"},{label:"Listing status",value:"For sale"},{label:"Price",value:1000000},{label:"Beds",value:4},{label:"Baths",value:3}];
+  const yard={label:"Yard",value:"Front Yard, Back Yard, Landscape Back, Landscape Front, Garden/Play"};
+  const pair=(n,facts,address)=>[make(n,"A",active),make(n,"B",facts,address)];
+  const listings=[...pair(100,[yard]),...pair(200,[yard,{label:"Listing status",value:"Sold"}]),...pair(300,[yard,{label:"Price",value:900000}]),
+    ...pair(400,[yard],"400 Fixture Road Unit B"),...pair(500,[]),...pair(600,[yard]),make(600,"C",[yard]),
+    ...pair(700,[{...yard,qualifier:"conflicting"}])];
+  const input={criteria:[criteria[0],q("front","Front garden")],reviewedAt:time,listings};
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:input});
+  assert.ok(!r.isError,JSON.stringify(r));const s=r.structuredContent;
+  assert.equal(s.properties.length,listings.length);assert.equal(s.propertyResults.length,listings.length-1);
+  const group=s.propertyResults.filter(p=>p.canonicalProperty.supplementalEvidence);
+  assert.equal(group.length,1);assert.equal(group[0].decision.property.address,"100 Fixture Road");assert.equal(group[0].opportunity.status,"sale-reported");
+  assert.equal(group[0].decision.criteria.find(c=>c.criterion.id==="front").status,"unknown");
+  const row=s.textPresentation.properties.find(p=>p.address==="100 Fixture Road");
+  assert.equal(row.sourceRecords.length,2);assert.equal(row.observations.find(o=>o.label==="Yard").source.publisher,"B");
+  assert.match(s.textPresentation.comparison.markdown,/supplemental evidence; identity unresolved/);
+  assert.equal(s.textPresentation.properties.flatMap(p=>p.observations).length,listings.reduce((n,p)=>n+p.facts.length,0));
+  const debug=await client.callTool({name:"get_home_input_debug",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision}});
+  assert.deepEqual(debug.structuredContent.archive[0].arguments,input);
  }finally{await client.close();await server.close();}
 });

@@ -16,7 +16,7 @@ export function relatedObservationIndices(target:string,claims:readonly Observat
   const terms=tokens(target);
   const requestedDirections=hits(terms,direction);
   const isOutdoor=hits(terms,outdoor).length>0;
-  const houseType=[...terms].every(t=>["house","single","family","home"].includes(t))&&terms.size>0;
+  const houseType=[...terms].every(t=>["house","single","multi","multiple","family","home","residence"].includes(t))&&terms.size>0;
   return claims.flatMap((claim,index)=>{
     const label=tokens(claim.label);
     const value=tokens(String(claim.originalValue??claim.value));

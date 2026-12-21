@@ -213,3 +213,7 @@ A source may omit property type despite apparently describing the same active li
 ### Missing geographic context fallback (0.2.44)
 
 Derive a display-only default discovery anchor from a single clearly named, matching near/close-to/around preference and target if no structured anchor is supplied. Reject compound, generic and distance-qualified language; explicit user context and explicit clear win. Display a 30-mile starting strategy and optional refinement choices, not a geographic eligibility decision or a claim that discovery actually used the radius. Preserve the exact accepted input and scope history.
+
+### Inclusive house search and same-address supplemental observations (0.2.45)
+
+Owner explicitly requested single-family and multi-family homes be treated alike unless they specify type. Generic house classification accepts both, explicit type requests remain distinct, and type is descriptive in the comparison. Physical/unit identity and scope are not relaxed. An isolated exact-address outdoor-only secondary record may be associated with an active single-home listing for presentation, not eligibility or verified identity. Original observations, provenance and source decisions remain unchanged.
