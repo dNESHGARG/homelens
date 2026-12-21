@@ -8,7 +8,7 @@ import {InMemoryTransport} from "@modelcontextprotocol/server";
 import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
 
 const hash=text=>createHash("sha256").update(text,"utf8").digest("hex");
-export async function replayCapture(path,{includeWidget=false}={}){
+export async function replayCapture(path,{includeWidget=false,prefer=[]}={}){
   const originalFetch=globalThis.fetch;
   globalThis.fetch=async()=>{throw new Error("Offline replay forbids HTTP fetch");};
   try{
@@ -29,7 +29,18 @@ export async function replayCapture(path,{includeWidget=false}={}){
       assert.ok(!result.isError,path+" "+name+": "+JSON.stringify(result.content));
       return result;
     };
-    const initial=await call("submit_discovered_homes",input),s=initial.structuredContent;
+    const initial=await call("submit_discovered_homes",input),original=initial.structuredContent;
+    let s=original;
+    if(prefer.length){
+      assert.equal(new Set(prefer).size,prefer.length,"Duplicate preference criterion ID");
+      for(const id of prefer)assert.ok(original.criteria.some(c=>c.id===id),"Unknown criterion ID: "+id);
+      const refined=await call("refine_home_workspace",{sessionId:original.workspace.sessionId,expectedRevision:original.workspace.revision,
+        operations:prefer.map(criterionId=>({type:"set-importance",criterionId,importance:"prefer"}))});
+      s=refined.structuredContent;
+      assert.equal(s.workspace.revision,original.workspace.revision+1);
+      assert.deepEqual(s.properties,original.properties,"Priority change must preserve source records");
+      assert.deepEqual(s.criteria,original.criteria.map(c=>prefer.includes(c.id)?{...c,importance:"prefer"}:c));
+    }
     const key={sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision};
     const debug=(await call("get_home_input_debug",key)).structuredContent;
     const count=input.listings.reduce((n,p)=>n+p.facts.length,0);
@@ -54,7 +65,7 @@ export async function replayCapture(path,{includeWidget=false}={}){
     assert.match(report.markdown,/Market coverage unknown/);
     const metrics={file:path,version:s.runtimeReceipt.version,sourceRecords:s.properties.length,facts:count,canonicalPreserved:debug.lineage.canonicalPreserved,
       presentationPreserved:debug.lineage.presentationPreserved,exportedObservations:rows.length,propertyEntries:s.textPresentation.inventory.length,
-      phase:s.workspace.phase,recommended:s.decisionView.counts.recommended,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
+      phase:s.workspace.phase,revision:s.workspace.revision,preferredEdits:prefer,recommended:s.decisionView.counts.recommended,recommendationsWithTradeoffs:s.decisionView.consumer.sections["recommended-details"].length,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
     const widget=includeWidget?await call("show_home_workspace",{sessionId:key.sessionId}):null;
     if(widget)assert.deepEqual(widget.structuredContent.textPresentation,s.textPresentation,"Widget and canonical text diverged");
     return {input,s,debug,report,metrics,widget};

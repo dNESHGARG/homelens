@@ -116,7 +116,7 @@ function leadStrength(target:string,o:LeadObservation):"specific"|"related"|null
 
 export function partialEvidenceLeads(criteria:readonly LeadCriterion[],claims:readonly LeadObservation[],otherClaims:readonly LeadObservation[]=[]):PartialEvidenceLead[] {
   return criteria.flatMap(({criterion:c,status})=>{
-    if(c.importance!=="must"||c.field!=="qualitative"||status!=="unknown")return [];
+    if(c.importance==="open"||c.field!=="qualitative"||status!=="unknown")return [];
     const target=c.userText+" "+c.target;
     const candidates=relatedObservationIndices(target,claims);
     // Do not let positive descriptions boost a criterion whose relevant

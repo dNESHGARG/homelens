@@ -113,3 +113,16 @@ own logic. This is not ChatGPT rendering, nor a live availability check.
 The preview does not reconstruct the host's final prose or any later
 workspace revisions. A browser/layout acceptance check remains separate from
 the automated report and message-wiring test.
+
+To test an explicitly approved preference change on a frozen capture, pass
+one or more `--prefer=CRITERION_ID` flags to either offline replay or preview.
+Use IDs from the original JSON (not criterion labels). For example:
+
+```sh
+npm run preview:offline -- "/absolute/path/to/HomeLens-01.json" --prefer=c5 --prefer=c6 --prefer=c7
+```
+
+This creates a new in-memory revision using the actual refinement tool; it
+does not rewrite the capture or perform discovery. The original JSON tab
+remains revision 1, and the comparison, widget and report reflect the
+refined revision. The command fails on unknown or duplicate IDs.
