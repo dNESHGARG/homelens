@@ -76,10 +76,10 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   const schoolInstruction=initialSearch&&schoolPlan.automatic.length?
     "NEARBY SCHOOL LOOKUP (initial user-authorized discovery only): before the final answer, if the user has not prohibited further research, investigate ONLY the following "+schoolPlan.automatic.length+" saved property tasks within "+schoolPlan.radiusMiles+" miles of each actual reported address, with requested grade levels "+schoolPlan.levels.join(", ")+". Do not search for other homes, and do not ask the user for another prompt. Use authorized sources. Prefer reliable source-reported address-to-school distances or calculate straight-line distance from exact saved property coordinates or exact-address geocoding with attributed source, and sourced school coordinates. Never use a city center or invent distance, rating, school or assignment. Return one outcome per task (including not-found, distance-unavailable or source-inaccessible); save all in a single refine_home_workspace record-nearby-school-research operation, mode automatic and retentionAuthorized=true only for authorized facts, using this session and revision. If research cannot be performed, say so; do not claim results. Tasks: "+JSON.stringify(schoolPlan.automatic)+". Use the resulting latest report, not this older revision.\n":
     "";
-  const schoolText=schoolPlan.entries.length?"\n\n"+schoolResearchSummary(schoolPlan):"";
+  const schoolText=schoolPlan.entries.length?schoolResearchSummary(schoolPlan,2,5)+"\nUse the exact report for full school sources and outcomes.\n":"";
   // Compact receipt first; it must survive host truncation of long reports.
   // Keep the canonical text intact in the first block for hosts that consume only that block.
-  return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+s.textPresentation.text+schoolText},reportLink(report),...debugBlocks]:
+  return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
       [...result.content,{type:"text" as const,text:receiptText},...debugBlocks],
     structuredContent:{...s,runtimeReceipt,comparisonExport:report}};
 }

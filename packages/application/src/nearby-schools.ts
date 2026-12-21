@@ -152,15 +152,16 @@ export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOpe
   });
   return [...plan.entries,...additions];
 }
-export function schoolResearchSummary(plan:SchoolResearchPlan){
+export function schoolResearchSummary(plan:SchoolResearchPlan,maxSchools=Infinity,maxEntries=Infinity){
   const lines=["Nearby school research (within "+plan.radiusMiles+" miles of the reported address; enrollment not established).",
     plan.entries.length+" saved property research outcomes; "+plan.remaining+" candidates not yet investigated."];
   for(const t of plan.skipped)if(t.skipReason!=="already investigated")lines.push(t.address+" — lookup skipped: "+t.skipReason+".");
-  for(const e of plan.entries){
+  for(const e of plan.entries.slice(-maxEntries)){
     lines.push(e.address+" — "+(e.origin==="server"?"Server lookup: ":"")+(e.outcome==="found"?"Nearby schools reported":e.outcome==="not-found"?"No qualifying sources found; not proof none exist":e.outcome==="distance-unavailable"?"Address-level distance not established":"Source unavailable")+(e.note?"; "+e.note:"")+"; checked "+e.checkedAt);
-    for(const s of e.schools)lines.push("- "+s.name+" ("+s.gradeLevels.join(", ")+"), "+(s.rating?s.rating.value+"/"+s.rating.scale+" ("+s.rating.provider+", "+s.rating.source.url+")":"rating unknown")+
+    for(const s of e.schools.slice(0,maxSchools))lines.push("- "+s.name+" ("+s.gradeLevels.join(", ")+"), "+(s.rating?s.rating.value+"/"+s.rating.scale+" ("+s.rating.provider+", "+s.rating.source.url+")":"rating unknown")+
       (s.academicPerformance?.length?"; "+s.academicPerformance.map(m=>m.subject+" "+m.pointsFromProficiency+" points from proficiency ("+m.year+" CDE, "+m.source.url+")").join(", "):"")+
       "; "+schoolDistanceMiles(s.distance).toFixed(1)+" mi ("+s.distance.method.replace("-"," ")+"); school source: "+s.source.url+"; distance source: "+(s.distance.method==="source-reported"?s.distance.source.url+" — "+s.distance.description:s.distance.schoolPoint.source.url+"; property point ("+s.distance.propertyPoint.kind+"): "+s.distance.propertyPoint.source.url));
   }
+  if(plan.entries.length>maxEntries||plan.entries.some(e=>e.schools.length>maxSchools))lines.push("See the exact saved comparison for every school research outcome and source.");
   return lines.join("\n");
 }
