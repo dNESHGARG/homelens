@@ -131,3 +131,13 @@ requested group within the ten-school cap. Missing groups remain unknown.
 Listing-reported and provider-discovered observations appear separately
 in the canonical tool response, widget and comparison. No enrollment,
 criterion satisfaction or ranking inference from school proximity.
+
+### Canonical K–12 comparison (0.2.55)
+A pure projection of the school research plan renders grade-specific listing
+and independent findings, retaining source links and detailed observations.
+Explicit split school grade/distance facts link only to a unique school name
+in the identical source snapshot. Conflicting details do not suppress lookup.
+The compact display picks the first retained listing report and first
+provider-ranked independent finding per group, not a new school-quality rank.
+Missing ratings and distance remain unknown; CDE DFP is separate. Full report,
+widget and bounded conversational text derive from the same rows.

@@ -306,3 +306,11 @@ Keep truthful read-only/write/open-world annotations; server-owned initial
 enrichment and one explicit expansion avoid per-school tool calls.
 The host controls approval prompts; production approval behavior remains
 unverified. No external provider or paid API added.
+
+### Canonical school comparison (0.2.55, #71 / PR #75)
+Own the K–12 presentation in HomeLens, not the host narrative. Normalize
+unambiguous source-snapshot grade and distance reports, keep listing and
+independent findings separate, expose failure and uninvestigated states,
+and show at most five property rows in the first MCP text block with
+full details in the saved report and widget. No new providers, fees,
+ranking rules or permission bypasses; host can still omit text in its reply.

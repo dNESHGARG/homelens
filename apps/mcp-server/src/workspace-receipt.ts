@@ -1,4 +1,4 @@
-import { schoolResearchSummary } from "../../../packages/application/src/nearby-schools.ts";
+import { schoolComparisonMarkdown, schoolResearchSummary } from "../../../packages/application/src/nearby-schools.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -46,7 +46,7 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
     }
     if(!property.observations.length)evidenceLines.push("| — | No retained observations | — | — | — | — |");
   }
-  const schoolLines=(s.schoolResearch.entries.length||s.schoolResearch.levels.length)?["","## Nearby school research",schoolResearchSummary(s.schoolResearch)]:[];
+  const schoolLines=(s.schoolResearch.entries.length||s.schoolResearch.levels.length)?["",schoolComparisonMarkdown(s.schoolResearch),"","## Nearby school research",schoolResearchSummary(s.schoolResearch)]:[];
   const markdown=["# HomeLens comparison — revision "+s.workspace.revision,
     "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...(derivedLines.length>3?derivedLines:[]),...schoolLines,...evidenceLines].join("\n");
   const report={filename:"HomeLens-"+s.workspace.sessionId+"-revision-"+s.workspace.revision+".md",
@@ -76,7 +76,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   const schoolInstruction=initialSearch&&schoolPlan.automatic.length?
     "NEARBY SCHOOL LOOKUP (initial user-authorized discovery only): before the final answer, if the user has not prohibited further research, investigate ONLY the following "+schoolPlan.automatic.length+" saved property tasks within "+schoolPlan.radiusMiles+" miles of each actual reported address, using each task’s missing grade groups (not every grade for every property). Do not search for other homes, and respect any host confirmation or authorization requirements. Use authorized sources. Prefer reliable source-reported address-to-school distances or calculate straight-line distance from exact saved property coordinates or exact-address geocoding with attributed source, and sourced school coordinates. Never use a city center or invent distance, rating, school or assignment. Return one outcome per task (including not-found, distance-unavailable or source-inaccessible); save all in a single refine_home_workspace record-nearby-school-research operation, mode automatic and retentionAuthorized=true only for authorized facts, using this session and revision. If research cannot be performed, say so; do not claim results. Tasks: "+JSON.stringify(schoolPlan.automatic)+". Use the resulting latest report, not this older revision.\n":
     "";
-  const schoolText=schoolPlan.levels.length||schoolPlan.entries.length?schoolResearchSummary(schoolPlan,3,5)+"\nPresent independent school findings by grade group when available, including school name, distance method and source-reported academic evidence. Do not repeat listing ratings as independent findings. Positive CDE points mean above proficiency; negative mean below. State any missing groups or lookup failures. Use existing returned evidence; do not invoke more lookup or save tools merely to summarize the current result. Use the attached exact report for full school sources and outcomes.\n":"";
+  const schoolText=schoolPlan.levels.length||schoolPlan.entries.length?schoolComparisonMarkdown(schoolPlan,5)+"\n"+schoolResearchSummary(schoolPlan,3,5)+"\nPresent the school comparison above in the user-facing answer, not only listing school ratings. Present independent school findings by grade group when available, including school name, distance method and source-reported academic evidence. Do not repeat listing ratings as independent findings. Positive CDE points mean above proficiency; negative mean below. State any missing groups or lookup failures. Use existing returned evidence; do not invoke more lookup or save tools merely to summarize the current result. Use the attached exact report for full school sources and outcomes.\n":"";
   // Compact receipt first; it must survive host truncation of long reports.
   // Keep the canonical text intact in the first block for hosts that consume only that block.
   return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
@@ -90,7 +90,7 @@ export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) 
   if(s.workspace.revision!==input.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting this comparison.");
   const {markdown,report}=comparisonExport(s);
   return {content:[{type:"text" as const,text:markdown},reportLink(report)],structuredContent:{
-    kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison:s.textPresentation.comparison,markdown,comparisonExport:report,
+    kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison:s.textPresentation.comparison,schoolComparison:s.schoolResearch.comparison,markdown,comparisonExport:report,
     metadataOnly:s.textPresentation.metadataOnly,unaccounted:s.textPresentation.unaccounted}};
 }
 export function readComparisonResource(sessionId:unknown,revision:unknown) {

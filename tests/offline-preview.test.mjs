@@ -98,4 +98,8 @@ test("captured synthetic school results replay into the real saved report and wi
  assert.match(captured.report.markdown,/Distance not established|Address-level distance not established/);
  assert.deepEqual(captured.widget.structuredContent.schoolResearch,captured.s.schoolResearch);
  assert.equal(captured.s.schoolResearch.requested.length,2);
+ assert.deepEqual(captured.report.schoolComparison,captured.s.schoolResearch.comparison);
+ const repeated=await replayCapture(path,{includeWidget:true,schoolResults:results});
+ assert.deepEqual(repeated.s.schoolResearch.comparison,captured.s.schoolResearch.comparison);
+ assert.match(captured.report.markdown,/School comparison \(K–12\)/);
 });

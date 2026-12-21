@@ -109,3 +109,63 @@ test("replay listing-style compound K–12 rows independently; keep explicit cri
  const report=await call("get_home_comparison",{sessionId:s.workspace.sessionId,expectedRevision:1});
  assert.match(report.markdown,/Listing-reported schools/);assert.match(report.markdown,/Creekside Middle School/);
 }));
+
+test("separate listing grade and distance reports link only within a unique snapshot, preserving raw observations",async()=>withClient(async(call,raw)=>{
+ const details={label:"School assignment and distance",value:"Public K-8 • Assigned • 2.0mi"};
+ const named={label:"Assigned elementary school",value:"Fixture Academy TK-8"};
+ const rating={label:"GreatSchools rating",value:"9/10"};
+ const listings=[
+  make(0,[named,details,rating]),
+  make(1,[named,details,rating,{label:"Assigned middle school",value:"Different Fixture School"}]),
+  make(2,[named,rating,{...details,value:"Public K-5 • Assigned • 4.0mi"}]),
+  make(3,[named,rating,{label:"School miles",value:0.4}]),
+ ];
+ const input={criteria:[must,schoolCriterion],listings,reviewedAt:time};
+ const s=await call("submit_discovered_homes",input);
+ const plan=s.schoolResearch;
+ const row=n=>plan.listingSchools.find(p=>p.address.includes((100+n)+" Fixture"));
+ const school=row(0).schools[0];
+ assert.deepEqual(school.levels,["elementary","middle"]);
+ assert.equal(school.grades,"K–8");assert.equal(school.distanceMiles,2);assert.equal(school.rating,9);
+ assert.equal(school.detailEvidence[0].value,details.value);
+ assert.deepEqual(row(0).coveredLevels,["elementary","middle"]);
+ assert.ok(row(1).schools.every(x=>x.distanceMiles===null&&x.rating===null));
+ assert.deepEqual(row(2).coveredLevels,[]);assert.equal(row(2).schools[0].distanceMiles,4);
+ assert.equal(row(3).schools[0].distanceMiles,0.4);
+ const debug=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1});
+ assert.deepEqual(debug.archive[0].arguments,input);
+ const report=await call("get_home_comparison",{sessionId:s.workspace.sessionId,expectedRevision:1});
+ assert.match(report.markdown,/Grades K–8 · 9\/10 \(GreatSchools\) · 2 mi \(reported\)/);
+ assert.deepEqual(report.schoolComparison,plan.comparison);
+}));
+
+test("canonical comparison leads tool text and report with per-grade independent outcomes, without changing decisions",async()=>withClient(async(call,raw)=>{
+ const listings=[make(0,[combined("Fixture Elementary School",9,"K-5",0.4)]),make(1)];
+ const input={criteria:[must,schoolCriterion],listings,reviewedAt:time};
+ const first=await call("submit_discovered_homes",input);
+ const plan=first.schoolResearch;
+ const middle={...nearby,name:"Fixture Middle School",gradeLevels:["middle"],rating:null,academicPerformance:[{subject:"Math",year:2026,pointsFromProficiency:-15,source:nearbySource}]};
+ const high={...nearby,name:"Fixture High School",gradeLevels:["high"]};
+ const results=plan.automatic.map(t=>t.address.includes("100 Fixture")?{...result(t,middle),schools:[middle,high]}:noResult(t,"distance-unavailable"));
+ const saved=await raw("refine_home_workspace",{sessionId:first.workspace.sessionId,expectedRevision:1,operations:[{type:"record-nearby-school-research",mode:"automatic",retentionAuthorized:true,results}]});
+ assert.ok(!saved.isError,JSON.stringify(saved));
+ const s=saved.structuredContent;
+ assert.deepEqual(s.decisionView,first.decisionView);assert.deepEqual(s.properties,first.properties);
+ const rows=s.schoolResearch.comparison;
+ const row=rows.find(r=>r.address.includes("100 Fixture"));
+ assert.deepEqual(row.groups.map(g=>g.level),["elementary","middle","high"]);
+ assert.match(row.groups[0].lines[0].text,/Listing: Fixture Elementary School.*9\/10.*0.4 mi/);
+ assert.match(row.groups[0].lines[1].text,/not needed/);
+ assert.match(row.groups[1].lines[1].text,/Nearby: Fixture Middle School.*Rating unknown.*15 pts below proficiency/);
+ assert.ok(row.groups[1].lines[1].sources.some(x=>x.url===nearbySource.url));
+ assert.match(row.groups[2].lines[1].text,/Nearby: Fixture High School.*9\/10/);
+ assert.match(rows.find(r=>r.address.includes("101 Fixture")).groups[0].lines[1].text,/distance unavailable/);
+ const report=await call("get_home_comparison",{sessionId:first.workspace.sessionId,expectedRevision:2});
+ const read=await raw("get_home_workspace",{sessionId:first.workspace.sessionId});
+ const table=report.markdown.split("## School comparison (K–12)")[1].split("\n\n## Nearby school research")[0].trim();
+ assert.ok(saved.content[0].text.includes(table));
+ assert.ok(read.content[0].text.includes(table));
+ assert.deepEqual(report.schoolComparison,rows);
+ assert.deepEqual(read.structuredContent.schoolResearch.comparison,rows);
+ assert.ok(saved.content[0].text.indexOf("## School comparison (K–12)")<saved.content[0].text.indexOf("Independent nearby-school lookup findings"));
+}));

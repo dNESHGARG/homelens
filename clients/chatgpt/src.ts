@@ -1389,7 +1389,29 @@ function renderRanking(): void {
   const schoolResearch=ranking.schoolResearch;
   if(schoolResearch&&(schoolResearch.levels.length||schoolResearch.entries.length)){
     schoolPanel.append(element("h3","consumer-section-title","Nearby schools"),
-      element("p","helper","Within 3 miles of the reported property address; nearby schools are not confirmed enrollment options."));
+      element("p","helper","Independent lookup within 3 miles of the reported property address; nearby schools are not confirmed enrollment options."));
+    for(const [index,property] of (schoolResearch.comparison??[]).entries()){
+      const row=element("details","discovery-audit-candidate");
+      row.open=index<5;
+      row.append(element("summary","",property.address+" · K–12 school comparison"));
+      for(const group of property.groups){
+        const item=element("div","evidence-body");
+        item.append(element("strong","",group.level==="elementary"?"Elementary":group.level==="middle"?"Middle":"High school"));
+        for(const line of group.lines){
+          const p=element("p","helper",line.text);
+          for(const source of line.sources){
+            const link=element("a","",source.publisher);
+            link.href=source.url;link.target="_blank";link.rel="noopener noreferrer";
+            p.append(document.createTextNode(" · "),link);
+          }
+          item.append(p);
+        }
+        row.append(item);
+      }
+      schoolPanel.append(row);
+    }
+    const schoolDetails=element("details","discovery-audit-candidate");
+    schoolDetails.append(element("summary","","All school observations & sources"));
     for(const property of schoolResearch.listingSchools??[]){
       if(!property.schools.length)continue;
       const row=element("details","discovery-audit-candidate");
@@ -1399,11 +1421,11 @@ function renderRanking(): void {
         row.append(element("strong","",level==="elementary"?"Elementary":level==="middle"?"Middle":"High"));
         if(!items.length)row.append(element("p","helper","No listing-reported school for this level."));
         for(const school of items){
-          const line=element("p","helper",school.name+" · "+(school.rating===null?"Rating unknown":school.rating+"/10")+(school.distanceMiles===null?"":" · "+school.distanceMiles+" mi (reported)")+" · ");
+          const line=element("p","helper",school.name+(school.grades?" · Grades "+school.grades:"")+" · "+(school.rating===null?"Rating unknown":school.rating+"/10")+(school.distanceMiles===null?"":" · "+school.distanceMiles+" mi (reported)")+" · ");
           const link=element("a","",school.source.publisher);link.href=school.source.url;link.target="_blank";link.rel="noopener noreferrer";line.append(link);row.append(line);
         }
       }
-      schoolPanel.append(row);
+      schoolDetails.append(row);
     }
     for(const entry of schoolResearch.entries){
       const row=element("details","discovery-audit-candidate");
@@ -1428,8 +1450,9 @@ function renderRanking(): void {
         }
         row.append(item);
       }
-      schoolPanel.append(row);
+      schoolDetails.append(row);
     }
+    if(schoolDetails.childElementCount>1)schoolPanel.append(schoolDetails);
     if(schoolResearch.requested.length&&ranking.workspace){
       const button=element("button","secondary",schoolResearch.entries.length?"Check more properties":"Check nearby schools");
       button.type="button";

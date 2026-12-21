@@ -242,3 +242,14 @@ Use one initial save with server-owned enrichment; reads, report export
 and offline replay remain read-only. Explicit expansion saves one revision.
 Correct tool annotations are mandatory; ChatGPT controls its own approval
 dialogs. Never hide writes or external lookup to avoid confirmation.
+
+The K–12 comparison is a HomeLens-owned projection of retained listing
+and independent school evidence, shared by the widget, exact report and
+first MCP text block. Show one listing report and one independent finding
+per grade group (additional observations remain in full details); the
+initial text is bounded to five properties, prioritizing the latest
+research batch. Associate separate explicit grade and distance reports
+only with an unambiguous school in the same source snapshot. Label reported
+assignment, rating scales and distance methods; unknown, not checked,
+unavailable and no findings are distinct. CDE proficiency measures are
+not 1–10 ratings. No change to home ranking or enrollment claims.

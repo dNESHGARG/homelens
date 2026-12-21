@@ -62,20 +62,22 @@ const ratingLabels=new Set(["schoolrating","greatschoolsrating","greatschools","
  * with one of several school names. Combined rows carry their own rating. */
 const ALL_LEVELS=["elementary","middle","high"] as const;
 type SchoolLevel=typeof ALL_LEVELS[number];
+const detailLabels=new Set(["schoolassignmentanddistance","schooldistance","elementaryschooldistance","middleschooldistance","highschooldistance","schoolmiles","schooldistanceinmiles","schoolgrades","elementaryschoolgrades","middleschoolgrades","highschoolgrades","gradelevels"]);
+function gradeSpan(value:string){
+  const match=value.match(/(?:\bGrades?\s*:\s*|[,;]\s*|\b(?:Public|Private|Charter)\s+|^)(PK|TK|KG|K|0?[1-9]|1[0-2])\s*[-–]\s*(KG|K|0?[1-9]|1[0-2])(?=$|[\s,;•])/i);
+  if(!match)return null;
+  const number=(v:string)=>/^(PK|TK)$/i.test(v)?-1:/^K(G)?$/i.test(v)?0:Number(v);
+  const a=number(match[1]!),b=number(match[2]!);
+  return a<=b?{grades:match[1]!.toUpperCase()+"–"+match[2]!.toUpperCase(),levels:ALL_LEVELS.filter((_,i)=>a<=[5,8,12][i]!&&b>=[0,6,9][i]!)}:null;
+}
 function schoolLevels(labelText:string,value:string):SchoolLevel[]{
-  const grade=value.match(/(?:\bGrades?\s*:\s*|[,;]\s*)(PK|TK|KG|K|0?[1-9]|1[0-2])\s*[-–]\s*(KG|K|0?[1-9]|1[0-2])(?=$|[\s,;])/i);
-  if(grade){
-    const number=(v:string)=>/^(PK|TK)$/i.test(v)?-1:/^K(G)?$/i.test(v)?0:Number(v);
-    const a=number(grade[1]!),b=number(grade[2]!);
-    if(a<=b)return ALL_LEVELS.filter((_,i)=>a<=[5,8,12][i]!&&b>=[0,6,9][i]!);
-  }
   const term=labelText+" "+label(labelText)+" "+value;
   if(/elementary|primary/i.test(term))return ["elementary"];
   if(/middle|junior high/i.test(term))return ["middle"];
   if(/high\s*school|secondary/i.test(term))return ["high"];
   return [];
 }
-type ListingSchool={name:string,levels:SchoolLevel[],rating:number|null,distanceMiles:number|null,reportedText:string,source:Observation["source"],ratingSource?:Observation["source"]};
+type ListingSchool={name:string,levels:SchoolLevel[],grades?:string,rating:number|null,distanceMiles:number|null,reportedText:string,source:Observation["source"],ratingSource?:Observation["source"],ratingLabel?:string,assignmentReported?:boolean,ambiguousDetails?:boolean,detailEvidence?:Observation[]};
 function listingSchoolEvidence(claims:readonly Observation[]):ListingSchool[]{
   const snapshots=new Map<string,Observation[]>();
   for(const o of claims){
@@ -88,33 +90,51 @@ function listingSchoolEvidence(claims:readonly Observation[]):ListingSchool[]{
     const ratingRows=obs.filter(o=>ratingLabels.has(label(o.label)));
     for(const entry of names){
       if(entry.qualifier!=="reported"||typeof entry.value!=="string")continue;
-      const value=entry.value.trim(),levels=schoolLevels(entry.label,value);
-      // Zillow-style compound rows and the existing comma-separated form.
-      // A rating embedded in an individual school row is explicitly linked.
+      const value=entry.value.trim(),namedLevels=schoolLevels(entry.label,value);
+      // Only associate a separate school detail with a unique name in the
+      // identical source snapshot. Conflicting/ambiguous rows stay raw.
+      const details=names.length===1?obs.filter(o=>detailLabels.has(label(o.label))):[];
+      const usable=details.every(o=>o.qualifier==="reported")?details.filter(o=>{
+        const explicit=schoolLevels(o.label,"");
+        return !explicit.length||explicit.some(l=>namedLevels.includes(l));
+      }):[];
+      const embeddedGrade=gradeSpan(value);
+      const spans=[embeddedGrade,...usable.filter(o=>/grade|assignmentanddistance/.test(label(o.label))).map(o=>gradeSpan(String(o.value)))].filter(x=>x!==null);
+      const span=spans.length&&spans.every(x=>x.grades===spans[0]!.grades)&&(!namedLevels.length||namedLevels.some(l=>spans[0]!.levels.includes(l)))?spans[0]:null;
+      const levels=span?.levels??namedLevels;
       const embedded=[...value.matchAll(/(?:^|[\s,;])(10|[0-9](?:\.\d+)?)\s*\/\s*10(?=$|[\s,;])/g)];
-      let rating:number|null=null,ratingSource:Observation["source"]|undefined;
+      let rating:number|null=null,ratingSource:Observation["source"]|undefined,ratingLabel:string|undefined;
       const explicitRating=embedded.length===1&&embedded[0]!.index!>0?embedded[0]:undefined;
-      if(explicitRating){rating=Number(explicitRating[1]);ratingSource=entry.source;}
+      if(explicitRating){rating=Number(explicitRating[1]);ratingSource=entry.source;ratingLabel="Listing-reported rating";}
       else if(embedded.length===0&&names.length===1&&ratingRows.length){
         const matches=ratingRows.map(o=>{
           const level=/elementary/.test(label(o.label))?"elementary":/middle/.test(label(o.label))?"middle":/highschool/.test(label(o.label))?"high":null;
           return o.qualifier==="reported"&&(!level||levels.includes(level))?/^(10|[0-9](?:\.\d+)?)\s*\/\s*10$/.exec(String(o.value).trim()):null;
         });
-        if(matches.every(m=>m&&m[1]===matches[0]?.[1])){rating=Number(matches[0]![1]);ratingSource=ratingRows[0]!.source;}
+        if(matches.every(m=>m&&m[1]===matches[0]?.[1])){rating=Number(matches[0]![1]);ratingSource=ratingRows[0]!.source;ratingLabel=ratingRows[0]!.label;}
       }
-      // A comma-delimited grade span before the rating is not part of the school name.
       const name=(explicitRating?value.slice(0,explicitRating.index).split(",")[0]!:value).trim();
       const miles=value.match(/(?:\bDistance:\s*|[,;]\s*)(\d+(?:\.\d+)?)\s*(?:mi|miles)\b/i);
+      const distanceRows=usable.filter(o=>/distance|miles/.test(label(o.label)));
+      const reportedMiles=distanceRows.map(o=>{
+        const v=String(o.value).trim();
+        // Explicit miles suffix or the explicit school-miles label; not an
+        // unlabeled number or a route estimate in a free-text description.
+        const m=/^(\d+(?:\.\d+)?)\s*(?:mi|miles)$/i.exec(v)??/•\s*(\d+(?:\.\d+)?)\s*(?:mi|miles)$/i.exec(v);
+        return m?Number(m[1]):label(o.label)==="schoolmiles"&&/^\d+(?:\.\d+)?$/.test(v)?Number(v):null;
+      });
+      const distances=[...(miles?[Number(miles[1])]:[]),...reportedMiles];
+      const distanceMiles=distances.length&&distances[0]!==null&&distances.every(d=>d===distances[0])?distances[0]!:null;
       if(!name||!levels.length)continue;
-      evidence.push({name,levels,rating,distanceMiles:miles?Number(miles[1]):null,reportedText:value,source:entry.source,...(ratingSource?{ratingSource}:{})});
+      evidence.push({name,levels,...(span?{grades:span.grades}:{}),rating,distanceMiles,reportedText:value,source:entry.source,...(ratingSource?{ratingSource,ratingLabel}:{}),...(usable.length?{detailEvidence:usable}:{}),...(/^assigned/.test(label(entry.label))||usable.some(o=>label(o.label)==="schoolassignmentanddistance"&&/•\s*Assigned\s*•/i.test(String(o.value)))?{assignmentReported:true}:{}),...(spans.length&&!span||distances.filter(d=>d!==null).length>1&&distanceMiles===null?{ambiguousDetails:true}:{})});
     }
   }
   return evidence;
 }
 function coveredLevels(claims:readonly Observation[],evidence:readonly ListingSchool[],threshold:number,focus:readonly Level[]):SchoolLevel[]{
   // A conflicting source observation must not suppress investigation.
-  if(claims.some(o=>(ratingLabels.has(label(o.label))||nameLabels.has(label(o.label)))&&o.qualifier==="conflicting"))return [];
-  return ALL_LEVELS.filter(level=>evidence.some(e=>e.levels.includes(level)&&e.rating!==null&&e.rating>=(focus.includes("any")||focus.includes(level)?threshold:SCHOOL_LOOKUP_RATING)&&
+  if(claims.some(o=>(ratingLabels.has(label(o.label))||nameLabels.has(label(o.label))||detailLabels.has(label(o.label)))&&o.qualifier==="conflicting"))return [];
+  return ALL_LEVELS.filter(level=>evidence.some(e=>e.levels.includes(level)&&!e.ambiguousDetails&&e.rating!==null&&e.rating>=(focus.includes("any")||focus.includes(level)?threshold:SCHOOL_LOOKUP_RATING)&&
     (e.distanceMiles===null||e.distanceMiles<=SCHOOL_RADIUS_MILES)&&
     !evidence.some(other=>norm(other.name)===norm(e.name)&&other.levels.includes(level)&&other.rating!==null&&other.rating!==e.rating)));
 }
@@ -148,13 +168,57 @@ export function buildSchoolResearchPlan(rows:readonly Row[],input:SourcedRanking
   }):[];
   const top=candidates.filter(p=>p.section!=="unverified").slice(0,SCHOOL_BATCH_LIMIT);
   const outstanding=candidates.filter(p=>!p.skipReason);
-  return {radiusMiles:SCHOOL_RADIUS_MILES,batchLimit:SCHOOL_BATCH_LIMIT,ratingTrigger:threshold,levels,focusLevels,
+  const plan={radiusMiles:SCHOOL_RADIUS_MILES,batchLimit:SCHOOL_BATCH_LIMIT,ratingTrigger:threshold,levels,focusLevels,
     listingSchools:candidates.map(c=>({propertyId:c.propertyId,address:c.address,schools:c.reportedSchools,coveredLevels:c.coveredLevels,remainingLevels:c.levels})),
     automatic:revision===1?top.filter(p=>!p.skipReason):[],requested:outstanding.slice(0,SCHOOL_BATCH_LIMIT),
     remaining:outstanding.length,skipped:top.filter(p=>!!p.skipReason),entries:[...entries],
     provenance:"source-attributed research; nearby does not imply school assignment or enrollment" as const};
+  return {...plan,comparison:buildSchoolComparison(plan)};
 }
 export type SchoolResearchPlan=ReturnType<typeof buildSchoolResearchPlan>;
+type ComparisonInput={listingSchools:{propertyId:string;address:string;schools:ListingSchool[];coveredLevels:SchoolLevel[];remainingLevels:Level[]}[];entries:readonly SchoolResearchEntry[]};
+type ComparisonLine={text:string;sources:Observation["source"][]};
+function comparisonSources(sources:Observation["source"][]){
+  return sources.filter((s,i)=>sources.findIndex(x=>x.url===s.url)===i);
+}
+/** The same compact, source-linked projection feeds every output surface.
+ * Selection is display-only: first retained listed school, first provider-ranked
+ * independent finding per grade, with counts and all evidence in details. */
+function buildSchoolComparison(plan:ComparisonInput){
+  const rows=[...plan.listingSchools];
+  for(const e of plan.entries)if(!rows.some(r=>r.propertyId===e.propertyId))rows.push({propertyId:e.propertyId,address:e.address,schools:[],coveredLevels:[],remainingLevels:[]});
+  // Keep the latest investigated batch visible in bounded conversational text.
+  const latest=plan.entries.slice(-SCHOOL_BATCH_LIMIT);
+  const ordered=[...rows.filter(r=>latest.some(e=>e.propertyId===r.propertyId)),...rows.filter(r=>!latest.some(e=>e.propertyId===r.propertyId))];
+  return ordered.map(row=>({propertyId:row.propertyId,address:row.address,groups:ALL_LEVELS.map(level=>{
+    const listed=row.schools.filter(s=>s.levels.includes(level));
+    const checked=plan.entries.filter(e=>e.propertyId===row.propertyId&&(e.levels.includes(level)||e.levels.includes("any")));
+    const findings=plan.entries.filter(e=>e.propertyId===row.propertyId).flatMap(e=>e.schools.filter(s=>s.gradeLevels.includes(level)));
+    const lines:ComparisonLine[]=[];
+    const l=listed[0];
+    if(l){
+      const conflicting=listed.some(s=>norm(s.name)===norm(l.name)&&s.rating!==null&&l.rating!==null&&s.rating!==l.rating);
+      lines.push({text:"Listing: "+l.name+" · "+(l.assignmentReported?"Assigned (reported) · ":"")+(l.grades?"Grades "+l.grades+" · ":"")+(conflicting?"Conflicting ratings":l.rating===null?"Rating unknown":l.rating+"/10"+(/greatschools/i.test(l.ratingLabel??"")?" (GreatSchools)":""))+" · "+(l.distanceMiles===null?"Distance unknown":l.distanceMiles+" mi (reported)")+(l.ambiguousDetails?" · Conflicting or ambiguous grade/distance details":"")+(listed.length>1?" · "+(listed.length-1)+" more listing observations":""),sources:comparisonSources([l.source,...(l.ratingSource?[l.ratingSource]:[]),...(l.detailEvidence??[]).map(o=>o.source)])});
+    }else lines.push({text:"No listing-reported school",sources:[]});
+    const s=findings[0];
+    if(s){
+      const ratings=s.ratingObservations?.length?s.ratingObservations:s.rating?[s.rating]:[];
+      const d=s.distance;
+      const metrics=(s.academicPerformance??[]).map(m=>m.subject+" "+Math.abs(m.pointsFromProficiency)+" pts "+(m.pointsFromProficiency===0?"from":m.pointsFromProficiency>0?"above":"below")+" proficiency (CDE "+m.year+")");
+      lines.push({text:"Nearby: "+s.name+" · "+schoolDistanceMiles(d).toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+(ratings.map(r=>r.value+"/"+r.scale+" ("+r.provider+")").join("; ")||"Rating unknown")+(metrics.length?" · "+metrics.join("; "):"")+(findings.length>1?" · "+(findings.length-1)+" more findings":""),sources:comparisonSources([s.source,...ratings.map(r=>r.source),...(s.academicPerformance??[]).map(m=>m.source),...(d.method==="source-reported"?[d.source]:[d.schoolPoint.source,d.propertyPoint.source])])});
+    }else{
+      const outcome=checked.at(-1)?.outcome;
+      lines.push({text:outcome==="distance-unavailable"?"Nearby lookup: address-level distance unavailable":outcome==="source-inaccessible"?"Nearby lookup: source unavailable":outcome?"Nearby lookup: no findings established for this grade":row.coveredLevels.includes(level)?"Nearby lookup not needed (listed rating meets trigger)":"Nearby lookup not yet performed",sources:[]});
+    }
+    return {level,lines};
+  })}));
+}
+export function schoolComparisonMarkdown(plan:SchoolResearchPlan,maxRows=Infinity){
+  const cell=(v:string)=>v.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("|","\\|").replace(/[\r\n\t]/g," ");
+  if(!plan.comparison.length)return "";
+  const rows=plan.comparison.slice(0,maxRows);
+  return ["## School comparison (K–12)","Listing-reported and independent nearby schools are separate observations. Nearby lookup radius: "+plan.radiusMiles+" mi; enrollment not established. All school sources and additional findings are in the full report.","| Property | Elementary | Middle | High |","| --- | --- | --- | --- |",...rows.map(r=>"| "+[cell(r.address),...r.groups.map(g=>g.lines.map(l=>cell(l.text)).join("; "))].join(" | ")+" |"),...(rows.length<plan.comparison.length?["Showing "+rows.length+" of "+plan.comparison.length+" properties; see the complete comparison."]:[])].join("\n");
+}
 export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOperation,input:SourcedRankingInput,origin:"caller"|"server"="caller"):SchoolResearchEntry[]{
   const allowed=op.mode==="automatic"?plan.automatic:plan.requested;
   const ids=op.results.map(r=>r.propertyId);
@@ -215,7 +279,7 @@ export function schoolResearchSummary(plan:SchoolResearchPlan,maxSchools=Infinit
   if(plan.listingSchools?.length){
     lines.push("Listing-reported schools (not independently discovered or verified):");
     for(const row of plan.listingSchools.slice(0,Number.isFinite(maxEntries)?maxEntries:undefined)){
-      const items=row.schools.map(s=>s.name+" ("+s.levels.join(", ")+"): "+(s.rating===null?"rating unknown":s.rating+"/10")+(s.distanceMiles===null?"":"; "+s.distanceMiles+" mi reported")+"; "+s.source.publisher+" "+s.source.url);
+      const items=row.schools.map(s=>s.name+" ("+s.levels.join(", ")+(s.grades?"; Grades "+s.grades:"")+"): "+(s.rating===null?"rating unknown":s.rating+"/10")+(s.distanceMiles===null?"":"; "+s.distanceMiles+" mi reported")+(s.ratingLabel?"; "+s.ratingLabel:"")+"; "+s.source.publisher+" "+s.source.url);
       lines.push(row.address+" — "+(items.length?items.join(" | "):"No grade-specific listing school evidence."));
     }
   }

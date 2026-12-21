@@ -234,3 +234,9 @@ per-grade coverage, grade diversity in the bounded result, separate
 listing and independent evidence, and readable CDE measures. Audit tool
 annotations and avoid redundant lookup/write instructions. Host prompt
 frequency and live rendering still require owner testing.
+
+#71 / PR #75 canonical school comparison (0.2.55): deterministic K–12 rows
+shared across first MCP text, revision-bound report and widget; normalize
+single-school split grade/distance observations within exact source snapshot.
+Explicit rating/distance and academic measures remain separate from enrollment,
+home criteria and ranking. No additional network calls. Host smoke test pending.
