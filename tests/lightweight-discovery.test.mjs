@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.46");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.47");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -708,7 +708,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.46 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.47 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -731,5 +731,37 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
   assert.notEqual(revised.uri,report.uri);assert.notEqual(revised.filename,report.filename);
   await assert.rejects(client.readResource({uri:report.uri}));
   await assert.rejects(client.readResource({uri:"homelens://workspace/00000000-0000-4000-8000-000000000001/1/comparison.md"}));
+ }finally{await client.close();await server.close();}
+});
+
+test("abbreviated school fact labels from native discovery are visible without inventing rating thresholds or school linkage",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"compact-school-labels",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const facts=[{label:"status",value:"For sale"},{label:"askingPrice",value:1500000},{label:"bedrooms",value:5},{label:"bathrooms",value:3},
+    {label:"assignedSchool",value:"Fixture Elementary School"},{label:"grades",value:"K-5"},{label:"distance",value:"0.4 mi"},
+    {label:"GreatSchools",value:"9/10"},{label:"outdoors",value:"Landscaped front and back yards"},{label:"propertyType",value:"Single-family"}];
+  const make=(i,fs)=>({...listing,address:(100+i)+" School Rd",source:{...source,url:source.url+"/school/"+i},facts:fs});
+  const listings=[make(0,facts),make(1,facts.map(f=>f.label==="GreatSchools"?{...f,value:"4/10"}:f)),make(2,[{label:"distance",value:"3 mi"},{label:"grades",value:"K-5"}]),make(3,[{label:"assignedSchool",value:"Other Elementary"},{label:"distance",value:"2 mi"}])];
+  const input={criteria,reviewedAt:time,listings};
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:input});
+  assert.ok(!r.isError,JSON.stringify(r));const s=r.structuredContent;
+  const row=i=>s.textPresentation.inventory.find(p=>p.address.startsWith((100+i)+" "));
+  const school=(i)=>row(i).criterionComparison.find(c=>c.criterionId==="school");
+  assert.match(school(0).preview,/assignedSchool: Fixture Elementary School/);
+  assert.match(school(0).preview,/GreatSchools: 9\/10/);
+  assert.match(school(0).preview,/distance \(target unspecified\): 0.4 mi/);
+  assert.match(school(0).preview,/grades \(school linkage unconfirmed\): K-5/);
+  assert.match(school(1).preview,/GreatSchools: 4\/10/);
+  assert.equal(school(0).status,"unknown");assert.equal(school(1).status,"unknown");
+  assert.equal(school(0).partialEvidence.strength,school(1).partialEvidence.strength);
+  assert.doesNotMatch(school(2).preview,/3 mi|K-5/);assert.doesNotMatch(school(3).preview,/2 mi/);
+  assert.equal(row(0).area,"—");assert.equal(s.decisionView.counts.recommended,0);
+  assert.match(s.textPresentation.comparison.markdown,/GreatSchools: 9\/10/);
+  const debug=await client.callTool({name:"get_home_input_debug",arguments:{sessionId:s.workspace.sessionId,expectedRevision:1}});
+  assert.deepEqual(debug.structuredContent.archive[0].arguments,input);
+  assert.equal(debug.structuredContent.lineage.received,debug.structuredContent.lineage.presentationPreserved);
+  assert.equal(debug.structuredContent.lineage.received,debug.structuredContent.lineage.canonicalPreserved);
  }finally{await client.close();await server.close();}
 });

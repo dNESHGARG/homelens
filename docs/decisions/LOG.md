@@ -221,3 +221,7 @@ Owner explicitly requested single-family and multi-family homes be treated alike
 ### Revision-specific comparison resource (0.2.46)
 
 The owner observed intermittent omitted download links despite successful saves. Host file creation is optional and cannot be guaranteed by prose. Emit a server-backed, non-enumerated revision-specific MCP resource with exact Markdown, filename and SHA-256; move the brief receipt and instructions to the front of the canonical response without removing facts. Keep get_home_comparison as the exact text fallback. No public download route, new widget, persistence change or discovery call. Host download rendering remains a live acceptance check.
+
+### Compact school labels in comparison (0.2.47)
+
+Owner-supplied revision-1 audit proved all 115/115 facts retained; no living area was transmitted, despite host prose giving square footage. Seven explicit GreatSchools ratings, assignedSchool names, grades and bare distances were present, but compact comparison related retrieval missed ratings and contextual labels. Recognize compact school names/ratings and surface unlinked grades/distance from the same school-bearing source snapshot with explicit caveats. Do not manufacture missing facts, school assignments, thresholds or verified fit.

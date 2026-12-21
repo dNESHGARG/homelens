@@ -78,7 +78,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
         const evidence=criterion.relatedObservationIndices.map(i=>p.observations[i]!);
         const observation=evidence[0];
         const scopeComparison=/\b(schools?|gardens?|yards?|landscaping)\b/i.test(criterion.label);
-        const evidenceGroups=groupComparisonEvidence(p.observations,criterion.relatedObservationIndices);
+        const evidenceGroups=groupComparisonEvidence(p.observations,criterion.relatedObservationIndices,/\bschools?\b/i.test(criterion.label));
         const groupedPreview=scopeComparison?evidenceGroupPreview(evidenceGroups):"";
         const preview=criterion.locationContext?criterion.locationContext.label+": "+clean(criterion.locationContext.value):
           groupedPreview?groupedPreview:observation?clean(observation.label)+": "+clean(observation.value)+(observation.units?" "+clean(observation.units):"")+
