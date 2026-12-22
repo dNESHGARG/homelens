@@ -353,3 +353,7 @@ reference-only widget gallery. Keep per-card source-reported status and
 separate filters; canonical groups remain unchanged. Apply the presentation
 projection to mixed filters and older payloads. No new search or provider
 calls; no change to eligibility, source observations or inventory counts.
+
+### Compact school handoff reliability (0.2.59, #71)
+
+The 2026-12-22 owner report had raw `Schools` observations with explicit name, rating and miles but no interpreted K–12 rows. Accept bounded compact rows only when each named grade group has its own rating and distance; reject malformed compound rows atomically. Preserve original source evidence, do not transfer assignment to a second school implicitly, and skip only individually covered grades. General NCES nearby listing excludes explicitly named home-study, juvenile court, special education, community day and continuation-high programs; this is a limited name-based screen, not authoritative classification. Keep exact-address geocode failures explicit; never use city centers as school-distance substitutes. Independent rating gaps and incomplete discovery remain limitations.
