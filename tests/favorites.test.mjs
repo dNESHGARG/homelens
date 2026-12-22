@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
 import {InMemoryTransport} from "@modelcontextprotocol/server";
 import {Client} from "@modelcontextprotocol/client";
+import {displayedFavoriteIds,acceptsFavoriteReceipt} from "../clients/chatgpt/favorite-interaction.ts";
 import {projectFavorites,setFavorite} from "../packages/application/src/favorites.ts";
 
 test("favorite membership is idempotent, prunes changed identities and rejects foreign IDs",()=>{
@@ -24,8 +25,8 @@ test("MCP session favorites isolated, revision checked, exported; no change to r
   const time="2026-12-22T00:00:00Z";
   const criterion={id:"beds",userText:"3 bedrooms",target:"3 bedrooms",importance:"must",field:"bedrooms",comparison:"at-least",threshold:3};
   const listing=(i)=>({address:i+" Synthetic Fixture Rd",city:"Concord",state:"CA",source:{publisher:"Synthetic fixture",recordId:"id-"+i,url:"https://example.org/"+i,observedAt:time},facts:[{label:"Beds",value:3},{label:"Asking price",value:1000000},{label:"Status",value:"For sale"}]});
-  const submit=async(i)=>call("submit_discovered_homes",{criteria:[criterion],listings:[listing(i),listing(i+1)],reviewedAt:time,skipSchoolResearch:true});
-  const a=await submit(100),b=await submit(200);
+  const submit=async(i,count=2)=>call("submit_discovered_homes",{criteria:[criterion],listings:Array.from({length:count},(_,offset)=>listing(i+offset)),reviewedAt:time,skipSchoolResearch:true});
+  const a=await submit(100,38),b=await submit(200);
   const id=a.propertyResults[0].canonicalProperty.id,foreign=b.propertyResults[0].canonicalProperty.id;
   const args=(s,ops)=>({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:ops});
   const favorite=(propertyId,favorite=true)=>({type:"set-favorite",propertyId,favorite});
@@ -51,6 +52,43 @@ test("MCP session favorites isolated, revision checked, exported; no change to r
   const transaction=await refine(edited,[{type:"set-transaction",transactionIntent:"rent"}]);assert.deepEqual(transaction.favorites.propertyIds,[id]);
   const removed=await refine(transaction,[favorite(id,false)]);assert.deepEqual(removed.favorites.propertyIds,[]);
   const removedAgain=await refine(removed,[favorite(id,false)]);assert.deepEqual(removedAgain.favorites.propertyIds,[]);
+  const compactArgs={...args(removedAgain,[favorite(id)]),presentation:"favorite-receipt"};
+  const compact=await raw("refine_home_workspace",compactArgs);
+  assert.ok(!compact.isError);
+  assert.equal(compact.structuredContent.kind,"favorite-mutation-receipt");
+  assert.deepEqual(compact.structuredContent.favorites.propertyIds,[id]);
+  assert.ok(Buffer.byteLength(JSON.stringify(compact))<2000,"Favorite receipt must be small even with 38 properties");
+  assert.equal(compact.structuredContent.workspace.revision,removedAgain.workspace.revision+1);
+  assert.equal(compact.structuredContent.properties,undefined);
+  const after=await read(compact.structuredContent);
+  assert.deepEqual(after.properties,removedAgain.properties);
+  assert.deepEqual(after.criteria,removedAgain.criteria);
+  assert.deepEqual(after.decisionView,removedAgain.decisionView);
+  assert.deepEqual(after.favorites,compact.structuredContent.favorites);
+  const forbidden=await raw("refine_home_workspace",{...args(after,[{type:"set-importance",criterionId:"beds",importance:"must"}]),presentation:"favorite-receipt"});
+  assert.equal(forbidden.structuredContent.code,"FAVORITE_SCOPE");
+  assert.deepEqual((await read(after)).workspace,after.workspace);
+  const archived=await call("get_home_input_debug",{sessionId:after.workspace.sessionId,expectedRevision:after.workspace.revision});
+  assert.deepEqual(archived.archive.at(-1).arguments,compactArgs);
   assert.equal(lookupCalls,0);
  }finally{await client.close();await server.close();}
+});
+
+test("optimistic UI projects pending membership without mutating acknowledged state and rejects stale or incomplete receipts",()=>{
+ const saved=["a"],workspace={sessionId:"one",revision:3};
+ const pending={workspace,propertyId:"b",favorite:true};
+ assert.deepEqual(displayedFavoriteIds(saved,workspace,pending),["a","b"]);
+ assert.deepEqual(saved,["a"]);
+ assert.deepEqual(displayedFavoriteIds(saved,workspace,undefined),["a"]);
+ assert.deepEqual(displayedFavoriteIds(saved,{...workspace,sessionId:"other"},pending),["a"]);
+ assert.deepEqual(displayedFavoriteIds(saved,{...workspace,revision:4},pending),["a"]);
+ const receipt={kind:"favorite-mutation-receipt",workspace:{...workspace,revision:4},favorites:projectFavorites(["a","b"],["a","b"])};
+ assert.equal(acceptsFavoriteReceipt(receipt,pending,saved),true);
+ assert.equal(acceptsFavoriteReceipt({...receipt,workspace},pending,saved),false);
+ assert.equal(acceptsFavoriteReceipt({...receipt,workspace:{...receipt.workspace,sessionId:"other"}},pending,saved),false);
+ assert.equal(acceptsFavoriteReceipt({...receipt,favorites:{...receipt.favorites,propertyIds:["b"]}},pending,saved),false);
+ assert.equal(acceptsFavoriteReceipt({...receipt,favorites:{...receipt.favorites,propertyIds:["a","b","b"]}},pending,saved),false);
+ const removing={workspace,propertyId:"a",favorite:false};
+ assert.deepEqual(displayedFavoriteIds(saved,workspace,removing),[]);
+ assert.equal(acceptsFavoriteReceipt({...receipt,favorites:projectFavorites([],["a","b"])},removing,saved),true);
 });
