@@ -50,9 +50,11 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
     }
     if(!property.observations.length)evidenceLines.push("| — | No retained observations | — | — | — | — |");
   }
+  const favoriteRows=s.textPresentation.properties.filter(p=>s.favorites.propertyIds.includes(p.id));
+  const favoriteLines=["","## Favorites (this search session only)",...(favoriteRows.length?favoriteRows.map(p=>"- "+mdCell([p.address,p.city,p.state].filter(Boolean).join(", "))):["No favorites saved."])];
   const schoolLines=(s.schoolResearch.entries.length||s.schoolResearch.levels.length)?["",schoolComparisonMarkdown(s.schoolResearch),"","## Nearby school research",schoolResearchSummary(s.schoolResearch)]:[];
   const markdown=["# HomeLens comparison — revision "+s.workspace.revision,
-    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...(derivedLines.length>3?derivedLines:[]),...schoolLines,...evidenceLines].join("\n");
+    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...(derivedLines.length>3?derivedLines:[]),...favoriteLines,...schoolLines,...evidenceLines].join("\n");
   const report={filename:"HomeLens-"+s.workspace.sessionId+"-revision-"+s.workspace.revision+".md",
     uri:"homelens://workspace/"+s.workspace.sessionId+"/"+s.workspace.revision+"/comparison.md",mimeType:"text/markdown",
     bytes:Buffer.byteLength(markdown,"utf8"),sha256:createHash("sha256").update(markdown,"utf8").digest("hex"),revision:s.workspace.revision,
@@ -67,7 +69,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   const s=result.structuredContent;
   const {report}=comparisonExport(s);
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
-    " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
+    " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Favorites: "+s.favorites.propertyIds.length+" saved for this search session only. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
   const reportInstruction="Complete report: "+report.filename+" ("+report.propertyEntries+" property entries; resource "+report.uri+"). For each initial or refined search, provide the user a verified downloadable copy of the exact saved comparison when the host supports file creation or resource downloads. Use the attached resource or get_home_comparison with this session and revision; never regenerate or sample the report. If the host cannot deliver a file, display the complete canonical inventory table instead and say download is unavailable. Do not omit the report or claim a file was created without confirmation.";
   const debugBlocks:{type:"text";text:string}[]=[];
   if(includeLatestDebug&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
@@ -118,7 +120,7 @@ export function getSavedInputDebug(input:z.infer<typeof getDiscoveryDebugInputSc
 }
 export function workspaceError(input:{sessionId:string;expectedRevision?:number},error:unknown) {
   const reason=error instanceof Error?error.message:"";
-  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED","SCHOOL_RESEARCH_SCOPE","SCHOOL_PROVIDER_DISABLED"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
+  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED","SCHOOL_RESEARCH_SCOPE","SCHOOL_PROVIDER_DISABLED","FAVORITE_SCOPE","FAVORITE_PROPERTY_UNKNOWN"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
   let currentRevision:number|null=null;
   try {currentRevision=getHomeWorkspace({sessionId:input.sessionId}).structuredContent.workspace.revision;}catch{}
   const message= code==="WORKSPACE_OPERATION_FAILED"?"HomeLens could not complete the operation. Review the requested changes and retry against the current revision.":reason;
