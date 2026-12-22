@@ -22,7 +22,10 @@ export function createNcesSchoolDirectory(fetcher:typeof fetch=fetch):SchoolDire
     })));
     const seen=new Set<string>();
     const records=data.features.flatMap(({attributes:a,geometry:g})=>{
-      if(a.STATUS!=="1"||seen.has(a.NCESSCH))return [];
+      // Directory grade spans alone cannot establish ordinary campus options.
+      // Exclude explicitly named special-purpose programs from this general
+      // K–12 lookup; this is a conservative name screen, not a school-type claim.
+      if(a.STATUS!=="1"||seen.has(a.NCESSCH)||/\b(?:independent (?:home )?study|home study|home school|homeschool|juvenile court|special education|community day|continuation high)\b/i.test(a.SCH_NAME))return [];
       const gradeLevels=levels(a.GSLO,a.GSHI);
       if(!gradeLevels.length)return [];
       seen.add(a.NCESSCH);
