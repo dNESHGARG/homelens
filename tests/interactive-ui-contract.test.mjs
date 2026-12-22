@@ -127,15 +127,17 @@ test("recommended cards and briefing use canonical decision projection with expl
 test("explorer preserves all groups and evidence while minimizing technical surface",()=>{
   assert.match(src,/extraFilters\.append\(extraGroups\)/);
   assert.match(src,/researchExpanded=false/);
-  assert.match(src,/attributedLocation\(property\.source,property\.dossier\?\.coordinates\)/);
-  assert.match(src,/schematic, not a street map/);
+  assert.match(src,/attributedLocation\(p\.source,p\.dossier\?\.coordinates\)/);
+  assert.match(src,/renderPropertyMap\(mapHost,usgsTopo/);
+  assert.match(src,/openPropertyMap\(identity\(result\)\)/);
+  assert.match(src,/app\.openLink\(\{url\}\)/);
   assert.match(src,/locationLookupUrl\(property\.address/);
   assert.match(src,/property\?\.photo\?\.displayAuthorized === true/);
   assert.match(css,/#results\.ranked-explorer/);
 });
 
 test("live explorer hides empty geography and inactive sort, removes empty-state width constraints",()=>{
- assert.match(src,/\.\.\.\(points\.length\?\[geography\]:\[\]\)/);
+ assert.match(src,/\.\.\.\(visibleResults\.length\?\[geography\]:\[\]\)/);
  assert.match(src,/\.\.\.\(recommended\.length\?\[sortControls\]:\[\]\)/);
  assert.match(src,/results\.classList\.remove\("empty"\)/);
  assert.match(css,/#results\.ranked-explorer p\{max-width:none;text-align:left\}/);
