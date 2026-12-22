@@ -4,7 +4,11 @@
 <title>HomeLens — Find where life fits</title>
 <link rel="stylesheet" href="./styles.css">
 
-</head><body><main>
+</head><body><section id="workspace-loader" aria-label="HomeLens workspace loading">
+<p id="workspace-loading-status" role="status" aria-live="polite">Loading HomeLens workspace…</p>
+<button type="button" class="secondary" id="workspace-retry" hidden>Retry loading saved homes</button>
+<p id="workspace-loading-help">If the workspace does not open, ask ChatGPT to reopen the saved HomeLens workspace. No new property search is needed.</p>
+</section><main>
 <header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div></div><div class="mode" role="group" aria-label="Search type"><button type="button" data-mode="both" aria-pressed="false">Both</button><button type="button" data-mode="buy" aria-pressed="true">Buy</button><button type="button" data-mode="rent" aria-pressed="false">Rent</button></div></header>
 <div class="shell"><section class="panel panel-pad" aria-label="Search criteria">
  <div class="panel-header"><h2>Your criteria</h2><span class="count" id="criteria-count"></span></div>
