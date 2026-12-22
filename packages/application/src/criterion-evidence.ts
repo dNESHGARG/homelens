@@ -6,7 +6,7 @@ type Observation = {label:string;value:unknown;originalValue?:unknown;qualifier:
 const stop=new Set(["at","least","the","a","an","with","in","and","or","of","to","good","must","have","for","under","over","near","close","preferably","prefer","minimum"]);
 // Recognize common label spellings without changing the original observation.
 const schoolRatingLabels=new Set(["greatschools","greatschoolsrating","schoolrating","elementaryschoolrating"]);
-const schoolNameLabels=new Set(["assignedschool","assignedelementaryschool","schoolassignment","schoolassignmentanddistance","elementaryschool","schoolname","nearbyschool","nearbyelementaryschool","nearbyelementary","schools"]);
+const schoolNameLabels=new Set(["school","assignedschool","assignedelementaryschool","schoolassignment","schoolassignmentanddistance","elementaryschool","schoolname","nearbyschool","nearbyelementaryschool","nearbyelementary","schools"]);
 const schoolDetailLabels=new Set(["schooldistance","elementaryschooldistance","schoolgrades","elementaryschoolgrades","gradelevels","schoolmiles","schooldistanceinmiles"]);
 function snapshotKey(o:Observation):string|null {
   const s=o.source;

@@ -45,6 +45,7 @@ export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
   chatgptResponse:chatgptDebugSchema.optional(),
   discoveryLimitation:z.string().trim().min(1).max(300).optional().describe("Actual caller-reported limitations or unavailable sources; not a market coverage guarantee."),
   discoveryAudit:discoveryAuditSchema.optional().describe("Optional preselection inventory of actual encountered identities and source field labels, including metadata-only leads and honest omissions. Not required to manufacture IDs or prove market coverage."),
+  skipSchoolResearch:z.boolean().optional().describe("Set true when user prohibits external research or is replaying captured data."),
   criteria:z.array(decisionCriterionSchema).min(1).max(30),
   reviewedAt:z.string().datetime(),
   transactionIntent:z.enum(["buy","rent","both"]).default("buy"),

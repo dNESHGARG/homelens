@@ -81,3 +81,69 @@ The immutable canonical workspace preserves raw observations. The pure category-
 
 ## Approved source-independent target (HL-021–026)
 [Ingestion architecture](INGESTION.md) supersedes the assumption that caller-selected structured claims suffice as the only input surface. Current supplied-record compatibility remains; future raw evidence is explicitly submitted and rights-cleared, then extracted/normalized with provenance. Raw source identity, physical property/unit identity and listing-event identity are distinct. Reconciliation must operate at correct scope before ranking, preserving all attributed observations and unknowns. Source counts are not home counts. No ambient web access, automatic provider integration or durable raw-data storage.
+
+## Composable location and school research (HL-031)
+
+The server composition root uses `createPublicSchoolProvider`, which wires
+the Census `Geocoder`, NCES `SchoolDirectoryProvider`, and optional CDE
+`SchoolAcademicProvider` into `createSchoolLookup`. The generic geocoding
+contract can also be reused by future map or routing features; it has no
+school-specific inputs. Each capability accepts up to four distinct adapters.
+No specific paid vendor is required.
+
+- Geocoding: exact saved coordinates first, then ordered exact-address adapters;
+  stop at the first accepted match. Never average coordinates.
+- School discovery: parallel directory calls; validate record geometry and grade,
+  cap each response at 200 records, group only matching normalized school
+  name/address, preserve each retained source observation; provider-local IDs
+  are not universal IDs. A group with conflicting IDs in the same namespace
+  does not receive academic joins. A disputed radius boundary is not a match.
+- Academic: separate batch adapter per provider over source-linked school
+  identities. Keep individual ratings and 2026 CDE metrics; never normalize
+  incompatible scales to a single score. CDE sorting requires agreeing values
+  for both subjects; grades and proximity use the first retained directory
+  observation, not averaged geometry. Ten result schools per property;
+  bounded evidence caps are disclosed as incomplete coverage.
+- Failure isolation: directory or academic errors are partial outcomes;
+  no surviving results with incomplete coverage is not proof of absence.
+  Existing five-property/50-per-day limits remain property limits. Each newly
+  enabled external adapter must implement its own vendor-specific request,
+  cost, timeout and retention constraints.
+- Widget map links accept a small separate `MapLinkProvider` abstraction;
+  Google is the default outbound link, not a billable API. Route, tile and
+  travel-time adapter implementation is deferred until that feature exists.
+
+No provider changes listing facts, ranking, or school assignment/enrollment.
+All replay and report paths remain network-free.
+
+### Grade-specific school coverage (0.2.54)
+When school criteria are relevant, report elementary, middle and high
+school groups without adding mandatory criteria. Explicit school focus
+determines research priority and the explicit threshold; supplementary
+groups use the default 8/10 screening trigger. Parse each self-contained
+listing school observation independently, including listing-style
+name + rating + grade span + distance. A free-standing rating is linked
+only to a single unambiguous school in the same source snapshot. Preserve
+original facts. Conflicting evidence or out-of-radius reported distances
+do not suppress lookup. Each property task contains only uninvestigated,
+unsatisfied grade groups. Reserve representation from each returned
+requested group within the ten-school cap. Missing groups remain unknown.
+Listing-reported and provider-discovered observations appear separately
+in the canonical tool response, widget and comparison. No enrollment,
+criterion satisfaction or ranking inference from school proximity.
+
+### Canonical K–12 comparison (0.2.55)
+A pure projection of the school research plan renders grade-specific listing
+and independent findings, retaining source links and detailed observations.
+Explicit split school grade/distance facts link only to a unique school name
+in the identical source snapshot. Conflicting details do not suppress lookup.
+The compact display picks the first retained listing report and first
+provider-ranked independent finding per group, not a new school-quality rank.
+Missing ratings and distance remain unknown; CDE DFP is separate. Full report,
+widget and bounded conversational text derive from the same rows.
+
+Generic School labels also support single-school bullet-delimited records
+with explicit grade span, optional assignment, numeric miles and 1–10
+rating. Reject ambiguous fields or multiple schools; retain original value
+and source. A named elementary K–6 school does not establish middle-school
+coverage. Other generic school prose is retained as context only.

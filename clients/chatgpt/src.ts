@@ -1,3 +1,5 @@
+import { schoolDistanceMiles } from "../../packages/application/src/school-distance.ts";
+import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
 import type { SearchContext } from "../../packages/application/src/search-context.ts";
 import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
 import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
@@ -42,6 +44,7 @@ type RankingOutput = {
     distinctUrls: number; level: "single-publisher" | "multiple-publishers";
     independentlyVerified: false; qualification: string
   }[];
+  schoolResearch?:SchoolResearchPlan;
   investigationPlan?: {
     priority: number; propertyAddress: string; propertySourceId: string; propertyPublisher: string;
     criterionId: string; requirement: string; reason: string;
@@ -1382,13 +1385,104 @@ function renderRanking(): void {
     }
     contextPanel.append(refine);
   }
+  const schoolPanel=element("section","context-topic");
+  const schoolResearch=ranking.schoolResearch;
+  if(schoolResearch&&(schoolResearch.levels.length||schoolResearch.entries.length)){
+    schoolPanel.append(element("h3","consumer-section-title","Nearby schools"),
+      element("p","helper","Independent lookup within 3 miles of the reported property address; nearby schools are not confirmed enrollment options."));
+    for(const [index,property] of (schoolResearch.comparison??[]).entries()){
+      const row=element("details","discovery-audit-candidate");
+      row.open=index<5;
+      row.append(element("summary","",property.address+" · K–12 school comparison"));
+      for(const group of property.groups){
+        const item=element("div","evidence-body");
+        item.append(element("strong","",group.level==="elementary"?"Elementary":group.level==="middle"?"Middle":"High school"));
+        for(const line of group.lines){
+          const p=element("p","helper",line.text);
+          for(const source of line.sources){
+            const link=element("a","",source.publisher);
+            link.href=source.url;link.target="_blank";link.rel="noopener noreferrer";
+            p.append(document.createTextNode(" · "),link);
+          }
+          item.append(p);
+        }
+        row.append(item);
+      }
+      schoolPanel.append(row);
+    }
+    const schoolDetails=element("details","discovery-audit-candidate");
+    schoolDetails.append(element("summary","","All school observations & sources"));
+    for(const property of schoolResearch.listingSchools??[]){
+      if(!property.schools.length)continue;
+      const row=element("details","discovery-audit-candidate");
+      row.append(element("summary","",property.address+" · Listing-reported schools"));
+      for(const level of ["elementary","middle","high"] as const){
+        const items=property.schools.filter(s=>s.levels.includes(level));
+        row.append(element("strong","",level==="elementary"?"Elementary":level==="middle"?"Middle":"High"));
+        if(!items.length)row.append(element("p","helper","No listing-reported school for this level."));
+        for(const school of items){
+          const line=element("p","helper",school.name+(school.grades?" · Grades "+school.grades:"")+" · "+(school.rating===null?"Rating unknown":school.rating+"/10")+(school.distanceMiles===null?"":" · "+school.distanceMiles+" mi (reported)")+" · ");
+          const link=element("a","",school.source.publisher);link.href=school.source.url;link.target="_blank";link.rel="noopener noreferrer";line.append(link);row.append(line);
+        }
+      }
+      schoolDetails.append(row);
+    }
+    for(const entry of schoolResearch.entries){
+      const row=element("details","discovery-audit-candidate");
+      const status=entry.outcome==="found"?entry.schools.length+" nearby schools reported":entry.outcome==="not-found"?"No qualifying records found":entry.outcome==="distance-unavailable"?"Distance not established":"Source unavailable";
+      row.append(element("summary","",entry.address+" · Independent lookup: "+status));
+      if(entry.note)row.append(element("p","helper",entry.note));
+      row.append(element("p","helper","Grade groups checked: "+entry.levels.join(", ")));
+      const absent=entry.levels.filter(l=>!entry.schools.some(s=>l==="any"||s.gradeLevels.includes(l as "elementary"|"middle"|"high")));
+      if(absent.length)row.append(element("p","helper","No findings established for: "+absent.join(", ")));
+      for(const school of entry.schools){
+        const item=element("div","evidence-body");
+        const d=school.distance;
+        const miles=schoolDistanceMiles(d);
+        item.append(element("strong","",school.name),
+          element("p","helper",school.gradeLevels.join(", ")+" · "+miles.toFixed(1)+" mi ("+d.method.replace("-"," ")+") · "+((school.ratingObservations?.length?school.ratingObservations:school.rating?[school.rating]:[]).map(r=>r.value+"/"+r.scale+" · "+r.provider).join(" · ")||"Rating unknown")));
+        for(const metric of school.academicPerformance??[])item.append(element("p","helper",metric.subject+" · "+Math.abs(metric.pointsFromProficiency)+" points "+(metric.pointsFromProficiency===0?"from":metric.pointsFromProficiency>0?"above":"below")+" proficiency · CDE "+metric.year));
+        const sources=[school.source,...(school.directoryObservations??[]).map(o=>o.source),...(school.ratingObservations??[]).map(r=>r.source),school.rating?.source,...(school.academicPerformance??[]).map(m=>m.source),d.method==="source-reported"?d.source:d.schoolPoint.source];
+        for(const source of sources.filter((s,i)=>s&&sources.findIndex(x=>x?.url===s.url)===i)){
+          if(!source)continue;
+          const link=element("a","",source.publisher+" · Source");
+          link.href=source.url;link.target="_blank";link.rel="noopener noreferrer";item.append(link,document.createTextNode(" "));
+        }
+        row.append(item);
+      }
+      schoolDetails.append(row);
+    }
+    if(schoolDetails.childElementCount>1)schoolPanel.append(schoolDetails);
+    if(schoolResearch.requested.length&&ranking.workspace){
+      const button=element("button","secondary",schoolResearch.entries.length?"Check more properties":"Check nearby schools");
+      button.type="button";
+      const feedback=element("p","helper",schoolResearch.remaining+" saved candidates have not been investigated.");
+      const workspace=ranking.workspace;
+      button.addEventListener("click",async()=>{
+        button.disabled=true;
+        try{
+          if(!connected)throw new Error("Host not connected");
+          const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}});
+          const latest=(updated as ToolResult).structuredContent;
+          if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
+            latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
+          if(latest.workspace.revision>workspace.revision)render(updated as ToolResult);
+          else {feedback.textContent="No additional eligible properties to check.";button.disabled=false;}
+        }catch{
+          feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
+          button.disabled=false;
+        }
+      });
+      schoolPanel.append(button,feedback);
+    }
+  }
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
-  results.replaceChildren(heading, decisionNote, filterBar, galleryHost,
+  results.replaceChildren(heading, decisionNote, filterBar, galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
     ...(points.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);

@@ -196,3 +196,54 @@ proximity and dedicated school fact presentation.
 Bay Area regional membership, and independent school information in the canonical
 comparison. No new searches, no school assignment inference; #71 nearby-school
 enrichment and on-demand expansion still pending.
+
+#71 second slice (0.2.51): #74 merged. Bounded nearby-school research in
+existing workspace, initial top-five plan, high-rating skip, explicit expansion,
+revisioned attributed findings and independent widget/report panel. Host does
+the actual authorized lookup; offline tests simulate source facts, not live
+search or enrollment. No server-side external data dependency.
+
+#71 / PR #75 follow-up (0.2.52): MCP server owns bounded initial nearby-school
+lookup via public Census geocoder and NCES EDGE 2024–25. Checks skip high relevant
+listed ratings, use attributed listing coordinates or exact-address/locality
+Census match (estimated address-range coordinates), and record every attempted
+outcome in a separate revision without rewriting the accepted input archive.
+Explicit check_nearby_schools tool and widget button expand saved candidates.
+No lookup on read, export, criteria-only edits, offline replay or initial
+skipSchoolResearch=true. A shared process-local cap of 50 property attempts per
+UTC day limits calls. California optional data preparation joins 2026 CDE
+all-student school-level ELA/Math DFP to exact NCES FedID/CDS crosswalk; no new
+1–10 scores and no inference of assignment. Local dataset not committed.
+Public directory and preparation exercised against live government endpoints;
+host retest pending. Google and SchoolDigger remain unimplemented optional
+future providers.
+
+#71 / PR #75 follow-up (0.2.53): split Census geocoding, NCES directory,
+and optional CDE academic lookup into independently injectable adapters;
+composite school discovery supports multiple directory and academic providers
+with source-linked observations, failure isolation and conservative identity.
+Google map links now use a replaceable link strategy. Existing default free
+providers, automatic school trigger and offline behavior unchanged. Additional
+live providers and real host acceptance remain pending.
+
+#71 / PR #75 grade coverage follow-up (0.2.54): owner live report
+verified 25 properties preserved and 47 independently discovered school
+observations, but unnecessary lookups for highly rated individually
+reported schools and weak conversational handoff. Fix compound rows,
+per-grade coverage, grade diversity in the bounded result, separate
+listing and independent evidence, and readable CDE measures. Audit tool
+annotations and avoid redundant lookup/write instructions. Host prompt
+frequency and live rendering still require owner testing.
+
+#71 / PR #75 canonical school comparison (0.2.55): deterministic K–12 rows
+shared across first MCP text, revision-bound report and widget; normalize
+single-school split grade/distance observations within exact source snapshot.
+Explicit rating/distance and academic measures remain separate from enrollment,
+home criteria and ranking. No additional network calls. Host smoke test pending.
+
+#71 / PR #75 live-format regression (0.2.56): owner report revision 2
+retained 40 generic School rows with bullet-separated name, grades,
+assignment, miles and rating; all bypassed the earlier parser. Recognize
+this explicit format, preserve raw facts and suppress only covered grade
+lookups. Reject malformed/multiple-school rows. No provider or ranking
+change. Live conversational rendering remains host-controlled.

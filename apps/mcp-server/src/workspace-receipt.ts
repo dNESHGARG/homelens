@@ -1,3 +1,4 @@
+import { schoolComparisonMarkdown, schoolResearchSummary } from "../../../packages/application/src/nearby-schools.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -45,8 +46,9 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
     }
     if(!property.observations.length)evidenceLines.push("| — | No retained observations | — | — | — | — |");
   }
+  const schoolLines=(s.schoolResearch.entries.length||s.schoolResearch.levels.length)?["",schoolComparisonMarkdown(s.schoolResearch),"","## Nearby school research",schoolResearchSummary(s.schoolResearch)]:[];
   const markdown=["# HomeLens comparison — revision "+s.workspace.revision,
-    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...(derivedLines.length>3?derivedLines:[]),...evidenceLines].join("\n");
+    "HomeLens "+runtimeReceipt.version+" · "+(runtimeReceipt.buildCommit??"build commit unknown"),"",...coverageLines,"",comparison.markdown,...metadataLines,...(unaccountedCount?["","Additional traced identities without saved records: "+unaccountedCount+"."]:[]),...(derivedLines.length>3?derivedLines:[]),...schoolLines,...evidenceLines].join("\n");
   const report={filename:"HomeLens-"+s.workspace.sessionId+"-revision-"+s.workspace.revision+".md",
     uri:"homelens://workspace/"+s.workspace.sessionId+"/"+s.workspace.revision+"/comparison.md",mimeType:"text/markdown",
     bytes:Buffer.byteLength(markdown,"utf8"),sha256:createHash("sha256").update(markdown,"utf8").digest("hex"),revision:s.workspace.revision,
@@ -57,7 +59,7 @@ function reportLink(report:ReturnType<typeof comparisonExport>["report"]) {
   return {type:"resource_link" as const,uri:report.uri,name:report.filename,mimeType:report.mimeType,
     title:"Complete HomeLens comparison",description:"Exact saved comparison for revision "+report.revision+"; every saved property entry and criterion column.",size:report.bytes};
 }
-export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false) {
+export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false) {
   const s=result.structuredContent;
   const {report}=comparisonExport(s);
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
@@ -70,9 +72,14 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
     debugBlocks.push({type:"text",text:debugEntryLabel(entry)});
     if(entry.text!==null)debugBlocks.push({type:"text",text:entry.text});
   }
+  const schoolPlan=s.schoolResearch;
+  const schoolInstruction=initialSearch&&schoolPlan.automatic.length?
+    "NEARBY SCHOOL LOOKUP (initial user-authorized discovery only): before the final answer, if the user has not prohibited further research, investigate ONLY the following "+schoolPlan.automatic.length+" saved property tasks within "+schoolPlan.radiusMiles+" miles of each actual reported address, using each task’s missing grade groups (not every grade for every property). Do not search for other homes, and respect any host confirmation or authorization requirements. Use authorized sources. Prefer reliable source-reported address-to-school distances or calculate straight-line distance from exact saved property coordinates or exact-address geocoding with attributed source, and sourced school coordinates. Never use a city center or invent distance, rating, school or assignment. Return one outcome per task (including not-found, distance-unavailable or source-inaccessible); save all in a single refine_home_workspace record-nearby-school-research operation, mode automatic and retentionAuthorized=true only for authorized facts, using this session and revision. If research cannot be performed, say so; do not claim results. Tasks: "+JSON.stringify(schoolPlan.automatic)+". Use the resulting latest report, not this older revision.\n":
+    "";
+  const schoolText=schoolPlan.levels.length||schoolPlan.entries.length?schoolComparisonMarkdown(schoolPlan,5)+"\n"+schoolResearchSummary(schoolPlan,3,5)+"\nPresent the school comparison above in the user-facing answer, not only listing school ratings. Present independent school findings by grade group when available, including school name, distance method and source-reported academic evidence. Do not repeat listing ratings as independent findings. Positive CDE points mean above proficiency; negative mean below. State any missing groups or lookup failures. Use existing returned evidence; do not invoke more lookup or save tools merely to summarize the current result. Use the attached exact report for full school sources and outcomes.\n":"";
   // Compact receipt first; it must survive host truncation of long reports.
   // Keep the canonical text intact in the first block for hosts that consume only that block.
-  return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n\n"+s.textPresentation.text},reportLink(report),...debugBlocks]:
+  return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
       [...result.content,{type:"text" as const,text:receiptText},...debugBlocks],
     structuredContent:{...s,runtimeReceipt,comparisonExport:report}};
 }
@@ -83,7 +90,7 @@ export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) 
   if(s.workspace.revision!==input.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting this comparison.");
   const {markdown,report}=comparisonExport(s);
   return {content:[{type:"text" as const,text:markdown},reportLink(report)],structuredContent:{
-    kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison:s.textPresentation.comparison,markdown,comparisonExport:report,
+    kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison:s.textPresentation.comparison,schoolComparison:s.schoolResearch.comparison,markdown,comparisonExport:report,
     metadataOnly:s.textPresentation.metadataOnly,unaccounted:s.textPresentation.unaccounted}};
 }
 export function readComparisonResource(sessionId:unknown,revision:unknown) {
@@ -107,7 +114,7 @@ export function getSavedInputDebug(input:z.infer<typeof getDiscoveryDebugInputSc
 }
 export function workspaceError(input:{sessionId:string;expectedRevision?:number},error:unknown) {
   const reason=error instanceof Error?error.message:"";
-  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
+  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED","SCHOOL_RESEARCH_SCOPE","SCHOOL_PROVIDER_DISABLED"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
   let currentRevision:number|null=null;
   try {currentRevision=getHomeWorkspace({sessionId:input.sessionId}).structuredContent.workspace.revision;}catch{}
   const message= code==="WORKSPACE_OPERATION_FAILED"?"HomeLens could not complete the operation. Review the requested changes and retry against the current revision.":reason;

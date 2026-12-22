@@ -5,10 +5,10 @@ import {spawnSync} from "node:child_process";
 import {replayCapture} from "./offline-capture.mjs";
 import {buildOfflinePreview} from "./offline-preview-html.mjs";
 
-const args=process.argv.slice(2),noOpen=args.includes("--no-open"),prefer=args.filter(a=>a.startsWith("--prefer=")).map(a=>a.slice(9)),files=args.filter(a=>a!=="--no-open"&&!a.startsWith("--prefer="));
-if(files.length!==1){console.error("Usage: npm run preview:offline -- INPUT.json [--prefer=CRITERION_ID ...] [--no-open]");process.exit(2);}
+const args=process.argv.slice(2),noOpen=args.includes("--no-open"),schoolResults=args.find(a=>a.startsWith("--school-results="))?.slice(17),prefer=args.filter(a=>a.startsWith("--prefer=")).map(a=>a.slice(9)),files=args.filter(a=>a!=="--no-open"&&!a.startsWith("--prefer=")&&!a.startsWith("--school-results="));
+if(files.length!==1){console.error("Usage: npm run preview:offline -- INPUT.json [--prefer=CRITERION_ID ...] [--school-results=OPERATION.json] [--no-open]");process.exit(2);}
 try{
-  const capture=await replayCapture(files[0],{includeWidget:true,prefer});
+  const capture=await replayCapture(files[0],{includeWidget:true,prefer,schoolResults});
   const html=readFileSync(new URL("../dist/chatgpt/index.html",import.meta.url),"utf8");
   const dir=mkdtempSync(join(tmpdir(),"homelens-preview-"));
   const output=join(dir,"HomeLens-preview.html"),report=join(dir,"HomeLens-comparison.md");
