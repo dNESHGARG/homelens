@@ -232,7 +232,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
       return {content:[{type:"text" as const,text:"Saved "+favorites.propertyIds.length+" session favorites at revision "+workspace.revision}],
         structuredContent:{kind:"favorite-mutation-receipt" as const,workspace,favorites}};
     }
-    return withWorkspaceReceipt(result,true,true);
+    return input.presentation==="widget"?widgetRead(result):withWorkspaceReceipt(result,true,true);
   } catch(error){return workspaceError(input,error);} });
 
   server.registerTool("check_nearby_schools",{

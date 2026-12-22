@@ -319,10 +319,10 @@ body:not(.workspace-ready) .top{margin-bottom:0}
   width:100%;
   min-width:0;
   max-width:100%;
-  height:34px;
-  min-height:34px;
+  height:var(--control-compact-height,36px);
+  min-height:var(--control-compact-height,36px);
   margin:0;
-  padding:5px 28px 5px 9px;
+  padding:0 24px 0 9px;
   font-size:11px;
 }
 @media(max-width:640px){
@@ -651,12 +651,18 @@ body.saved-comparison-mode #saved-comparison{display:block;padding:12px}
   --control-compact-height:36px;
   --control-line-height:1.25;
   --control-radius:10px;
+  --control-icon-size:36px;
+  --control-font-size:13px;
+  --control-compact-font-size:12px;
+  --control-gap:8px;
+  --control-border:1px solid var(--line);
 }
 [hidden]{display:none!important}
 button:not([hidden]),.consumer-card-actions a{
   display:inline-flex;align-items:center;justify-content:center;
   gap:6px;box-sizing:border-box;line-height:var(--control-line-height);
-  text-align:center;vertical-align:middle;
+  text-align:center;vertical-align:middle;align-content:center;
+  min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere;
 }
 button:focus-visible,details>summary:focus-visible,.consumer-card-actions a:focus-visible{
   outline:2px solid var(--accent);outline-offset:2px;
@@ -665,56 +671,76 @@ button:focus-visible,details>summary:focus-visible,.consumer-card-actions a:focu
 .consumer-card-actions .location-link,.school-batch-controls .secondary,
 body.consumer-ranking #refresh-results{
   min-height:var(--control-height);border-radius:var(--control-radius);padding:10px 14px;
+  font-size:var(--control-font-size);font-weight:650;
 }
 .new-criterion-buttons button{flex:1 1 0;min-width:0;width:auto}
 .mode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:clamp(172px,34vw,220px);max-width:100%;align-items:stretch;padding:3px;gap:3px}
 .mode button,body.consumer-ranking .mode button{
   height:var(--control-compact-height);min-height:var(--control-compact-height);min-width:0;
-  width:100%;padding:0 6px;font-size:13px;white-space:nowrap;font-weight:650;
+  width:100%;padding:0 6px;font-size:var(--control-font-size);white-space:nowrap;font-weight:650;
 }
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-.tabs button{min-height:var(--control-height);min-width:0;padding:6px 8px;flex-wrap:wrap}
+.tabs button{min-height:var(--control-height);min-width:0;padding:6px 8px;flex-wrap:wrap;gap:2px 5px;font-size:var(--control-compact-font-size);line-height:var(--control-line-height)}
 #expand-view,body.consumer-ranking #expand-view{min-height:var(--control-compact-height);padding:7px 10px;white-space:nowrap}
 .text-button,.criterion-controls button{min-height:var(--control-compact-height);min-width:var(--control-compact-height)}
-.criterion-controls select,.consumer-controls select{min-height:var(--control-compact-height);line-height:var(--control-line-height)}
+.criterion-controls select,.consumer-controls select{height:var(--control-compact-height);min-height:var(--control-compact-height);padding-block:0;line-height:var(--control-line-height);border:var(--control-border);border-radius:var(--control-radius);color:var(--ink);background-color:var(--panel)}
+.consumer-controls select{max-width:100%;padding-inline:10px 24px;font-size:var(--control-compact-font-size)}
 .property-group-button,#results.ranked-explorer .property-group-button{
-  min-height:var(--control-compact-height);padding:7px 12px;font-size:12px;line-height:var(--control-line-height);
+  min-height:var(--control-compact-height);padding:7px 12px;font-size:var(--control-compact-font-size);line-height:var(--control-line-height);
   font-weight:650;
 }
 .property-group-button[aria-pressed="true"]{font-weight:650}
 .consumer-filter-bar{align-items:center;gap:8px}
 #results.ranked-explorer .consumer-filter-bar>details{min-width:0;max-width:100%}
 .consumer-filter-bar>details>summary{
-  border:1px solid var(--line);border-radius:var(--control-radius);
+  border:var(--control-border);border-radius:var(--control-radius);
   min-height:var(--control-compact-height);padding:7px 10px!important;
 }
+.consumer-filter-bar>details:not([open])>summary{justify-content:center}
 details>summary{
   display:flex;align-items:center;justify-content:flex-start;gap:9px;
   min-height:var(--control-compact-height);padding-block:7px;
   line-height:var(--control-line-height);list-style:none;text-align:left;
   overflow-wrap:anywhere;cursor:pointer;
+  font-size:var(--control-compact-font-size);font-weight:650;
 }
 details>summary::-webkit-details-marker{display:none}
 details>summary::marker{content:""}
 details>summary::before,.research-hub>summary::before,.research-hub[open]>summary::before{
   content:"";display:block;flex:0 0 7px;width:7px;height:7px;
-  border-right:1.5px solid currentColor;border-top:1.5px solid currentColor;
-  transform:rotate(45deg);margin-inline:1px 3px;align-self:center;
+  border:0;border-right:1.5px solid currentColor;border-top:1.5px solid currentColor;
+  transform:translateX(-1px) rotate(45deg);margin-inline:1px 3px;align-self:center;
 }
-details[open]>summary::before,.research-hub[open]>summary::before{transform:rotate(135deg)}
+details[open]>summary::before,.research-hub[open]>summary::before{transform:translateY(-1px) rotate(135deg)}
 .consumer-filter-bar summary{display:flex;min-height:var(--control-compact-height)}
 .card-school-details summary,.card-school-observations summary{min-height:var(--control-compact-height);padding-block:7px}
+.evidence-details>summary,.property-price-history>summary,.discovery-audit-candidate>summary{font-size:var(--control-compact-font-size);font-weight:650}
 .research-hub>summary{align-items:center;justify-content:flex-start}
 .research-hub-heading{flex:1}
 .favorite-address-row{align-items:center}
-.property-favorite-button{flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:0;font-size:23px}
+.property-favorite-button{flex:0 0 var(--control-icon-size);width:var(--control-icon-size);height:var(--control-icon-size);min-height:var(--control-icon-size);padding:0;font-size:22px;line-height:1}
 .gallery-arrow,.consumer-ranking .gallery-arrow{
-  flex:0 0 var(--control-compact-height);width:var(--control-compact-height);height:var(--control-compact-height);
-  min-height:var(--control-compact-height);padding:0;font-size:0;
+  flex:0 0 var(--control-icon-size);width:var(--control-icon-size);height:var(--control-icon-size);
+  min-height:var(--control-icon-size);padding:0;font-size:0;gap:0;
 }
-.gallery-arrow::before{content:"";width:8px;height:8px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg)}
-.gallery-arrow:first-child::before{transform:rotate(-135deg)}
-.real-map-controls .real-map-action{min-width:32px;min-height:32px;padding:4px 7px;font-size:11px}
+.gallery-arrow::before{content:"";width:8px;height:8px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:translateX(-1px) rotate(45deg)}
+.gallery-arrow:first-child::before{transform:translateX(1px) rotate(-135deg)}
+/* Stable sizes while switching a card's map state or transaction mode. */
+.consumer-card-actions{gap:var(--control-gap)}
+.consumer-card-actions .location-link{flex:0 0 116px;min-width:0;max-width:50%;white-space:nowrap}
+.consumer-card-actions a{flex:1 1 0;min-width:0}
+.context-choices button{border:var(--control-border);background:var(--panel);color:var(--ink);text-align:center}
+.context-choices button:hover:not(:disabled){background:var(--bg)}
+/* Overlay controls use the same contrast-safe host surface as the rest of the widget. */
+.real-map-controls{align-items:stretch;gap:4px}
+.real-map-controls .real-map-action{
+  height:var(--control-compact-height);min-height:var(--control-compact-height);min-width:var(--control-icon-size);
+  padding:0 9px;font-size:var(--control-compact-font-size);font-weight:650;white-space:nowrap;
+  background:var(--bg);color:var(--ink);border:var(--control-border);border-radius:var(--control-radius);
+}
+.real-map-controls .real-map-action:is([aria-label^="Zoom "],[aria-label^="Pan "]){width:var(--control-icon-size);padding:0;font-size:16px}
+.real-map-controls .real-map-action:not([aria-label^="Zoom "],[aria-label^="Pan "]){min-width:100px}
+.real-map-controls .real-map-action[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .real-map-legend .real-map-property{justify-content:flex-start;text-align:left;line-height:1.35}
 .real-map-selection .secondary{width:100%}
 @media(max-width:420px){
@@ -723,3 +749,18 @@ details[open]>summary::before,.research-hub[open]>summary::before{transform:rota
   .consumer-filter-bar>details>summary{white-space:normal}
   .consumer-card-actions a,.consumer-card-actions .location-link{padding-inline:10px}
 }
+
+/* The selected-property map belongs to its section, not to the horizontal
+   carousel. Never stretch a neighboring card to accommodate it. */
+.map-card-dock{width:100%;min-width:0;max-width:100%;display:flow-root}
+.map-card-dock:empty{display:none}
+.map-card-dock:not(:empty){margin:8px 0 4px}
+.map-card-dock .location-panel{margin:0;padding:14px;border:var(--control-border);border-radius:14px;background:var(--bg);min-width:0}
+.map-card-dock .real-map-host,.map-card-dock .real-map-viewport{min-width:0;max-width:100%;width:100%}
+/* Keep a responsive, usable inventory preview during the saved-mode revision. */
+.transaction-pending-list{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));
+  align-items:start;gap:10px;margin-block:10px;min-width:0;
+}
+.transaction-pending-list .property-card{min-width:0;margin:0;border-radius:14px}
+.transaction-pending-list .consumer-card-actions{margin-top:10px}

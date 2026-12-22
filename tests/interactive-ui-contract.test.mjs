@@ -181,8 +181,11 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
 });
 
-test("card map opens adjacent to the tapped action; marker selection has a visible property preview",()=>{
-  assert.match(src,/actions\.after\(geography\)/);
+test("card map opens outside the horizontal carousel; marker selection has a visible property preview",()=>{
+  assert.match(src,/section\.append\(scroller,cardMapDock\)/);
+  assert.match(src,/dock\.append\(geography\)/);
+  assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(false\);return;\}/);
+  assert.match(src,/open\?"Close map":"Show on map"/);
   assert.match(src,/mapDock\.append\(geography\)/);
   assert.match(src,/renderPropertyMap\(mapHost,usgsTopo,selectMap\)/);
   assert.match(src,/preview\.replaceChildren\(title/);

@@ -281,3 +281,18 @@ gallery arrows, favorite alignment, consistent disclosure chevrons and vertical
 alignment. Narrow host wraps the transaction group. Native disclosure semantics,
 focus, hidden/disabled controls retained. 335 tests, typecheck, widget build
 and package pass locally. Host visual verification still pending.
+
+### 0.2.71 map toggle and responsive transaction switch
+Owner screenshot (0.2.70) confirms live tiles and selected preview but map in
+the carousel card stretched the row; move the one map after its gallery scroller
+into a distinct docking panel. Show on map/Close map toggles with aria-expanded,
+stable width and independent inventory disclosure. Mode clicks immediately show
+compatible saved homes in an explicitly unranked preview while revision-checked
+server writes are serialized and latest taps coalesced. Widget refinement uses
+compact projection, retains original full report on normal API and export.
+36-record synthetic in-memory check (4 samples per transport): full response
+845–849 KB, widget 416–419 KB (about 51% smaller); full 26–74 ms, widget 23–32 ms.
+No claim about actual host latency. Refined equal segment sizing, aligned
+disclosure chips/chevrons, centered compact and normal actions, host-themed map
+toolbar and fixed map toggle width. Local 342 tests, typecheck, build, package
+pass; real embedded visual/time verification still pending. #89 remains separate.

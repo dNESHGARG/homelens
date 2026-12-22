@@ -389,3 +389,13 @@ Use coherent sizing families and equal segments rather than making unrelated
 actions the same width. Vertically center disclosure labels while retaining
 left alignment, native semantics and wrapping. No functional ranking, data
 or map provider changes. Verify actual embedded light/dark and mobile layout.
+
+### Card map toggle and mode responsiveness (0.2.71, #83)
+Move the map out of the horizontal carousel into its own gallery dock to avoid
+stretching adjacent cards; close via the initiating button or disclosure. The
+transaction segments show a local unranked compatible-record preview immediately,
+without reusing stale recommendation or budget assertions; canonical revisioned
+changes persist serially with latest selection coalesced. Use existing widget
+read projection for UI-only refine calls to avoid duplicate report and debug
+payload; all full source records and report exports remain saved. Local simulated
+rapid taps/stale writes and compact-response integrity covered; real host QA pending.

@@ -103,3 +103,22 @@ left-aligned disclosure labels with consistent chevrons. Preserve native
 details semantics, keyboard focus, disabled/hidden states and wrapping in
 narrow hosts. Do not force equal widths on unrelated actions with long labels.
 Actual light/dark host and narrow-width visual QA remains required.
+
+### Map toggles and transaction responsiveness (0.2.71)
+The card's Show on map control moves the single map to a dedicated panel after
+its gallery carousel, never inside a scrolling property card. The initiating
+control becomes Close map with aria-expanded=true and retains its width.
+Tapping it again or collapsing the map disclosure restores the closed inventory
+dock and resets the control. Selecting another card moves the map, resetting the
+previous card's button; markers show the selected property preview. The inventory
+map remains available independently.
+
+A transaction segment tap updates selection and immediately displays compatible
+saved listing records (unclear transactions explicitly labeled; existing Favorites
+scope respected). This is an unranked interim view, not a claim about the changed
+requirements or availability. Persist the final requested mode via serialized,
+revision-checked refinement; newer clicks coalesce while the request is underway.
+Only the acknowledged server decision view is used for recommendations. A rejected
+or stale write restores the last acknowledged mode and requests refresh. Keep
+normal full report output for conversational refinements; the widget requests the
+existing compact widget projection instead of redundant comparison content.

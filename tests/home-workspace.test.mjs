@@ -812,3 +812,27 @@ test("workspace reads renew inactivity window without changing revision; expiry 
   now+=6*60*60*1000+1;
   assert.throws(()=>getHomeWorkspace({sessionId:s.workspace.sessionId}),/WORKSPACE_UNAVAILABLE/);
 });
+
+test("widget transaction refinement omits duplicate report payload but preserves canonical saved mutation",async()=>{
+  const {createHomeLensServer}=await import("../apps/mcp-server/src/server.ts");
+  const {InMemoryTransport}=await import("@modelcontextprotocol/server");
+  const {Client}=await import("@modelcontextprotocol/client");
+  const server=createHomeLensServer(),client=new Client({name:"widget-mode-test",version:"1"});
+  const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+  try{
+    const start=await client.callTool({name:"submit_home_search",arguments:original()});
+    const initial=start.structuredContent,{sessionId,revision}=initial.workspace;
+    const args={sessionId,expectedRevision:revision,presentation:"widget",operations:[{type:"set-transaction",transactionIntent:"rent"}]};
+    const result=await client.callTool({name:"refine_home_workspace",arguments:args});
+    assert.ok(!result.isError,JSON.stringify(result));
+    const next=result.structuredContent;
+    assert.equal(next.transactionIntent,"rent");assert.equal(next.workspace.revision,revision+1);
+    assert.deepEqual(next.properties,initial.properties);assert.deepEqual(next.criteria,initial.criteria);
+    assert.equal(next.comparisonExport,undefined);assert.equal(next.textPresentation.text,undefined);
+    const read=await client.callTool({name:"get_home_workspace",arguments:{sessionId,presentation:"widget"}});
+    assert.deepEqual(next,read.structuredContent);
+    const stale=await client.callTool({name:"refine_home_workspace",arguments:args});assert.ok(stale.isError);
+    const report=await client.callTool({name:"get_home_comparison",arguments:{sessionId,expectedRevision:revision+1}});
+    assert.ok(!report.isError);assert.equal(report.structuredContent.comparison.rows.length,initial.propertyResults.length);
+  }finally{await client.close();await server.close();}
+});
