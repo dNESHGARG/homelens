@@ -211,7 +211,13 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
     inputSchema: captureInput(refineWorkspaceInputSchema),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   }, async ({input,submitted}) => { try {
-    return withWorkspaceReceipt(refineHomeWorkspace(input,submitted),true,true);
+    const result=refineHomeWorkspace(input,submitted);
+    if(input.presentation==="favorite-receipt"){
+      const {workspace,favorites}=result.structuredContent;
+      return {content:[{type:"text" as const,text:"Saved "+favorites.propertyIds.length+" session favorites at revision "+workspace.revision}],
+        structuredContent:{kind:"favorite-mutation-receipt" as const,workspace,favorites}};
+    }
+    return withWorkspaceReceipt(result,true,true);
   } catch(error){return workspaceError(input,error);} });
 
   server.registerTool("check_nearby_schools",{
