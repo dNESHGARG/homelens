@@ -104,7 +104,7 @@ test("MCP geographic refinement is optional, preserves evidence and orders regio
   assert.match(s.textPresentation.text,/15 \/ 30 \/ 50 miles/);
   assert.equal(s.searchContext.geography.radius,undefined);
   assert.deepEqual(s.textPresentation.defaultDiscoveryRadius,{distance:30,unit:"mi",anchor:"Example Center",origin:"default"});
-  assert.match(s.textPresentation.text,/Discovery starting radius: 30 mi/);
+  assert.match(s.textPresentation.text,/Suggested discovery starting radius: 30 mi/);
   const revise=(current,operations)=>call("refine_home_workspace",{sessionId:current.workspace.sessionId,expectedRevision:current.workspace.revision,operations,...(operations.some(op=>op.type==="ingest-discovery")?{chatgptResponse:unavailableDebug}:{})});
   const geo={...s.searchContext.geography,radius:{distance:30,unit:"mi"},directions:["west"],areas:["Custom Fixture"],commute:{destination:"Example Center",minutes:45,mode:"transit"}};
   const next=await revise(s,[{type:"update-search-context",geography:geo}]);
@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.64");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.65");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -708,7 +708,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.64 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.65 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");

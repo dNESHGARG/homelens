@@ -38,3 +38,23 @@ test("compact host receipt preserves exact report, full saved state, IDs, archiv
     const next=await call("get_home_workspace",{sessionId:key.sessionId});assert.deepEqual(next.structuredContent.properties,f.properties);
   }finally{await client.close();await server.close();}
 });
+
+test("default and explicit research mode evaluate the same input identically and archive mode",async()=>{
+  const server=createHomeLensServer(),client=new Client({name:"mode-parity",version:"1"});
+  const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r.content));return r.structuredContent;};
+  try{
+    const run=async discoveryMode=>{
+      const input={...template,skipSchoolResearch:true,presentation:"consumer",discoveryMode};
+      const result=await call("submit_discovered_homes",input);
+      const key={sessionId:result.workspace.sessionId,expectedRevision:result.workspace.revision};
+      const all=await call("get_home_workspace",{sessionId:key.sessionId});
+      const report=await call("get_home_comparison",key);
+      const debug=await call("get_home_input_debug",key);
+      assert.deepEqual(debug.archive[0].arguments,input);
+      return {properties:all.properties,criteria:all.criteria,decisions:all.propertyResults,
+        inventory:all.textPresentation.inventory,report:report.markdown};
+    };
+    assert.deepEqual(await run("default"),await run("research"));
+  }finally{await client.close();await server.close();}
+});

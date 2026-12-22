@@ -46,6 +46,7 @@ export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
   discoveryLimitation:z.string().trim().min(1).max(300).optional().describe("Actual caller-reported limitations or unavailable sources; not a market coverage guarantee."),
   discoveryAudit:discoveryAuditSchema.optional().describe("Optional preselection inventory of actual encountered identities and source field labels, including metadata-only leads and honest omissions. Not required to manufacture IDs or prove market coverage."),
   skipSchoolResearch:z.boolean().optional().describe("Set true when user prohibits external research or is replaying captured data."),
+  discoveryMode:z.enum(["default","research"]).optional().describe("Default uses ordinary native discovery; research only when user explicitly requests the thorough HomeLens Research workflow."),
   presentation:z.enum(["consumer","full"]).optional().describe("Use consumer for ordinary ChatGPT searches: compact receipt and complete canonical answer/report. Full is for explicit debug and compatibility; all observations stay saved in either mode."),
   criteria:z.array(decisionCriterionSchema).min(1).max(30),
   reviewedAt:z.string().datetime(),

@@ -148,7 +148,7 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
     if(geo.commute!==undefined)lines.push("- Commute: "+(geo.commute===null?"Flexible":geo.commute.minutes+" minutes to "+clean(geo.commute.destination)+(geo.commute.mode?" by "+geo.commute.mode:" (mode unspecified)")));
   }
   if(model.preferenceAnchor)lines.push("- Proximity reference from your preference: "+clean(model.preferenceAnchor)+" (not a measured search boundary).");
-  if(model.defaultDiscoveryRadius) lines.push("- Discovery starting radius: 30 mi (HomeLens default, not a hard limit or verified distance).");
+  if(model.defaultDiscoveryRadius) lines.push("- Suggested discovery starting radius: 30 mi (optional research strategy, not evidence of actual search coverage, a hard limit or verified distance).");
   if(!model.sections.some(s=>s.id==="top")) lines.push("","Top Recommendations",
     model.sections.some(s=>s.id==="recommended-details")?"No homes with every stated preference supported yet; recommendations meeting must-haves follow.":"No complete source-supported matches established yet.");
   // Curated leads get detail; every remaining property is represented in the
