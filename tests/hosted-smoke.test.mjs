@@ -5,7 +5,8 @@ import { validateEndpoint, verifyEndpoint } from "../scripts/smoke-hosted.mjs";
 const commit = "a".repeat(40);
 const endpoint = "https://demo.onrender.com/mcp";
 const options = { commit, expectedVersion: "test" };
-const uri = "ui://homelens/search.html";
+const uri = "ui://homelens/search-test.html";
+const widget = '<html><head><meta name="homelens-widget-version" content="test"></head>HomeLens</html>';
 const names = ["submit_discovered_homes", "get_home_workspace", "refine_home_workspace",
   "check_nearby_schools", "get_home_comparison", "get_home_input_debug", "get_home_discovery_debug",
   "show_home_workspace", "get_homelens_runtime"];
@@ -18,7 +19,7 @@ function fixture(overrides = {}) {
       instanceId:"fixture",persistence:"process-local",comparisonFormatVersion:2}}; },
     async listTools() { calls.push("listTools"); return {tools:names.map(name=>({name,_meta:{ui:{resourceUri:uri}}}))}; },
     async listResources() { calls.push("listResources"); return {resources:[{uri}]}; },
-    async readResource() { calls.push("readResource"); return {contents:[{uri,mimeType:"text/html",text:"<html>HomeLens</html>"}]}; },
+    async readResource() { calls.push("readResource"); return {contents:[{uri,mimeType:"text/html",text:widget}]}; },
     async close() { calls.push("close"); },
     ...overrides
   };
@@ -36,7 +37,9 @@ test("successful smoke only calls runtime and static discovery/resource methods"
   const {deps,calls}=fixture();
   const result=await verifyEndpoint(endpoint,options,deps);
   assert.equal(result.commitVerified,true);
-  assert.equal(result.widgetBytes,21);
+  assert.equal(result.widgetBytes,Buffer.byteLength(widget));
+  assert.equal(result.widgetUri,uri);
+  assert.equal(result.widgetVersion,"test");
   assert.deepEqual(calls,["connect","get_homelens_runtime","listTools","listResources","readResource","close"]);
 });
 test("health alone cannot pass a stale or unidentified deployment",async()=>{
@@ -51,6 +54,7 @@ test("missing tools, broken widget and invalid health fail closed",async()=>{
   for (const overrides of [
     {async listTools(){return {tools:[]};}},
     {async readResource(){return {contents:[]};}},
+    {async readResource(){return {contents:[{uri,mimeType:"text/html",text:widget.replace('content="test"','content="old"')}]};}},
     {getServerVersion(){return {name:"homelens",version:"old"};}}
   ]) {
     const {deps,calls}=fixture(overrides);
