@@ -149,11 +149,10 @@ body.comparison-mode #results{text-align:left;min-width:0}
 /* The iframe may mount before ontoolresult. Don't flash the generic
    empty search UI as a misleading earlier property workspace. */
 body:not(.workspace-ready) main{display:none}
-body:not(.workspace-ready)::before{
-  content:"Loading HomeLens workspace…";
-  display:block;padding:18px 20px;
-  font-size:13px;color:var(--muted);
-}
+#workspace-loader{padding:18px 20px;font-size:13px;color:var(--muted)}
+body.workspace-ready #workspace-loader,body.saved-comparison-mode #workspace-loader{display:none}
+#workspace-loading-help{font-size:12px;margin:10px 0 0}
+
 
 /* HL-012: surface the most useful attributed dossier facts before details. */
 .property-carousel .property-price{font-size:15px;font-weight:750;margin:8px 0 4px}
