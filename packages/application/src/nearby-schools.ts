@@ -56,7 +56,7 @@ function triggerRating(criteria:SourcedRankingInput["criteria"]){
   const explicit=[...schoolText.matchAll(/\b(10|[0-9](?:\.\d+)?)\s*(?:\/\s*10|\+\s*(?:rating|rated))/gi)].map(m=>Number(m[1]));
   return Math.max(SCHOOL_LOOKUP_RATING,...explicit);
 }
-const nameLabels=new Set(["school","assignedelementaryschool","assignedmiddleschool","assignedhighschool","assignedschool","elementaryschool","middleschool","highschool","nearbyschool","nearbyelementary","nearbyelementaryschool","schoolname","schoolassignment"]);
+const nameLabels=new Set(["school","schools","assignedelementaryschool","assignedmiddleschool","assignedhighschool","assignedschool","elementaryschool","middleschool","highschool","nearbyschool","nearbyelementary","nearbyelementaryschool","schoolname","schoolassignment"]);
 const ratingLabels=new Set(["schoolrating","greatschoolsrating","greatschools","elementaryschoolrating","middleschoolrating","highschoolrating"]);
 /** School evidence stays source-linked; never associate a free-standing rating
  * with one of several school names. Combined rows carry their own rating. */
@@ -103,6 +103,22 @@ function bulletSchoolEvidence(entry:Observation,value:string):ListingSchool|null
     ...(rating!==null?{ratingSource:entry.source,ratingLabel:"Listing-reported rating"}:{}),
     ...(/^assigned/.test(label(entry.label))||assignments.some(f=>/^assigned$/i.test(f))?{assignmentReported:true}:{})};
 }
+/** A bounded compact listing format: each school must carry its own
+ * explicit level, rating and miles. Reject the entire row on ambiguity. */
+function compactSchoolEvidence(entry:Observation,value:string):ListingSchool[]{
+  const parts=value.split(/(?<=\b(?:mi|miles))\s+(?:and|;)\s*/i);
+  if(parts.length>8)return [];
+  const schools:ListingSchool[]=[];
+  for(const part of parts){
+    const m=/^(?:(Assigned|Nearby)\s+)?([\p{L}\p{N}][\p{L}\p{N} .'’&-]{0,120}?\b(?:Elementary(?: School)?|Primary(?: School)?|Middle(?: School)?|Junior High(?: School)?|High School))\s+(10|[0-9](?:\.\d+)?)\s*\/\s*10\s+(\d+(?:\.\d+)?)\s*(?:mi|miles)$/iu.exec(part.trim());
+    if(!m)return [];
+    const name=m[2]!,levels=schoolLevels("",name),rating=Number(m[3]),distanceMiles=Number(m[4]);
+    if(!levels.length||!Number.isFinite(distanceMiles)||
+      /\b(?:Elementary|Primary|Middle|Junior High|High School)(?: School)?\s+(?:and|or)\s+/i.test(name))return [];
+    schools.push({name,levels,rating,distanceMiles,reportedText:value,source:entry.source,ratingSource:entry.source,ratingLabel:"Listing-reported rating",...(/^assigned$/i.test(m[1]??"")?{assignmentReported:true}:{})});
+  }
+  return schools;
+}
 function listingSchoolEvidence(claims:readonly Observation[]):ListingSchool[]{
   const snapshots=new Map<string,Observation[]>();
   for(const o of claims){
@@ -123,7 +139,10 @@ function listingSchoolEvidence(claims:readonly Observation[]):ListingSchool[]{
       }
       // A generic School label can be free-form. Without an explicit
       // delimited structure, preserve it as context; do not link details.
-      if(label(entry.label)==="school")continue;
+      if(["school","schools"].includes(label(entry.label))){
+        evidence.push(...compactSchoolEvidence(entry,value));
+        continue;
+      }
       const namedLevels=schoolLevels(entry.label,value);
       // Only associate a separate school detail with a unique name in the
       // identical source snapshot. Conflicting/ambiguous rows stay raw.
