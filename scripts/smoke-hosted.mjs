@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const version = JSON.parse(readFileSync(new URL("../plugins/homelens/plugin.json", import.meta.url), "utf8")).version;
-const widgetUri = "ui://homelens/search.html";
 const requiredTools = ["submit_discovered_homes", "get_home_workspace", "refine_home_workspace",
   "check_nearby_schools", "get_home_comparison", "get_home_input_debug", "get_home_discovery_debug",
   "show_home_workspace", "get_homelens_runtime"];
@@ -31,6 +30,7 @@ export async function verifyEndpoint(endpoint, { commit, expectedVersion = versi
   }
 } = {}) {
   const url = validateEndpoint(endpoint, commit);
+  const widgetUri = "ui://homelens/search-"+expectedVersion+".html";
   const health = await fetchHealth(new URL("/health", url), { signal: AbortSignal.timeout(timeout), redirect: "error" });
   requireCheck(health.ok, "Health HTTP check failed: " + health.status);
   const body = await health.json();
@@ -55,7 +55,8 @@ export async function verifyEndpoint(endpoint, { commit, expectedVersion = versi
     const widget = await client.readResource({ uri: widgetUri }, { timeout });
     const html = widget.contents.find(content => content.uri === widgetUri);
     requireCheck(typeof html?.text === "string" && /<html[\s>]/i.test(html.text) && /HomeLens/i.test(html.text) && html.mimeType?.startsWith("text/html"), "Widget resource missing or invalid");
-    return { status: "pass", endpoint: url.href, version: runtime.version, buildCommit: runtime.buildCommit,
+    requireCheck(html.text.includes('name="homelens-widget-version" content="'+expectedVersion+'"'),"Widget build version mismatch");
+    return { status: "pass", widgetUri, widgetVersion:expectedVersion, endpoint: url.href, version: runtime.version, buildCommit: runtime.buildCommit,
       commitVerified: Boolean(commit), instanceId: runtime.instanceId, persistence: runtime.persistence,
       comparisonFormatVersion: runtime.comparisonFormatVersion, toolCount: names.size,
       widgetBytes: Buffer.byteLength(html.text), scope: "read-only transport and static widget resource; not a ChatGPT UI or discovery test" };
