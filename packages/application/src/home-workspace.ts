@@ -470,6 +470,7 @@ export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
+  presentation:z.literal("favorite-receipt").optional(),
   operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
@@ -525,6 +526,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
     throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before applying this change.");
   }
   const favoriteChanges=data.operations.filter(op=>op.type==="set-favorite");
+  if(data.presentation==="favorite-receipt"&&(favoriteChanges.length!==data.operations.length||data.chatgptResponse))throw new Error("FAVORITE_SCOPE: compact receipts are only for favorites-only updates.");
   if(favoriteChanges.length && favoriteChanges.length!==data.operations.length)throw new Error("FAVORITE_SCOPE: save favorites separately from search or evidence changes.");
   const schoolOperation=data.operations.find(op=>op.type==="record-nearby-school-research");
   if(schoolOperation&&data.operations.length!==1)throw new Error("SCHOOL_RESEARCH_SCOPE: submit school results as a separate atomic revision.");
