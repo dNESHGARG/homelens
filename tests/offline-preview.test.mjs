@@ -56,7 +56,7 @@ test("offline preview uses exact MCP report and widget snapshot, safely embeds d
   const emit=(method,params={},id)=>receive({source:frameWindow,data:{jsonrpc:"2.0",method,params,id}});
   emit("ui/initialize",{protocolVersion:"2026-01-26"},1);assert.equal(messages.at(-1).result.hostInfo.name,"Offline preview");
   emit("ui/notifications/initialized");assert.equal(messages.at(-1).method,"ui/notifications/tool-result");
-  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1).params)),parsed.widget);
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1).params)),parsed.bootstrap);
   emit("tools/call",{name:"get_home_workspace",arguments:{sessionId:capture.s.workspace.sessionId}},2);assert.equal(messages.at(-1).result.structuredContent.workspace.revision,1);
   emit("tools/call",{name:"refine_home_workspace",arguments:{}},3);assert.equal(messages.at(-1).result.isError,true);
   emit("tools/call",{name:"get_home_workspace",arguments:{sessionId:"unrelated"}},4);assert.equal(messages.at(-1).result.isError,true);

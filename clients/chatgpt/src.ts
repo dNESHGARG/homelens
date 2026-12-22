@@ -1,3 +1,4 @@
+import {displayedFavoriteIds,acceptsFavoriteReceipt,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
 import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { schoolDistanceMiles } from "../../packages/application/src/school-distance.ts";
 import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
@@ -12,6 +13,8 @@ import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
 import { buildBrowseSections, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
+
+declare const __HOMELENS_WIDGET_VERSION__:string;
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -45,6 +48,7 @@ type RankingOutput = {
     distinctUrls: number; level: "single-publisher" | "multiple-publishers";
     independentlyVerified: false; qualification: string
   }[];
+  favorites?:{scope:"workspace-session";propertyIds:string[];disclosure:string};
   schoolResearch?:SchoolResearchPlan;
   investigationPlan?: {
     priority: number; propertyAddress: string; propertySourceId: string; propertyPublisher: string;
@@ -105,7 +109,8 @@ type RankingOutput = {
   }[];
 };
 type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
-type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
+type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number};
+type ToolResult = { structuredContent?: FavoriteReceipt | WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -127,8 +132,10 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
-type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse";
+type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let activePropertyGroup: PropertyGroup = "browse";
+let favoriteFeedback = "";
+let pendingFavorite:FavoritePending|undefined;
 let activeSort: SortMode = "best-match";
 let activeWorkspaceIdentity = "";
 let requirementsExpanded = false;
@@ -236,7 +243,7 @@ async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<v
   } catch {
     updateStatus("Could not change search type. The previous selection is preserved.", true);
     $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
-  } finally { rankingBusy = false; }
+  } finally { rankingBusy = false; syncFavoriteControls(); }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
 function syncDecisionCriteria(items: DecisionDetail["criterion"][]): void {
@@ -300,6 +307,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     showTab("exact");
   } finally {
     rankingBusy = false;
+    syncFavoriteControls();
   }
 }
 
@@ -355,6 +363,61 @@ function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
     "Edit filters (" + current.criteria.filter(c => c.importance !== "open").length + ")"));
   criteriaDisclosure.append(criteriaPanel);
   return criteriaDisclosure;
+}
+
+function visibleFavoriteIds():Set<string>{
+  return new Set(displayedFavoriteIds(ranking?.favorites?.propertyIds??[],ranking?.workspace,pendingFavorite));
+}
+function updateHeart(heart:HTMLButtonElement,selected:boolean):void{
+  heart.textContent=selected?"♥":"♡";
+  heart.setAttribute("aria-label",(selected?"Remove from favorites: ":"Add to favorites: ")+(heart.dataset.favoriteAddress??""));
+  heart.setAttribute("aria-pressed",String(selected));
+  heart.disabled=rankingBusy||!connected;
+}
+/** Update only the hearts and count in the browse view. No gallery teardown,
+ * scroll reset, ranking computation or provider call for optimistic feedback. */
+function syncFavoriteControls():void{
+  const ids=visibleFavoriteIds();
+  document.querySelectorAll<HTMLButtonElement>(".property-favorite-button").forEach(heart=>updateHeart(heart,ids.has(heart.dataset.favoriteId??"")));
+  const filter=document.querySelector<HTMLButtonElement>(".favorites-filter");
+  if(filter)filter.textContent=activePropertyGroup==="favorites"?"Back to recommendations · "+ids.size+" saved":"♥ Favorites · "+ids.size;
+  const status=document.querySelector<HTMLElement>(".favorite-status");
+  if(status)status.textContent=favoriteFeedback||"Favorites are saved for this search session only.";
+  $<HTMLElement>("#results").dataset.workspaceRevision=String(ranking?.workspace?.revision??"");
+}
+async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
+  if(!ranking?.workspace||!ranking.favorites||!connected||rankingBusy)return;
+  const workspace=ranking.workspace, saved=[...ranking.favorites.propertyIds];
+  const pending:FavoritePending={workspace,propertyId,favorite};
+  pendingFavorite=pending;
+  rankingBusy=true;
+  favoriteFeedback="Saving favorite…";
+  const filteredAtStart=activePropertyGroup==="favorites";
+  syncFavoriteControls();
+  if(filteredAtStart){renderRanking();document.querySelector<HTMLButtonElement>(".favorites-filter")?.focus({preventScroll:true});}
+  let confirmed=false;
+  try{
+    const result=await app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,
+      presentation:"favorite-receipt",operations:[{type:"set-favorite",propertyId,favorite}]}},{timeout:15000});
+    const latest=(result as ToolResult).structuredContent;
+    if(result.isError||!latest||!("kind" in latest)||latest.kind!=="favorite-mutation-receipt"||!acceptsFavoriteReceipt(latest,pending,saved))throw new Error("Unexpected favorite response");
+    if(ranking?.workspace?.sessionId!==workspace.sessionId||ranking.workspace.revision!==workspace.revision)return;
+    ranking={...ranking,workspace:{...ranking.workspace,revision:latest.workspace.revision},favorites:latest.favorites};
+    confirmed=true;
+    favoriteFeedback=favorite?"Added to favorites.":"Removed from favorites.";
+  }catch{
+    if(ranking?.workspace?.sessionId===workspace.sessionId&&ranking.workspace.revision===workspace.revision)
+      favoriteFeedback="Could not confirm favorite. Refresh saved results before retrying.";
+  }finally{
+    const sameWorkspace=ranking?.workspace?.sessionId===workspace.sessionId;
+    pendingFavorite=undefined;
+    rankingBusy=false;
+    if(sameWorkspace&&activePropertyGroup==="favorites"&&!confirmed)renderRanking();
+    // On success the optimistic cards already reflect the receipt; on failure
+    // the original acknowledged set is restored, without claiming a save.
+    if(sameWorkspace)syncFavoriteControls();
+    else if(ranking?.workspace)syncFavoriteControls();
+  }
 }
 
 function renderRanking(): void {
@@ -417,11 +480,13 @@ function renderRanking(): void {
   // Use the canonical browse projection, including the non-recommended
   // remainder. Reapply only the chosen recommendation sort; old payloads
   // without browse metadata use the same pure projection and safe fallback.
+  const favoriteIds=visibleFavoriteIds();
+  if(ranking.favorites)sections.push({id:"favorites",label:"Favorites",items:canonicalCards.filter(r=>favoriteIds.has(identity(r)))});
   const browsePlan=view?.browse??buildBrowseSections(view?.groups??{recommended:recommended.map(identity)},
     view?.consumer,canonicalCards.map(identity),recommended.map(identity));
   const browseSections=browsePlan.map(section=>({...section,items:["top","recommended-details"].includes(section.id)?recommended.filter(r=>section.ids.includes(identity(r))):fromIds(section.ids)}))
     .filter(section=>section.items.length);
-  if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&s.items.length))activePropertyGroup="browse";
+  if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&(s.items.length||s.id==="favorites")))activePropertyGroup="browse";
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
   const gallerySections=withHistoricalGalleryLast(activePropertyGroup==="browse"?browseSections:
     availableSection?[{...availableSection,description:""}]:[],r=>r.opportunity?.status);
@@ -435,7 +500,7 @@ function renderRanking(): void {
   browseButton.addEventListener("click",()=>{activePropertyGroup="browse";renderRanking();});
   extraGroups.append(browseButton);
   for(const section of sections){
-    if(!section.items.length)continue;
+    if(!section.items.length||section.id==="favorites")continue;
     const tab=element("button","property-group-button",section.label+" · "+section.items.length);
     tab.type="button";
     tab.dataset.propertyGroup=section.id;
@@ -542,7 +607,15 @@ function renderRanking(): void {
     const eligibility = result.eligibility === "eligible" ? (recommendedCard?"Meets requirements":"Requirements supported · not recommended") :
       result.eligibility === "needs-verification" ? "Needs a closer look" :
       result.eligibility === "known-mismatch" ? "Falls short" : "Excluded";
-    head.append(address, element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
+    const addressRow=element("div","favorite-address-row");addressRow.append(address);
+    if(ranking.favorites&&ranking.workspace){
+      const id=identity(result),selected=favoriteIds.has(id);
+      const heart=element("button","property-favorite-button",selected?"♥":"♡");heart.type="button";heart.dataset.favoriteId=id;
+      heart.dataset.favoriteAddress=result.decision.property.address;
+      updateHeart(heart,selected);
+      heart.addEventListener("click",()=>void saveFavorite(id,heart.getAttribute("aria-pressed")!=="true"));addressRow.append(heart);
+    }
+    head.append(addressRow, element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
     if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))technical.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
     
@@ -987,7 +1060,7 @@ function renderRanking(): void {
     galleryHost.append(section);
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
-  if(!visibleResults.length)galleryHost.append(element("p","helper","No saved properties in this view."));
+  if(!visibleResults.length)galleryHost.append(element("p","helper",activePropertyGroup==="favorites"?"No favorites yet. Choose Recommendations and select a heart to save a home.":"No saved properties in this view."));
   const focusCard=(index:number)=>{
     const result=visibleResults[index];if(!result)return;
     const location=cardLocations.get(identity(result));if(!location)return;
@@ -1259,7 +1332,7 @@ function renderRanking(): void {
   research.addEventListener("toggle", () => { researchExpanded = research.open; });
   const researchSummary = element("summary", "research-hub-title");
   const researchHeading = element("div", "research-hub-heading");
-  researchHeading.append(element("strong", "", "Developer diagnostics"));
+  researchHeading.append(element("strong", "", "Developer diagnostics"),element("span","helper","Widget "+__HOMELENS_WIDGET_VERSION__));
   researchSummary.append(researchHeading);
   const researchStats = element("div", "research-hub-stats");
   researchStats.append(element("span", "research-stat",
@@ -1459,8 +1532,10 @@ function renderRanking(): void {
       const button=element("button","secondary",schoolResearch.entries.length?"Check more properties":"Check nearby schools");
       button.type="button";
       const feedback=element("p","helper",schoolResearch.remaining+" saved candidates have not been investigated.");
-      const workspace=ranking.workspace;
       button.addEventListener("click",async()=>{
+        if(rankingBusy||!ranking?.workspace)return;
+        const workspace=ranking.workspace;
+        rankingBusy=true;syncFavoriteControls();
         button.disabled=true;
         try{
           if(!connected)throw new Error("Host not connected");
@@ -1473,7 +1548,7 @@ function renderRanking(): void {
         }catch{
           feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
           button.disabled=false;
-        }
+        }finally{rankingBusy=false;syncFavoriteControls();}
       });
       schoolPanel.append(button,feedback);
     }
@@ -1482,6 +1557,12 @@ function renderRanking(): void {
   if(ranking.textPresentation?.inventoryCoverage)countNote.textContent+=" "+ranking.textPresentation.inventoryCoverage.summary;
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
+  if(ranking.favorites){
+    const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteIds.size+" saved":"♥ Favorites · "+favoriteIds.size));fav.type="button";
+    fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
+    fav.addEventListener("click",()=>{activePropertyGroup=activePropertyGroup==="favorites"?"browse":"favorites";renderRanking();});filterBar.append(fav);
+    const status=element("p","favorite-status",favoriteFeedback||"Favorites are saved for this search session only.");status.setAttribute("role","status");filterBar.append(status);
+  }
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
@@ -1604,12 +1685,13 @@ async function refreshSavedResults(): Promise<void> {
   feedback.textContent = "Refreshing…";
   try {
     const result = await app.callServerTool({
-      name: "get_home_workspace", arguments: { sessionId }
+      name: "get_home_workspace", arguments: { sessionId, presentation:"widget" }
     });
     const latest = (result as ToolResult).structuredContent;
     if (result.isError || !latest || !("kind" in latest) ||
         latest.kind !== "ranked-sourced-properties" || latest.workspace?.sessionId !== sessionId ||
         ranking?.workspace?.sessionId !== sessionId) throw new Error("Unexpected workspace response");
+    favoriteFeedback="";
     if (latest.workspace.revision > ranking.workspace.revision) {
       render(result as ToolResult);
       feedback.textContent = "Results updated.";
@@ -1619,6 +1701,7 @@ async function refreshSavedResults(): Promise<void> {
   } finally {
     button.disabled = false;
     rankingBusy = false;
+    syncFavoriteControls();
   }
 }
 
@@ -1663,6 +1746,7 @@ function showSavedComparison(response:SavedComparison):void {
 function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  if ("kind" in response && (response.kind==="home-widget-bootstrap"||response.kind==="favorite-mutation-receipt")) return;
   if ("kind" in response && response.kind==="workspace-operation-error") {
     document.body.classList.add("saved-comparison-mode");
     $<HTMLElement>("#saved-comparison").replaceChildren(element("h2","","Workspace unavailable or outdated"),element("p","",response.message),element("p","helper","No changes saved. "+(response.currentRevision===null?"Read or recover the workspace before retrying.":"Current saved revision: "+response.currentRevision)));
@@ -1684,6 +1768,7 @@ function render(result: ToolResult): void {
       response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
     if (incomingIdentity !== activeWorkspaceIdentity) {
       activePropertyGroup = "browse";
+      favoriteFeedback="";
       activeSort="best-match";
       researchExpanded=false;
       requirementsExpanded=false;
@@ -1736,7 +1821,7 @@ function render(result: ToolResult): void {
   }
   // No legacy criteria-only preview contract is accepted. A plain search
   // must arrive through sourced workspace tools, never an empty preview.
-  updateStatus("No sourced property data was returned. Try an authorized HomeLens search.", true);
+  throw new Error("Unsupported HomeLens widget response");
 }
 $<HTMLButtonElement>("#refresh-results").addEventListener("click", () => void refreshSavedResults());
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
@@ -1761,7 +1846,7 @@ newForm.addEventListener("submit", event => {
   search.criteria.push({ id: "custom-" + String(Date.now()) + "-" + String(search.criteria.length), title, target, importance, sourceSupport: "unknown" });
   newForm.reset(); newForm.hidden = true; renderCriteria();
 });
-const app = new App({ name: "HomeLens", version: "0.2.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+const app = new App({ name: "HomeLens", version: __HOMELENS_WIDGET_VERSION__ }, { availableDisplayModes: ["inline", "fullscreen"] });
 
 /** Respect host-provided typography, colors, appearance, and display modes.
  * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
@@ -1799,11 +1884,63 @@ $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   if (!context?.availableDisplayModes?.includes(desired)) return;
   await app.requestDisplayMode({ mode: desired });
 });
-app.ontoolresult = value => render(value as ToolResult);
+let pendingBootstrap:WidgetBootstrap|undefined;
+let loadSequence=0;
+let loadingTimer:ReturnType<typeof setTimeout>|undefined;
+function loadingStatus(message:string,retry=false):void{
+  $<HTMLElement>("#workspace-loading-status").textContent=message;
+  $<HTMLButtonElement>("#workspace-retry").hidden=!retry;
+}
+function clearLoadingTimer(){if(loadingTimer!==undefined)clearTimeout(loadingTimer);loadingTimer=undefined;}
+function startLoadingTimer(){
+  clearLoadingTimer();
+  loadingTimer=setTimeout(()=>loadingStatus("HomeLens did not receive saved workspace data. Reopen the saved workspace in ChatGPT or retry if available.",Boolean(connected&&pendingBootstrap)),15000);
+}
+async function loadSavedWidget():Promise<void>{
+  const bootstrap=pendingBootstrap;
+  if(!connected||!bootstrap)return;
+  const sequence=++loadSequence;
+  loadingStatus("Loading saved HomeLens properties…");
+  startLoadingTimer();
+  try{
+    const result=await app.callServerTool({name:"get_home_workspace",arguments:{sessionId:bootstrap.workspace.sessionId,presentation:"widget"}},{timeout:15000});
+    if(sequence!==loadSequence)return;
+    const data=(result as ToolResult).structuredContent;
+    if(result.isError||!data||!("kind" in data)||data.kind!=="ranked-sourced-properties"||
+       data.workspace?.sessionId!==bootstrap.workspace.sessionId||data.workspace.revision<bootstrap.workspace.revision)
+      throw new Error("Saved workspace data unavailable");
+    render(result as ToolResult);
+    clearLoadingTimer();
+  }catch{
+    if(sequence!==loadSequence)return;
+    clearLoadingTimer();
+    document.body.classList.remove("workspace-ready","saved-comparison-mode");
+    loadingStatus("Could not load the saved HomeLens workspace. Retry without searching again.",true);
+  }
+}
+$<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadSavedWidget());
+app.ontoolresult = value => {
+  const result=value as ToolResult, data=result.structuredContent;
+  if(data&&"kind" in data&&data.kind==="favorite-mutation-receipt")return;
+  if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
+    pendingBootstrap=data;
+    if(connected)void loadSavedWidget();
+    return;
+  }
+  ++loadSequence;
+  pendingBootstrap=undefined;
+  if(!data){clearLoadingTimer();loadingStatus("HomeLens did not receive structured results. Reopen the saved workspace in ChatGPT.");return;}
+  try{render(result);clearLoadingTimer();}
+  catch{clearLoadingTimer();document.body.classList.remove("workspace-ready","saved-comparison-mode");loadingStatus("HomeLens could not display the results. Reopen the saved workspace in ChatGPT.");}
+};
+document.querySelector("#workspace-loading-help")?.append(" · Widget "+__HOMELENS_WIDGET_VERSION__);
+startLoadingTimer();
 renderCriteria();
-app.connect().then(() => {
+app.connect(undefined,{timeout:10000}).then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;
+  if(pendingBootstrap)void loadSavedWidget();
+  else if(ranking)renderRanking();
   updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
-}).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
+}).catch(() => {clearLoadingTimer();loadingStatus("ChatGPT widget connection unavailable. Reopen the saved HomeLens workspace in ChatGPT.");});
 

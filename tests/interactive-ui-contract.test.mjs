@@ -166,3 +166,15 @@ test("consumer browse sections independently scroll while original inventory and
   assert.match(src,/researchExpanded = false/);
   assert.match(src,/filter\(section=>section.items.length\)/);
 });
+
+test("widget bootstrap has bounded loading, explicit same-session retry and a visible unavailable state",()=>{
+  assert.match(html,/id="workspace-loading-status"/);
+  assert.match(html,/id="workspace-retry"/);
+  assert.match(src,/home-widget-bootstrap/);
+  assert.match(src,/sessionId:bootstrap.workspace.sessionId,presentation:"widget"/);
+  assert.match(src,/timeout:15000/);
+  assert.match(src,/data.workspace.revision<bootstrap.workspace.revision/);
+  assert.match(src,/Could not load the saved HomeLens workspace/);
+  assert.match(src,/workspace-retry.*loadSavedWidget/);
+  assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
+});

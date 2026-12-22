@@ -74,9 +74,16 @@ export async function replayCapture(path,{includeWidget=false,prefer=[],schoolRe
     const metrics={file:path,version:s.runtimeReceipt.version,sourceRecords:s.properties.length,facts:count,canonicalPreserved:debug.lineage.canonicalPreserved,
       presentationPreserved:debug.lineage.presentationPreserved,exportedObservations:rows.length,propertyEntries:s.textPresentation.inventory.length,
       inventoryCoverage:s.textPresentation.inventoryCoverage,phase:s.workspace.phase,revision:s.workspace.revision,preferredEdits:prefer,schoolResearch:{initialTasks:original.schoolResearch.automatic.length,investigated:s.schoolResearch.entries.length,remaining:s.schoolResearch.remaining},recommended:s.decisionView.counts.recommended,recommendationsWithTradeoffs:s.decisionView.consumer.sections["recommended-details"].length,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
-    const widget=includeWidget?await call("show_home_workspace",{sessionId:key.sessionId}):null;
-    if(widget){assert.deepEqual(widget.structuredContent.textPresentation,s.textPresentation,"Widget and canonical text diverged");assert.deepEqual(widget.structuredContent.schoolResearch,s.schoolResearch,"Widget school research diverged");}
-    return {input,s,debug,report,metrics,widget};
+    const bootstrap=includeWidget?await call("show_home_workspace",{sessionId:key.sessionId}):null;
+    const widget=includeWidget?await call("get_home_workspace",{sessionId:key.sessionId,presentation:"widget"}):null;
+    if(widget){
+      assert.equal(bootstrap.structuredContent.kind,"home-widget-bootstrap");
+      assert.deepEqual(bootstrap.structuredContent.workspace,s.workspace);
+      assert.deepEqual(widget.structuredContent.textPresentation.inventoryCoverage,s.textPresentation.inventoryCoverage,"Widget and canonical coverage diverged");
+      for(const field of ["properties","propertyResults","results","criteria","favorites","schoolResearch","decisionView"])
+        assert.deepEqual(widget.structuredContent[field],s[field],"Widget "+field+" diverged");
+    }
+    return {input,s,debug,report,metrics,widget,bootstrap};
   }finally{await client.close();await server.close();}
   }finally{globalThis.fetch=originalFetch;}
 }

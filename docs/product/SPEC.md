@@ -278,3 +278,6 @@ Text, widget, exact comparison and offline replay consume the same counts.
 Unresolved identity may overlap, so entry counts are not unique-home counts.
 Discovery/market recall remains unknown; the host, not HomeLens, performs
 property searches. Reads, exports, replay and criteria-only edits never search.
+
+### Session-only favorites (#78)
+Favorite any saved canonical property from its card, browse a dedicated shortlist, and remove it. Count and membership are revision-bound and survive workspace reads, filters and criteria edits; a new session starts empty. No user account, durable persistence, listing copies or provider calls. Unresolved identities are not silently transferred if a later reconciliation replaces the canonical ID. Exports identify favorite rows without changing the ranking or availability. See [favorites and persistence](../architecture/FAVORITES.md).

@@ -24,7 +24,8 @@ function captureInput<T extends z.ZodType>(schema:T):StandardSchemaWithJSON<z.in
       return parsed.success?{value:{input:parsed.data,submitted:structuredClone(value)}}:
         {issues:parsed.error.issues.map(issue=>({message:issue.message,path:issue.path.map(String)}))};}}};
 }
-const WIDGET_URI = "ui://homelens/search.html";
+// A widget protocol change must never reuse the same host-cached asset URI.
+const WIDGET_URI = "ui://homelens/search-"+VERSION+".html";
 const widgetPath = fileURLToPath(new URL("../../../dist/chatgpt/index.html", import.meta.url));
 
 // Explicit evidence handoff: the caller supplies rights-cleared property observations.
@@ -120,6 +121,24 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
   };
 }
 
+/** The app's read projection excludes duplicate export text and server-only audit models.
+ * All source records, decisions, favorites, and user-visible diagnostics remain intact.
+ * The ordinary workspace read and exact comparison still expose the complete snapshot. */
+function widgetRead(result: ReturnType<typeof getHomeWorkspace>) {
+  const s=result.structuredContent;
+  const {kind,workspace,criteria,properties,reviewedAt,transactionIntent,results,propertyResults,
+    decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
+    investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
+    acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
+    discoveryReceipt,discoveryAudit}=s;
+  return {content:[{type:"text" as const,text:"Saved HomeLens widget data for revision "+workspace.revision}],
+    structuredContent:{kind,workspace,criteria,properties,reviewedAt,transactionIntent,results,propertyResults,
+      decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
+      investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
+      acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
+      discoveryReceipt,discoveryAudit,textPresentation:{inventoryCoverage:s.textPresentation.inventoryCoverage}}};
+}
+
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
 export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
   const server = new McpServer({ name: "homelens", version: VERSION }, { instructions: DEFAULT_DISCOVERY_CONTRACT });
@@ -128,13 +147,12 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
     mimeType: RESOURCE_MIME_TYPE,
     _meta: { ui: { prefersBorder: false } }
   },
-    async () => ({
-      contents: [{
-        uri: WIDGET_URI,
-        mimeType: RESOURCE_MIME_TYPE,
-        text: readFileSync(widgetPath, "utf8")
-      }]
-    }));
+    async () => {
+      const html=readFileSync(widgetPath,"utf8");
+      if(!html.includes('name="homelens-widget-version" content="'+VERSION+'"'))
+        throw new Error("WIDGET_BUILD_MISMATCH: rebuild the HomeLens widget for "+VERSION);
+      return {contents:[{uri:WIDGET_URI,mimeType:RESOURCE_MIME_TYPE,text:html}]};
+    });
 
   server.registerResource("saved-home-comparison",new ResourceTemplate(comparisonResourceTemplate,{list:undefined}),
     {title:"Complete HomeLens comparison",mimeType:"text/markdown",description:"Read-only current saved revision; requires the unlisted workspace session ID."},
@@ -180,17 +198,26 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
   server.registerTool("get_home_workspace", {
     title: "Read the latest HomeLens workspace",
     description: "Read the saved property facts, criteria, revision and investigation history without rendering a search widget. Use for focused follow-up questions, costs, comparisons, checking evidence, and requests for all saved/discovered homes or exclusion reasons. Distinguish actual retained records from caller-reported inventory or unknown coverage. This is a saved-state read. Do not initiate live discovery for inspection, export, debugging, replay or criteria-only edits. Investigate missing facts only when the user requests new research. Never invent observations; sessions can expire.",
-    inputSchema: getWorkspaceInputSchema,
+    inputSchema: getWorkspaceInputSchema.extend({presentation:z.literal("widget").optional()}).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
-  }, async input => { try {return withWorkspaceReceipt(getHomeWorkspace(input),true);} catch(error){return workspaceError(input,error);} });
+  }, async input => { try {
+    const result=getHomeWorkspace({sessionId:input.sessionId});
+    return input.presentation==="widget"?widgetRead(result):withWorkspaceReceipt(result,true);
+  } catch(error){return workspaceError(input,error);} });
 
   server.registerTool("refine_home_workspace", {
     title: "Save changes to the existing home search",
-    description: "For explicit nearby-school expansion call check_nearby_schools; initial server lookup is automatic. For separately supplied authorized school evidence use record-nearby-school-research as a separate revision; use only schoolResearch.automatic tasks on the initial discovery turn, or schoolResearch.requested tasks after explicit user request (up to five), set retentionAuthorized=true only for authorized facts, record outcome for each attempted task and preserve source-attributed grade levels, rating provider/scale and address-level distance. No new property search, no independent enrollment assertion. Do not run during offline replay, inspection, export or a criteria-only edit. Original accepted arguments are archived automatically. Optional chatgptResponse is only for already available authorized public text. Never reconstruct it. For ordinary additional discovery use ingest-discovery with source-attributed listings and facts (same shape as submit_discovered_homes listings), optionally actual discoveryPasses and searchContext; combine with criteria edits atomically. For targeted research use attach-evidence for exact source observations and criterion assessments. For later discovery reconciliation, use complete-discovery with a limitation if incomplete. The initial search is already finalized by submit_discovered_homes or advanced submit_home_search. Apply atomic revision-checked add/set-importance/set-numeric-threshold/restore-original-criteria/remove/set-transaction/attach-evidence/append-discovery/append-raw-evidence/update-search-context/attach-property-visuals operations to the existing workspace WITHOUT rendering another search widget. Use for ALL conversational edits, including adding new numeric requirements (add with field bedrooms/bathrooms/squareFeet/garageSpaces/askingPrice, comparison at-least or at-most, numeric threshold), numeric minimum changes (set-numeric-threshold with updated userText and target) and returning to the original requirements (restore-original-criteria); combine simultaneous changes in a single revision. Use attach-property-visuals to fill missing explicitly authorized photo or same-record coordinates, never invent or overwrite. Use update-search-context to append source-attributed query-specific research and explicitly replace unresolved clarification questions after user answers; Use geography for a complete revised user-selected discovery scope (region, anchor, optional radius, directions, custom areas and commute); preserve untouched choices, null clears it. Append source-attributed neighborhood research with optional area and direction tags; do not infer fit or discard previous areas. Never alter criteria without the user’s instruction. Use append-raw-evidence for newly discovered authorized original excerpts or explicit omission metadata; inspect discoveryHandoff and rawEvidenceReceipt for actual gaps, never guess omission reasons. Combine repairs with append-discovery or attach-evidence in one revision; see initial search contract. Also use for attaching new cost or feature observations and adding newly discovered properties. append-discovery accepts new caller-reported search passes in passes (bounded cumulative 12), up to 12 new full properties and up to 100 metadata candidates per operation; every new source identity must be in an actual pass or previously traced (otherwise DISCOVERY_PASS_REQUIRED), within a cumulative limit of 100 distinct publisher/recordId identities. Preserve existing records, source links and omitted-candidate reasons; promote a metadata-only candidate by appending its full record with the same identity and address. If a property is already retained, use attach-evidence rather than replacing it. Explain capacity errors, never silently drop records. Preserve untouched criteria and properties. Attach only attributable claims with HTTPS source URL, publisher, record ID, observedAt and qualifier; keep missing evidence unknown. Record inconclusive investigations with record-investigation-attempt. Stale writes fail without changes; read the latest revision before retrying. WORKSPACE_UNAVAILABLE means no changes saved; offer user-approved partial recovery or a fresh search, not a silent restart. Reconcile discoveryReceipt.unaccounted identities with additional sourced records or metadata; do not invent reasons. Reply directly to focused questions with new findings, not repeated search cards or filters. After criteria or geographic changes use the updated textPresentation, note changes, and include the entire compact comparison inventory table (every row and dynamic criterion column, not just a count or sample). When the user asks for additional discovery, use the agreed proximity strategy; an unspecified proximity preference has a 30-mile soft discovery starting radius, not a hard eligibility limit. Retain all saved records. If a widget was explicitly opened, offer Refresh saved results. Never restart the search for a threshold, priority or restore request. Use show_home_workspace only if the user explicitly requests a newly opened widget. This tool does not browse.",
+    description: "On explicit user request to favorite or unfavorite a saved home, use set-favorite with the exact current canonical propertyResults.canonicalProperty.id and favorite=true or false; submit separately from criteria/evidence operations. Favorites are session-only, not rankings; no discovery or provider calls. For explicit nearby-school expansion call check_nearby_schools; initial server lookup is automatic. For separately supplied authorized school evidence use record-nearby-school-research as a separate revision; use only schoolResearch.automatic tasks on the initial discovery turn, or schoolResearch.requested tasks after explicit user request (up to five), set retentionAuthorized=true only for authorized facts, record outcome for each attempted task and preserve source-attributed grade levels, rating provider/scale and address-level distance. No new property search, no independent enrollment assertion. Do not run during offline replay, inspection, export or a criteria-only edit. Original accepted arguments are archived automatically. Optional chatgptResponse is only for already available authorized public text. Never reconstruct it. For ordinary additional discovery use ingest-discovery with source-attributed listings and facts (same shape as submit_discovered_homes listings), optionally actual discoveryPasses and searchContext; combine with criteria edits atomically. For targeted research use attach-evidence for exact source observations and criterion assessments. For later discovery reconciliation, use complete-discovery with a limitation if incomplete. The initial search is already finalized by submit_discovered_homes or advanced submit_home_search. Apply atomic revision-checked add/set-importance/set-numeric-threshold/restore-original-criteria/remove/set-transaction/attach-evidence/append-discovery/append-raw-evidence/update-search-context/attach-property-visuals operations to the existing workspace WITHOUT rendering another search widget. Use for ALL conversational edits, including adding new numeric requirements (add with field bedrooms/bathrooms/squareFeet/garageSpaces/askingPrice, comparison at-least or at-most, numeric threshold), numeric minimum changes (set-numeric-threshold with updated userText and target) and returning to the original requirements (restore-original-criteria); combine simultaneous changes in a single revision. Use attach-property-visuals to fill missing explicitly authorized photo or same-record coordinates, never invent or overwrite. Use update-search-context to append source-attributed query-specific research and explicitly replace unresolved clarification questions after user answers; Use geography for a complete revised user-selected discovery scope (region, anchor, optional radius, directions, custom areas and commute); preserve untouched choices, null clears it. Append source-attributed neighborhood research with optional area and direction tags; do not infer fit or discard previous areas. Never alter criteria without the user’s instruction. Use append-raw-evidence for newly discovered authorized original excerpts or explicit omission metadata; inspect discoveryHandoff and rawEvidenceReceipt for actual gaps, never guess omission reasons. Combine repairs with append-discovery or attach-evidence in one revision; see initial search contract. Also use for attaching new cost or feature observations and adding newly discovered properties. append-discovery accepts new caller-reported search passes in passes (bounded cumulative 12), up to 12 new full properties and up to 100 metadata candidates per operation; every new source identity must be in an actual pass or previously traced (otherwise DISCOVERY_PASS_REQUIRED), within a cumulative limit of 100 distinct publisher/recordId identities. Preserve existing records, source links and omitted-candidate reasons; promote a metadata-only candidate by appending its full record with the same identity and address. If a property is already retained, use attach-evidence rather than replacing it. Explain capacity errors, never silently drop records. Preserve untouched criteria and properties. Attach only attributable claims with HTTPS source URL, publisher, record ID, observedAt and qualifier; keep missing evidence unknown. Record inconclusive investigations with record-investigation-attempt. Stale writes fail without changes; read the latest revision before retrying. WORKSPACE_UNAVAILABLE means no changes saved; offer user-approved partial recovery or a fresh search, not a silent restart. Reconcile discoveryReceipt.unaccounted identities with additional sourced records or metadata; do not invent reasons. Reply directly to focused questions with new findings, not repeated search cards or filters. After criteria or geographic changes use the updated textPresentation, note changes, and include the entire compact comparison inventory table (every row and dynamic criterion column, not just a count or sample). When the user asks for additional discovery, use the agreed proximity strategy; an unspecified proximity preference has a 30-mile soft discovery starting radius, not a hard eligibility limit. Retain all saved records. If a widget was explicitly opened, offer Refresh saved results. Never restart the search for a threshold, priority or restore request. Use show_home_workspace only if the user explicitly requests a newly opened widget. This tool does not browse.",
     inputSchema: captureInput(refineWorkspaceInputSchema),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   }, async ({input,submitted}) => { try {
-    return withWorkspaceReceipt(refineHomeWorkspace(input,submitted),true,true);
+    const result=refineHomeWorkspace(input,submitted);
+    if(input.presentation==="favorite-receipt"){
+      const {workspace,favorites}=result.structuredContent;
+      return {content:[{type:"text" as const,text:"Saved "+favorites.propertyIds.length+" session favorites at revision "+workspace.revision}],
+        structuredContent:{kind:"favorite-mutation-receipt" as const,workspace,favorites}};
+    }
+    return withWorkspaceReceipt(result,true,true);
   } catch(error){return workspaceError(input,error);} });
 
   server.registerTool("check_nearby_schools",{
@@ -241,7 +268,14 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
     inputSchema: getWorkspaceInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
-  }, async input => {try{return withWorkspaceReceipt(showHomeWorkspace(input));}catch(error){return workspaceError(input,error);}});
+  }, async input => {try{
+    const s=showHomeWorkspace(input).structuredContent;
+    return {content:[{type:"text" as const,text:"HomeLens saved workspace available: "+s.textPresentation.inventory.length+
+      " property entries, "+s.decisionView.counts.recommended+" recommended, "+s.favorites.propertyIds.length+
+      " favorites; revision "+s.workspace.revision+". The interactive view loads the saved data independently. No new search."}],
+      structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,
+        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended}};
+  }catch(error){return workspaceError(input,error);}});
 
   registerAppTool(server, "evaluate_property_evidence", {
     title: "Evaluate supplied property evidence",
