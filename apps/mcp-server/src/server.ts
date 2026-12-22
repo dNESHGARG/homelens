@@ -1,3 +1,4 @@
+import { allowedPhotoOrigins } from "./photo-origins.ts";
 import type { SchoolEnrichment } from "./school-enrichment.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -143,15 +144,19 @@ function widgetRead(result: ReturnType<typeof getHomeWorkspace>) {
 export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
   const server = new McpServer({ name: "homelens", version: VERSION }, { instructions: DEFAULT_DISCOVERY_CONTRACT });
 
+  const photoOrigins=allowedPhotoOrigins(process.env.HOMELENS_PHOTO_ORIGINS);
+  const resourceMeta={ui:{prefersBorder:false,csp:{resourceDomains:photoOrigins}}};
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
-    _meta: { ui: { prefersBorder: false } }
+    _meta: resourceMeta
   },
     async () => {
       const html=readFileSync(widgetPath,"utf8");
       if(!html.includes('name="homelens-widget-version" content="'+VERSION+'"'))
         throw new Error("WIDGET_BUILD_MISMATCH: rebuild the HomeLens widget for "+VERSION);
-      return {contents:[{uri:WIDGET_URI,mimeType:RESOURCE_MIME_TYPE,text:html}]};
+      // Exact origins contain no HTML-special characters; no caller-provided data is interpolated.
+      const configuredHtml=photoOrigins.length?html.replace("<head>",'<head><meta name="homelens-photo-origins" content="'+photoOrigins.join(" ")+'">'):html;
+      return {contents:[{uri:WIDGET_URI,mimeType:RESOURCE_MIME_TYPE,text:configuredHtml,_meta:resourceMeta}]};
     });
 
   server.registerResource("saved-home-comparison",new ResourceTemplate(comparisonResourceTemplate,{list:undefined}),

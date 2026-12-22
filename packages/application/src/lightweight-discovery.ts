@@ -34,6 +34,7 @@ const listingSchema=z.object({
     retentionAuthorized:z.literal(true)
   }).strict().optional().describe("Optional authorized original source content as received. Never reconstruct source content or send address-only placeholders."),
   photo:suppliedSourcePropertySchema.shape.photo,
+  photos:suppliedSourcePropertySchema.shape.photos,
   coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().optional()
 }).strict();
 export const lightweightBatchSchema=z.object({
@@ -119,6 +120,7 @@ function normalizeListing(listing:Listing){
   });
   const property=suppliedSourcePropertySchema.parse({address:listing.address,city:listing.city,state:listing.state,source,
     ...(listing.photo?{photo:listing.photo}:{}),
+    ...(listing.photos?{photos:listing.photos}:{}),
     dossier:{claims,...(listing.coordinates?{coordinates:{...listing.coordinates,source}}:{})}});
   const raw:RawEvidence[] = listing.excerpt?[{source,evidenceId:"ingest:"+digest([source,listing.excerpt]),contentStatus:"supplied",
     completeness:"excerpt",...listing.excerpt}]:[];

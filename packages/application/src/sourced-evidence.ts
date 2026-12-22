@@ -1,3 +1,4 @@
+import { propertyPhotoSchema, propertyGallerySchema, validPropertyPhotos } from "./property-photos.ts";
 import { geographicPlace, regionReferenceUrl } from "../../data/src/place-reference.ts";
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
@@ -94,13 +95,9 @@ export const suppliedSourcePropertySchema = z.object({
   dossier: dossierSchema.optional(),
   /** Optional image supplied by the caller with an explicit authorized-use declaration.
    * The source URL alone is not permission to embed a photo. */
-  photo: z.object({
-    url: z.string().url().refine(url => new URL(url).protocol === "https:", "Photo must use HTTPS"),
-    sourceUrl: z.string().url().refine(url => new URL(url).protocol === "https:", "Image source must use HTTPS"),
-    attribution: z.string().trim().min(1).max(200),
-    displayAuthorized: z.literal(true)
-  }).strict().optional()
-}).strict();
+  photo: propertyPhotoSchema.optional(),
+  photos: propertyGallerySchema
+}).strict().refine(validPropertyPhotos, "Property photos must have consistent provenance and at most eight distinct URLs");
 
 export const decisionCriterionSchema = z.discriminatedUnion("comparison", [
   z.object({
@@ -425,7 +422,7 @@ function summarizeDiscovery(
       "source",
       ...(p.dossier ? ["dossier"] : []),
       ...["address", "city", "state", "country", "bedrooms", "bathrooms", "squareFeet",
-        "garageSpaces", "viewClaim", "identity", "photo", "dossier.summary", "dossier.coordinates"]
+        "garageSpaces", "viewClaim", "identity", "photo", "photos", "dossier.summary", "dossier.coordinates"]
         .filter(key => key.startsWith("dossier.") ?
           key === "dossier.summary" ? !!p.dossier?.summary : !!p.dossier?.coordinates :
           p[key as keyof typeof p] !== undefined),

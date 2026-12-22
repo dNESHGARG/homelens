@@ -1,3 +1,4 @@
+import { mergePropertyPhotos } from "./property-photos.ts";
 import { buildSchoolResearchPlan, applySchoolResearch, schoolResearchOperation, type SchoolResearchEntry } from "./nearby-schools.ts";
 import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
 import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
@@ -300,7 +301,7 @@ function output(id: string, workspace: Workspace) {
       inputArchiveReceipt:inputArchiveReceipt(workspace.inputArchive),
       visualHandoff: {
         retainedRecords: input.properties.length,
-        authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true).length,
+        authorizedPhotos: input.properties.filter(p=>p.photo?.displayAuthorized===true || !!p.photos?.length).length,
         sameRecordCoordinates: input.properties.filter(p=>p.dossier?.coordinates &&
           p.dossier.coordinates.source.publisher===p.source.publisher &&
           p.dossier.coordinates.source.recordId===p.source.recordId &&
@@ -442,8 +443,9 @@ const attachVisuals = z.object({
   propertySourceId: z.string().trim().min(1),
   propertyPublisher: z.string().trim().min(1),
   photo: suppliedSourcePropertySchema.shape.photo,
+  photos: suppliedSourcePropertySchema.shape.photos,
   coordinates: suppliedSourcePropertySchema.shape.dossier.unwrap().shape.coordinates
-}).strict().refine(op => op.photo !== undefined || op.coordinates !== undefined, "Supply at least one authorized visual");
+}).strict().refine(op => op.photo !== undefined || op.photos !== undefined || op.coordinates !== undefined, "Supply at least one authorized visual");
 const updateContext = z.object({
   type: z.literal("update-search-context"),
   observations: z.array(contextObservationSchema).max(24).optional(),
@@ -579,10 +581,10 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
           throw new Error("Existing coordinates cannot be overwritten");
         property.dossier = {...(property.dossier ?? {claims:[]}), coordinates:operation.coordinates};
       }
-      if (operation.photo) {
-        if (property.photo && JSON.stringify(property.photo) !== JSON.stringify(operation.photo))
-          throw new Error("Existing photo cannot be overwritten");
-        property.photo=operation.photo;
+      if (operation.photo || operation.photos) {
+        const visuals=mergePropertyPhotos(property,operation);
+        property.photo=visuals.photo;
+        property.photos=visuals.photos;
       }
     } else if (operation.type === "append-raw-evidence") {
       rawEvidence = appendRawEvidence(rawEvidence, operation.entries);
@@ -645,8 +647,11 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
         for(const c of p.dossier?.claims??[]){
           if(!claims.some(existing=>existing.observationId===c.observationId))claims.push(c);
         }
-        if(p.photo&&prior.photo&&JSON.stringify(p.photo)!==JSON.stringify(prior.photo))throw new Error("Existing photo cannot be overwritten");
-        if(p.photo&&!prior.photo)prior.photo=p.photo;
+        if(p.photo || p.photos){
+          const visuals=mergePropertyPhotos(prior,p);
+          prior.photo=visuals.photo;
+          prior.photos=visuals.photos;
+        }
         if(p.dossier?.coordinates&&prior.dossier?.coordinates&&JSON.stringify(p.dossier.coordinates)!==JSON.stringify(prior.dossier.coordinates))
           throw new Error("Existing coordinates cannot be overwritten");
         prior.dossier={...prior.dossier,claims,...(p.dossier?.coordinates?{coordinates:p.dossier.coordinates}:{})};

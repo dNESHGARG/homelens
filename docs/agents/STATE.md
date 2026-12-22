@@ -258,3 +258,14 @@ offline preview generated, 26/26 facts preserved and comparison integrity
 passed. Local browser launch unavailable (Chromium executable absent);
 actual visual/host acceptance remains pending. No live provider requests.
 Next photo (#82), interactive map (#83), then hosted deployment; #85 open.
+
+## HL-036 property photos (2026-12-22 PT)
+#88 (card-local K–12, 0.2.66) squash-merged to develop by owner approval.
+#83 records Map tap in offline preview (external navigation intentionally blocked;
+live map behavior needs testing). #87 remains open and unmerged.
+Branch hl036-property-photos from merged develop, 0.2.67, #82 candidate:
+bounded attributed gallery, CSP and renderer exact origin policy, append-only
+property-scoped metadata and lazy gallery with error fallback. 332 tests pass,
+widget and plugin build pass. MCP resource metadata checked with a synthetic
+origin; no live photo requests or licensed supplier configured. Actual images
+and host rendering remain acceptance blockers; map is next.
