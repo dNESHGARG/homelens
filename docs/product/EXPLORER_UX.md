@@ -77,3 +77,9 @@ another property search. Filters and favorites render only their cards,
 without a detached school result list. No new school/provider calls on
 expansion, no ranking or eligibility changes, and exact reports unchanged.
 Actual photos and basemap work remain separate (#82, #83).
+
+### Property photo gallery (#82)
+- Per-card optional gallery, maximum eight distinct authorized HTTPS photographs, primary image backward compatible. Previous/next, image counter, expand to fit, source attribution and lazy loading; errors advance to remaining images then fall back to the listing link.
+- Each photo belongs to its exact supplied listing record; no stock substitutions, URL guessing, scraping or independent media fetch at submission. Gallery enrichment is additive, revision-checked and does not affect ranking.
+- Deployment sets `HOMELENS_PHOTO_ORIGINS` to comma-separated exact HTTPS origins whose image embedding rights have been cleared. Empty configuration intentionally disables embedding. CSP resource domains and renderer both use the deployment allowlist. A photo CDN origin is not itself a license: the individual photo also needs an explicit authorized-use declaration. No paid provider is configured.
+- Offline previews intentionally block external network requests; use licensed fixture images and a live hosted widget to verify actual rendering. Do not imply that listing-site images are licensed or that synthetic fixtures depict the property.
