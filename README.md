@@ -1,8 +1,46 @@
 # HomeLens
 
-**Evidence-aware real-estate decisions inside ChatGPT.** HomeLens evaluates user-supplied property observations against explicit must-have and preferred criteria. Its primary interface is ChatGPT's native response UI.
+**Evidence-aware real-estate decisions inside ChatGPT.** HomeLens evaluates source-attributed property observations supplied by its host against explicit must-have and preferred criteria. Its primary interface is ChatGPT's native response UI.
 
 > ChatGPT can already find and compare homes. HomeLens aims to make each decision reproducible, source-attributed, and explicit about what remains unknown. A measurable advantage over ordinary ChatGPT has **not yet been established**.
+
+## Reviewer quick start — 0.2.63
+
+HomeLens is a ChatGPT-first decision layer, not a separate property marketplace.
+Connect the reviewer-provided HTTPS MCP endpoint as a custom app in a
+ChatGPT environment that supports custom MCP connections. Select **HomeLens**
+in a new conversation. No local server or provider API key is needed for the
+hosted demo. See the [deployment and acceptance runbook](docs/delivery/RENDER-DEPLOYMENT.md).
+
+Try this conversation:
+
+1. Find houses in Northern California under $1.75 million with at least 3
+   bedrooms and 3 bathrooms. Front and rear gardens, good elementary schools
+   and proximity to San Francisco are preferred.
+2. Open the saved interactive HomeLens workspace. Do not search again.
+   Inspect recommended homes, evidence, trade-offs and unavailable homes.
+3. Favorite one property using its heart control; open Favorites and refresh
+   the saved workspace. Favorites should retain membership within the same
+   session. You can also ask ChatGPT to add, list or remove a favorite by address.
+4. Make the front garden mandatory, keeping all other criteria unchanged.
+   Reevaluate the existing saved properties without another property search.
+5. Ask for nearby school research for the next eligible saved homes, if any,
+   and retrieve the exact updated comparison report without searching again.
+
+The actual properties and number of results vary with host discovery.
+HomeLens does not guarantee inventory completeness, host narrative fidelity,
+widget invocation or that the host will attach a downloadable file. The
+canonical saved workspace and revision-bound comparison are the decision
+record. If the host omits an interactive widget or download, explicitly
+request the saved workspace or exact comparison rather than a new search.
+
+Favorites are session-only. A restart, expiration or eviction can lose the
+workspace; the heart shows pending membership immediately where possible, but
+server acknowledgment can take a few seconds. See [Favorites architecture and
+durable-storage extension](docs/architecture/FAVORITES.md). Nearby school
+research distinguishes reported ratings, independent school locations and
+academic measures from enrollment. Distance to a city is approximate and
+does not represent commute time.
 
 ## Product direction
 
@@ -18,6 +56,12 @@ HomeLens is an interactive, evidence-aware US home finder inside ChatGPT. Users 
 - **Optional provider integration** — RentCast adapter code and a quota-gated smoke test exist, but live provider-backed discovery is **not connected to the public HomeLens MCP workflow**. Do not run the paid smoke test just to evaluate the repository.
 
 ## Verified and unverified claims
+
+The 0.2.63 feature candidate passed 325 automated tests, TypeScript, widget build,
+plugin packaging and a loopback MCP smoke check. The owner exercised local
+host Favorites and refresh; some lag remains after the responsiveness fix.
+The exact hosted commit, reviewer connection and hosted end-to-end run are
+separate release gates; they are not established by this local evidence.
 
 The developer tested HomeLens Enhanced through a connected ChatGPT Desktop MCP session, including a successful reported invocation of `review_sourced_properties` with real Oakland property source references. That demonstrates the host-to-tool handoff, **not** independent source verification or market-wide listing accuracy. Historical source-reported claims are not the same as physical inspection or verified active listings.
 
