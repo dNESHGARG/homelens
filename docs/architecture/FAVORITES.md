@@ -26,3 +26,7 @@ Implementation estimate: 1–2 days for authenticated favorites and storage adap
 ## Verification
 
 Regression tests exercise real MCP submission/refinement/read/export, duplicate membership, stale revisions, unknown and cross-workspace IDs, transaction/criteria edits, identity projection and preservation of ranking/evidence. Repository contract already tests expiry/CAS/isolation. Hosted widget interaction requires owner smoke validation.
+
+## Widget delivery hardening (0.2.61)
+
+Live owner test reported two favorites at revision 3 with 38 saved properties retained, but the visual workspace remained at its loading screen. The exact host failure is unknown. Opening now returns a small session/revision bootstrap; the connected widget reads the same session with a widget-only projection, retaining all source records, decisions, favorites and displayed diagnostics but excluding duplicate report text and unused server audit models. Full canonical reads and revision-bound exports remain unchanged. A 15-second loading deadline and visible same-session retry (when the bootstrap arrived) replace indefinite loading; if the host connection or bootstrap is unavailable, reopen the saved workspace through ChatGPT. No property search, provider call or persistence migration is triggered. This is a mitigation, not proof of the host root cause.
