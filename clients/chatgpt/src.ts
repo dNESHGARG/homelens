@@ -45,6 +45,7 @@ type RankingOutput = {
     distinctUrls: number; level: "single-publisher" | "multiple-publishers";
     independentlyVerified: false; qualification: string
   }[];
+  favorites?:{scope:"workspace-session";propertyIds:string[];disclosure:string};
   schoolResearch?:SchoolResearchPlan;
   investigationPlan?: {
     priority: number; propertyAddress: string; propertySourceId: string; propertyPublisher: string;
@@ -127,8 +128,9 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
-type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse";
+type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let activePropertyGroup: PropertyGroup = "browse";
+let favoriteFeedback = "";
 let activeSort: SortMode = "best-match";
 let activeWorkspaceIdentity = "";
 let requirementsExpanded = false;
@@ -357,6 +359,31 @@ function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
   return criteriaDisclosure;
 }
 
+async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
+  if(!ranking?.workspace||!connected||rankingBusy)return;
+  const workspace=ranking.workspace;
+  rankingBusy=true;
+  favoriteFeedback="Saving favorite…";
+  renderRanking();
+  try{
+    const result=await app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,operations:[{type:"set-favorite",propertyId,favorite}]}});
+    const latest=(result as ToolResult).structuredContent;
+    if(result.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||latest.workspace?.sessionId!==workspace.sessionId||latest.workspace.revision!==workspace.revision+1||!latest.favorites||latest.favorites.propertyIds.includes(propertyId)!==favorite)throw new Error("Unexpected favorite response");
+    if(ranking?.workspace?.sessionId!==workspace.sessionId||ranking.workspace.revision>latest.workspace.revision)return;
+    ranking=latest;
+    favoriteFeedback=favorite?"Added to favorites.":"Removed from favorites.";
+  }catch{
+    if(ranking?.workspace?.sessionId===workspace.sessionId)favoriteFeedback="Could not confirm favorite. Refresh saved results to retry.";
+  }finally{
+    rankingBusy=false;
+    if(ranking?.workspace?.sessionId===workspace.sessionId){renderRanking();
+      // Restore keyboard focus where the control remains visible.
+      const button=Array.from(document.querySelectorAll<HTMLButtonElement>(".property-favorite-button")).find(b=>b.dataset.favoriteId===propertyId);
+      (button??document.querySelector<HTMLButtonElement>(".favorites-filter"))?.focus({preventScroll:true});
+    }
+  }
+}
+
 function renderRanking(): void {
   if (!ranking) return;
   const results = $<HTMLDivElement>("#results");
@@ -417,11 +444,13 @@ function renderRanking(): void {
   // Use the canonical browse projection, including the non-recommended
   // remainder. Reapply only the chosen recommendation sort; old payloads
   // without browse metadata use the same pure projection and safe fallback.
+  const favoriteIds=new Set(ranking.favorites?.propertyIds??[]);
+  if(ranking.favorites)sections.push({id:"favorites",label:"Favorites",items:canonicalCards.filter(r=>favoriteIds.has(identity(r)))});
   const browsePlan=view?.browse??buildBrowseSections(view?.groups??{recommended:recommended.map(identity)},
     view?.consumer,canonicalCards.map(identity),recommended.map(identity));
   const browseSections=browsePlan.map(section=>({...section,items:["top","recommended-details"].includes(section.id)?recommended.filter(r=>section.ids.includes(identity(r))):fromIds(section.ids)}))
     .filter(section=>section.items.length);
-  if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&s.items.length))activePropertyGroup="browse";
+  if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&(s.items.length||s.id==="favorites")))activePropertyGroup="browse";
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
   const gallerySections=withHistoricalGalleryLast(activePropertyGroup==="browse"?browseSections:
     availableSection?[{...availableSection,description:""}]:[],r=>r.opportunity?.status);
@@ -435,7 +464,7 @@ function renderRanking(): void {
   browseButton.addEventListener("click",()=>{activePropertyGroup="browse";renderRanking();});
   extraGroups.append(browseButton);
   for(const section of sections){
-    if(!section.items.length)continue;
+    if(!section.items.length||section.id==="favorites")continue;
     const tab=element("button","property-group-button",section.label+" · "+section.items.length);
     tab.type="button";
     tab.dataset.propertyGroup=section.id;
@@ -542,7 +571,15 @@ function renderRanking(): void {
     const eligibility = result.eligibility === "eligible" ? (recommendedCard?"Meets requirements":"Requirements supported · not recommended") :
       result.eligibility === "needs-verification" ? "Needs a closer look" :
       result.eligibility === "known-mismatch" ? "Falls short" : "Excluded";
-    head.append(address, element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
+    const addressRow=element("div","favorite-address-row");addressRow.append(address);
+    if(ranking.favorites&&ranking.workspace){
+      const id=identity(result),selected=favoriteIds.has(id);
+      const heart=element("button","property-favorite-button",selected?"♥":"♡");heart.type="button";heart.dataset.favoriteId=id;
+      heart.setAttribute("aria-label",(selected?"Remove from favorites: ":"Add to favorites: ")+result.decision.property.address);
+      heart.setAttribute("aria-pressed",String(selected));heart.disabled=rankingBusy||!connected;
+      heart.addEventListener("click",()=>void saveFavorite(id,!selected));addressRow.append(heart);
+    }
+    head.append(addressRow, element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
     if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))technical.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
     
@@ -987,7 +1024,7 @@ function renderRanking(): void {
     galleryHost.append(section);
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
-  if(!visibleResults.length)galleryHost.append(element("p","helper","No saved properties in this view."));
+  if(!visibleResults.length)galleryHost.append(element("p","helper",activePropertyGroup==="favorites"?"No favorites yet. Choose Recommendations and select a heart to save a home.":"No saved properties in this view."));
   const focusCard=(index:number)=>{
     const result=visibleResults[index];if(!result)return;
     const location=cardLocations.get(identity(result));if(!location)return;
@@ -1482,6 +1519,12 @@ function renderRanking(): void {
   if(ranking.textPresentation?.inventoryCoverage)countNote.textContent+=" "+ranking.textPresentation.inventoryCoverage.summary;
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
+  if(ranking.favorites){
+    const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations":"♥ Favorites · "+favoriteIds.size));fav.type="button";
+    fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
+    fav.addEventListener("click",()=>{activePropertyGroup=activePropertyGroup==="favorites"?"browse":"favorites";renderRanking();});filterBar.append(fav);
+    const status=element("p","favorite-status",favoriteFeedback||"Favorites are saved for this search session only.");status.setAttribute("role","status");filterBar.append(status);
+  }
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
@@ -1684,6 +1727,7 @@ function render(result: ToolResult): void {
       response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
     if (incomingIdentity !== activeWorkspaceIdentity) {
       activePropertyGroup = "browse";
+      favoriteFeedback="";
       activeSort="best-match";
       researchExpanded=false;
       requirementsExpanded=false;
@@ -1804,6 +1848,7 @@ renderCriteria();
 app.connect().then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;
+  if(ranking)renderRanking();
   updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
 }).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
 
