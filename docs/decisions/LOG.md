@@ -344,3 +344,12 @@ discovery API, rate or eligibility change; no automatic follow-up search.
 Local tests and captured offline replay validate only saved-state behavior;
 live equivalent-search coverage, native ChatGPT comparisons and host adherence
 are still open under #40.
+
+### Historical inventory priority (0.2.58, #40 / PR #77)
+Owner's 56-record offline replay preserved 465/465 facts and showed 8 active
+entries, 3 numeric fits, 17 sold and 30 off market. Keep historical records
+for evidence and complete export, but combine them into a single final
+reference-only widget gallery. Keep per-card source-reported status and
+separate filters; canonical groups remain unchanged. Apply the presentation
+projection to mixed filters and older payloads. No new search or provider
+calls; no change to eligibility, source observations or inventory counts.

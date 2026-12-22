@@ -50,3 +50,13 @@ Owner approved the following order after #67: photo-rich cards, integrated inter
 - Preserve authorized exact property photographs and same-record coordinates on initial handoff. Allow repair of missing visuals on a retained source identity, with no overwrite or duplicate candidate. Report handoff counts (not render success). The existing interactive location plot is open when sourced points exist and selects cards; it remains an explicitly labeled schematic, not a street map. A real basemap and actual host image rendering are separate live acceptance items; do not invent pins or pictures.
 - Initial submit already accepts up to 100 full source records under the cumulative identity cap. Caller must transmit known material records, not default to a 12-record shortlist; metadata-only entries identify actual limits. Promote eligible metadata through existing append-discovery. Reconcile chat claims against canonical criterion decisions before asserting support, and prompt refresh when a newer revision repairs the widget. Native visuals/context may complement the same saved results where supported, not replace the shortlist.
 - Acceptance: contextual observations survive refinements and refresh without changing rank; context sources and limits validate; missing authorized visuals attach by exact identity atomically; invalid/mismatched/overwrite attempts reject; live mobile and desktop tests establish actual photo load, map/card interaction, source accuracy, meaningful clarification, and widget/chat consistency. A real street map and discovery coverage parity are not established by local tests.
+
+### Sold and off-market inventory
+Preserve all source-reported sold and off-market listings and their individual
+market-status badges, sources, facts and filters. In the widget, combine them
+into one final property carousel, **Sold & Off-Market**, labeled reference-only.
+This applies to the default browse view and mixed saved/filter views; a
+historical-only filter displays only that row. Pending and availability-unclear
+homes remain distinct. Canonical decision groups and counts stay separate;
+the complete comparison keeps sold and off-market sections after other saved
+groups. Reordering never changes ranking eligibility or triggers discovery.

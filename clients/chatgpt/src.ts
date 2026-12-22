@@ -1,3 +1,4 @@
+import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { schoolDistanceMiles } from "../../packages/application/src/school-distance.ts";
 import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
 import type { SearchContext } from "../../packages/application/src/search-context.ts";
@@ -401,7 +402,7 @@ function renderRanking(): void {
   const sections: {id:PropertyGroup;label:string;items:RankingOutput["results"]}[] =
     view ? [
       {id:"recommended",label:groupLabels.recommended,items:recommended},
-      ...(["unverified","known-mismatch","excluded","sold","off-market","pending","unknown-status","other-transaction","proposed-or-land-only"] as const)
+      ...(["unverified","known-mismatch","excluded","pending","unknown-status","other-transaction","proposed-or-land-only","sold","off-market"] as const)
         .map(id=>({id,label:groupLabels[id],items:fromIds(view.groups[id]??[])})),
       {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
@@ -422,7 +423,9 @@ function renderRanking(): void {
     .filter(section=>section.items.length);
   if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&s.items.length))activePropertyGroup="browse";
   const availableSection=sections.find(section=>section.id===activePropertyGroup);
-  const visibleResults=activePropertyGroup==="browse"?browseSections.flatMap(s=>s.items):availableSection?.items??[];
+  const gallerySections=withHistoricalGalleryLast(activePropertyGroup==="browse"?browseSections:
+    availableSection?[{...availableSection,description:""}]:[],r=>r.opportunity?.status);
+  const visibleResults=gallerySections.flatMap(s=>s.items);
   const extraFilters=element("details","extra-filters");
   extraFilters.append(element("summary","","All homes & filters · "+canonicalCards.length+" saved"));
   const extraGroups=element("div","property-groups");
@@ -954,7 +957,7 @@ function renderRanking(): void {
   const galleryHost=element("div","consumer-section-list");
   const cardLocations=new Map<string,{card:HTMLElement;scroller:HTMLElement;section:HTMLElement}>();
   const galleryRefreshes:(()=>void)[]=[];
-  const renderGallery=(label:string,description:string,items:RankingOutput["results"])=>{
+  const renderGallery=(label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
     const section=element("section","consumer-section");
     const title=element("h3","consumer-section-title",label);
     const header=element("div","gallery-controls");
@@ -983,9 +986,7 @@ function renderRanking(): void {
     section.append(scroller);
     galleryHost.append(section);
   };
-  if(activePropertyGroup==="browse"){
-    for(const section of browseSections)renderGallery(section.label,section.description,section.items);
-  }else if(availableSection)renderGallery(availableSection.label,"",availableSection.items);
+  for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
   if(!visibleResults.length)galleryHost.append(element("p","helper","No saved properties in this view."));
   const focusCard=(index:number)=>{
     const result=visibleResults[index];if(!result)return;

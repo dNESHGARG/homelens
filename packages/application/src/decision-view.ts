@@ -232,14 +232,15 @@ export function buildBrowseSections(
     ["unknown-status","Availability Unclear","Listing status or transaction is uncertain; not recommended."],
     ["known-mismatch","Other Trade-offs","Do not meet one or more must-haves; not recommended."],
     ["pending","Pending","Reported pending; not a current recommendation."],
-    ["sold","Sold","Reported sold; retained for reference only."],
-    ["off-market","Off Market","Reported off market; retained for reference only."],
     ["other-transaction","Other Transactions","Different transaction type from your search."],
     ["proposed-or-land-only","Projects & Land","Not established as an existing-home opportunity."],
     ["excluded","Excluded Properties","Do not qualify; retained for reference only."]
   ];
   for(const [id,label,description] of remainder)add(id,label,description,groups[id]??[]);
-  add("other-saved","Other Saved Records","Not classified for recommendation; review the reported details.",allIds);
+  const historical=new Set([...(groups.sold??[]),...(groups["off-market"]??[])]);
+  add("other-saved","Other Saved Records","Not classified for recommendation; review the reported details.",allIds.filter(id=>!historical.has(id)));
+  add("sold","Sold","Reported sold; retained for reference only.",groups.sold??[]);
+  add("off-market","Off Market","Reported off market; retained for reference only.",groups["off-market"]??[]);
   return sections;
 }
 
