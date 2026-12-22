@@ -408,3 +408,11 @@ Mount the map in the exact initiating card's slot and scope its markers
 and address lookup to that property. Retain the inventory map and its property
 previews when not in card mode. No discovery, ranking, persistence or provider
 change; full host latency and embedded visual QA remain to be verified.
+
+### Select and disclosure inset polish (0.2.73, #83)
+Owner screenshots show native select chevrons against the trailing border
+and the diagnostics arrow between title/version. Use a theme-aware CSS
+chevron for native selects with a deliberate right inset and text padding;
+preserve forced-colors native fallback. Inset disclosure controls and align
+the diagnostic chevron to its title while tightening the version subtitle.
+No behavior, data or server change.

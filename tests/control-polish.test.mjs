@@ -23,3 +23,20 @@ test("filter summary labels center when collapsed and evidence summaries keep na
   assert.match(css,/details>summary\{\s*display:flex;align-items:center;justify-content:flex-start/);
   assert.match(css,/details\[open\]>summary::before,[^\n]+rotate\(135deg\)/);
 });
+
+test("native select menus have inset centered theme-aware chevrons and accessible fallback",()=>{
+  assert.match(css,/appearance:none;-webkit-appearance:none;\s*min-height:var\(--control-compact-height\);height:var\(--control-compact-height\)/);
+  assert.match(css,/padding-block:0;padding-inline:12px 36px/);
+  assert.match(css,/background-position:right 17px center,right 12px center/);
+  assert.match(css,/background-size:5px 6px,5px 6px;background-repeat:no-repeat/);
+  assert.match(css,/\.criteria-disclosure:not\(\.criteria-compact\) \.compact-evidence-row select\{\s*width:136px;min-width:0;max-width:100%/);
+  assert.match(css,/appearance:auto;-webkit-appearance:auto;background-image:none/);
+  assert.match(css,/select:focus-visible\{outline:2px solid var\(--accent\)/);
+});
+
+test("disclosure borders have interior spacing and diagnostics chevron aligns with title",()=>{
+  assert.match(css,/\.consumer-filter-bar>details>summary\{[^}]*padding:8px 14px!important/);
+  assert.match(css,/details>summary\{[^}]*padding:8px 12px/);
+  assert.match(css,/\.research-hub-heading>\.helper\{margin:0;font-weight:400;line-height:1.4\}/);
+  assert.match(css,/\.research-hub>summary::before,\.research-hub\[open\]>summary::before\{align-self:flex-start;margin-block-start:calc\(\(1.3em - 7px\)\/2\)\}/);
+});

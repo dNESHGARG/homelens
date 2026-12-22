@@ -307,3 +307,11 @@ inventory map retains its original visible-home scope and marker previews.
 Local validation: 343 tests, typecheck, widget build and plugin packaging
 pass. Chromium launcher exists but its executable is absent; no embedded
 visual or host latency claim. PR #90 remains for owner review.
+
+### 0.2.73 select/disclosure visual polish
+Owner screenshots identify flush native dropdown arrows and misaligned
+two-line diagnostics. Shared CSS select chevrons now have a 12px trailing
+inset, reserved text space, compact height, fixed priority widths and native
+forced-colors fallback. Disclosure headings receive comfortable insets,
+and diagnostics arrow aligns with title. 345 local tests, typecheck, widget
+build and packaging passed; embedded light/dark visual retest pending.

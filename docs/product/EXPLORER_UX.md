@@ -139,3 +139,11 @@ restores the closed inventory map, and returns the button to Show on map.
 The horizontal carousel remains top-aligned and the compact map is contained
 by the card. The separate all-visible-homes inventory map still supports
 marker previews, batch address lookup and Favorites filtering.
+
+### Disclosure and select polish (0.2.73)
+Use native selects with theme-aware inset chevrons and reserved text space;
+keep fixed-height controls and consistent importance selector widths. Restore
+native arrows in forced-colors mode. All disclosure rows get interior spacing,
+with centered chevrons for single-line labels and a title-aligned chevron
+for the two-line developer diagnostics heading. Version text is secondary
+with a compact gap. Native keyboard interaction and focus indicators remain.
