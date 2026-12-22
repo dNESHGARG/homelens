@@ -2,11 +2,11 @@
 // JSON, and rendered using textContent; never interpolate data into HTML.
 const safeJSON=value=>JSON.stringify(value).replaceAll("<","\\u003c").replaceAll(">","\\u003e").replaceAll("&","\\u0026");
 export function buildOfflinePreview(capture,widgetHTML){
-  const {input,s,debug,report,metrics,widget}=capture;
+  const {input,s,debug,report,metrics,widget,bootstrap}=capture;
   if(!widget)throw Error("Offline preview requires actual show_home_workspace output");
   const payload=safeJSON({input,canonical:{properties:s.properties,propertyResults:s.propertyResults,sourceResults:s.results,decisionView:s.decisionView,criteria:s.criteria,workspace:s.workspace},
     lineage:debug.lineage,comparison:report.comparison,markdown:report.markdown,filename:report.comparisonExport.filename,
-    coverage:s.workspace.discoveryLimitation??"Market coverage unknown.",text:s.textPresentation.text,metrics,widget,widgetHTML});
+    coverage:s.workspace.discoveryLimitation??"Market coverage unknown.",text:s.textPresentation.text,metrics,widget,bootstrap,widgetHTML});
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; frame-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
@@ -64,7 +64,7 @@ window.addEventListener("message",e=>{
  const msg=e.data;
  if(msg.method==="ui/initialize")reply(msg,{protocolVersion:msg.params.protocolVersion,hostInfo:{name:"Offline preview",version:"1.0.0"},hostCapabilities:{serverTools:{}},hostContext:{theme:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light",displayMode:"inline",availableDisplayModes:["inline"]}});
  else if(msg.method==="ui/notifications/initialized"){
-   setTimeout(()=>{frame.contentWindow.postMessage({jsonrpc:"2.0",method:"ui/notifications/tool-result",params:p.widget},"*");set("widget-status","Snapshot delivered to widget.");},50);
+   setTimeout(()=>{frame.contentWindow.postMessage({jsonrpc:"2.0",method:"ui/notifications/tool-result",params:p.bootstrap??p.widget},"*");set("widget-status","Snapshot delivered to widget.");},50);
  }else if(msg.method==="tools/call"){
    const args=msg.params?.arguments??{};
    if(msg.params?.name==="get_home_workspace"&&args.sessionId===p.widget.structuredContent.workspace.sessionId)reply(msg,p.widget);
