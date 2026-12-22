@@ -106,7 +106,8 @@ type RankingOutput = {
   }[];
 };
 type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
-type ToolResult = { structuredContent?: PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
+type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number};
+type ToolResult = { structuredContent?: WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -1647,7 +1648,7 @@ async function refreshSavedResults(): Promise<void> {
   feedback.textContent = "Refreshing…";
   try {
     const result = await app.callServerTool({
-      name: "get_home_workspace", arguments: { sessionId }
+      name: "get_home_workspace", arguments: { sessionId, presentation:"widget" }
     });
     const latest = (result as ToolResult).structuredContent;
     if (result.isError || !latest || !("kind" in latest) ||
@@ -1706,6 +1707,7 @@ function showSavedComparison(response:SavedComparison):void {
 function render(result: ToolResult): void {
   const response = result.structuredContent;
   if (!response) return;
+  if ("kind" in response && response.kind==="home-widget-bootstrap") return;
   if ("kind" in response && response.kind==="workspace-operation-error") {
     document.body.classList.add("saved-comparison-mode");
     $<HTMLElement>("#saved-comparison").replaceChildren(element("h2","","Workspace unavailable or outdated"),element("p","",response.message),element("p","helper","No changes saved. "+(response.currentRevision===null?"Read or recover the workspace before retrying.":"Current saved revision: "+response.currentRevision)));
@@ -1843,12 +1845,61 @@ $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   if (!context?.availableDisplayModes?.includes(desired)) return;
   await app.requestDisplayMode({ mode: desired });
 });
-app.ontoolresult = value => render(value as ToolResult);
+let pendingBootstrap:WidgetBootstrap|undefined;
+let loadSequence=0;
+let loadingTimer:ReturnType<typeof setTimeout>|undefined;
+function loadingStatus(message:string,retry=false):void{
+  $<HTMLElement>("#workspace-loading-status").textContent=message;
+  $<HTMLButtonElement>("#workspace-retry").hidden=!retry;
+}
+function clearLoadingTimer(){if(loadingTimer!==undefined)clearTimeout(loadingTimer);loadingTimer=undefined;}
+function startLoadingTimer(){
+  clearLoadingTimer();
+  loadingTimer=setTimeout(()=>loadingStatus("HomeLens did not receive saved workspace data. Reopen the saved workspace in ChatGPT or retry if available.",Boolean(connected&&pendingBootstrap)),15000);
+}
+async function loadSavedWidget():Promise<void>{
+  const bootstrap=pendingBootstrap;
+  if(!connected||!bootstrap)return;
+  const sequence=++loadSequence;
+  loadingStatus("Loading saved HomeLens properties…");
+  startLoadingTimer();
+  try{
+    const result=await app.callServerTool({name:"get_home_workspace",arguments:{sessionId:bootstrap.workspace.sessionId,presentation:"widget"}},{timeout:15000});
+    if(sequence!==loadSequence)return;
+    const data=(result as ToolResult).structuredContent;
+    if(result.isError||!data||!("kind" in data)||data.kind!=="ranked-sourced-properties"||
+       data.workspace?.sessionId!==bootstrap.workspace.sessionId||data.workspace.revision<bootstrap.workspace.revision)
+      throw new Error("Saved workspace data unavailable");
+    render(result as ToolResult);
+    clearLoadingTimer();
+  }catch{
+    if(sequence!==loadSequence)return;
+    clearLoadingTimer();
+    document.body.classList.remove("workspace-ready","saved-comparison-mode");
+    loadingStatus("Could not load the saved HomeLens workspace. Retry without searching again.",true);
+  }
+}
+$<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadSavedWidget());
+app.ontoolresult = value => {
+  const result=value as ToolResult, data=result.structuredContent;
+  if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
+    pendingBootstrap=data;
+    if(connected)void loadSavedWidget();
+    return;
+  }
+  ++loadSequence;
+  pendingBootstrap=undefined;
+  if(!data){clearLoadingTimer();loadingStatus("HomeLens did not receive structured results. Reopen the saved workspace in ChatGPT.");return;}
+  try{render(result);clearLoadingTimer();}
+  catch{clearLoadingTimer();document.body.classList.remove("workspace-ready","saved-comparison-mode");loadingStatus("HomeLens could not display the results. Reopen the saved workspace in ChatGPT.");}
+};
+startLoadingTimer();
 renderCriteria();
-app.connect().then(() => {
+app.connect(undefined,{timeout:10000}).then(() => {
   applyHostAppearance(app.getHostContext());
   connected = true;
-  if(ranking)renderRanking();
+  if(pendingBootstrap)void loadSavedWidget();
+  else if(ranking)renderRanking();
   updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
-}).catch(() => updateStatus("ChatGPT tool connection unavailable. You can still edit your criteria.", true));
+}).catch(() => {clearLoadingTimer();loadingStatus("ChatGPT widget connection unavailable. Reopen the saved HomeLens workspace in ChatGPT.");});
 
