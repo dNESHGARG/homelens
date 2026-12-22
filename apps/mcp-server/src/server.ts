@@ -120,6 +120,24 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
   };
 }
 
+/** The app's read projection excludes duplicate export text and server-only audit models.
+ * All source records, decisions, favorites, and user-visible diagnostics remain intact.
+ * The ordinary workspace read and exact comparison still expose the complete snapshot. */
+function widgetRead(result: ReturnType<typeof getHomeWorkspace>) {
+  const s=result.structuredContent;
+  const {kind,workspace,criteria,properties,reviewedAt,transactionIntent,results,propertyResults,
+    decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
+    investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
+    acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
+    discoveryReceipt,discoveryAudit}=s;
+  return {content:[{type:"text" as const,text:"Saved HomeLens widget data for revision "+workspace.revision}],
+    structuredContent:{kind,workspace,criteria,properties,reviewedAt,transactionIntent,results,propertyResults,
+      decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
+      investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
+      acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
+      discoveryReceipt,discoveryAudit,textPresentation:{inventoryCoverage:s.textPresentation.inventoryCoverage}}};
+}
+
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
 export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
   const server = new McpServer({ name: "homelens", version: VERSION }, { instructions: DEFAULT_DISCOVERY_CONTRACT });
@@ -180,9 +198,12 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
   server.registerTool("get_home_workspace", {
     title: "Read the latest HomeLens workspace",
     description: "Read the saved property facts, criteria, revision and investigation history without rendering a search widget. Use for focused follow-up questions, costs, comparisons, checking evidence, and requests for all saved/discovered homes or exclusion reasons. Distinguish actual retained records from caller-reported inventory or unknown coverage. This is a saved-state read. Do not initiate live discovery for inspection, export, debugging, replay or criteria-only edits. Investigate missing facts only when the user requests new research. Never invent observations; sessions can expire.",
-    inputSchema: getWorkspaceInputSchema,
+    inputSchema: getWorkspaceInputSchema.extend({presentation:z.literal("widget").optional()}).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
-  }, async input => { try {return withWorkspaceReceipt(getHomeWorkspace(input),true);} catch(error){return workspaceError(input,error);} });
+  }, async input => { try {
+    const result=getHomeWorkspace({sessionId:input.sessionId});
+    return input.presentation==="widget"?widgetRead(result):withWorkspaceReceipt(result,true);
+  } catch(error){return workspaceError(input,error);} });
 
   server.registerTool("refine_home_workspace", {
     title: "Save changes to the existing home search",
@@ -241,7 +262,14 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
     inputSchema: getWorkspaceInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
-  }, async input => {try{return withWorkspaceReceipt(showHomeWorkspace(input));}catch(error){return workspaceError(input,error);}});
+  }, async input => {try{
+    const s=showHomeWorkspace(input).structuredContent;
+    return {content:[{type:"text" as const,text:"HomeLens saved workspace available: "+s.textPresentation.inventory.length+
+      " property entries, "+s.decisionView.counts.recommended+" recommended, "+s.favorites.propertyIds.length+
+      " favorites; revision "+s.workspace.revision+". The interactive view loads the saved data independently. No new search."}],
+      structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,
+        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended}};
+  }catch(error){return workspaceError(input,error);}});
 
   registerAppTool(server, "evaluate_property_evidence", {
     title: "Evaluate supplied property evidence",
