@@ -618,3 +618,11 @@ body.saved-comparison-mode #saved-comparison{display:block;padding:12px}
 .school-batch-controls .secondary{min-height:40px}
 @media(max-width:480px){.consumer-ranking .property-carousel .property-card-content{padding:13px 14px}}
 .card-location-section{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:grid;gap:5px}
+
+/* Actual authorized images only; expand within the property card. */
+.property-photo-controls{position:absolute;z-index:1;top:8px;left:8px;right:8px;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 16px);color:white;background:rgba(0,0,0,.78);padding:4px 6px;border-radius:9px;font-size:11px}
+.property-photo-controls button{font:inherit;color:white;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);border-radius:5px;padding:5px 8px;cursor:pointer}
+.property-carousel .property-media-expanded{height:auto;aspect-ratio:4/5}
+.property-carousel .property-media-expanded .property-photo{object-fit:contain}
+.consumer-ranking .property-carousel .property-media-expanded{aspect-ratio:4/5}
+.property-photo-controls button:focus-visible{outline:2px solid white;outline-offset:2px}
