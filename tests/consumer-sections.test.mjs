@@ -95,7 +95,7 @@ test("nonempty inventory with zero curated sections no longer yields a blank bro
 });
 test("legacy and partial projections preserve unmatched saved records without claiming recommendations",()=>{
   const out=buildBrowseSections({recommended:["a"],"off-market":["b"]},undefined,["a","b","c"],["c","a","a"]);
-  assert.deepEqual(out.map(g=>[g.id,g.ids]),[["top",["a"]],["off-market",["b"]],["other-saved",["c"]]]);
+  assert.deepEqual(out.map(g=>[g.id,g.ids]),[["top",["a"]],["other-saved",["c"]],["off-market",["b"]]]);
   assert.deepEqual(buildBrowseSections({},undefined,[]),[]);
 });
 
@@ -117,4 +117,12 @@ test("preference gaps remain visible but only mandatory fit can admit a recommen
   const top=after.propertyResults.find(r=>r.decision.property.sourceId==="top");
   const mismatch={...top,decision:{...top.decision,criteria:top.decision.criteria.map(d=>d.criterion.id==="garage"?{...d,status:"contradicted"}:d)}};
   assert.deepEqual(buildConsumerSections([mismatch],"buy").sections["recommended-details"],[key("top")]);
+});
+
+test("all historical canonical sections follow nonhistorical groups including fallback records",()=>{
+  const view=buildBrowseSections({recommended:["a"],sold:["b"],"off-market":["c"],pending:["d"],
+    "other-transaction":["e"],"proposed-or-land-only":["f"],excluded:["g"]},undefined,["a","b","c","d","e","f","g","h"]);
+  assert.deepEqual(view.slice(-2).map(s=>s.id),["sold","off-market"]);
+  assert.equal(view.flatMap(s=>s.ids).length,8);
+  assert.equal(new Set(view.flatMap(s=>s.ids)).size,8);
 });

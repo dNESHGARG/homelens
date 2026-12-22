@@ -1,6 +1,7 @@
 import { approximateCityDistance } from "../../data/src/place-reference.ts";
 import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
 import { decisionIdentity } from "./decision-view.ts";
+import { inventoryCoverage } from "./inventory-coverage.ts";
 import { claimSemantic, reportedPropertyClassification } from "./claim-semantics.ts";
 import { proximityPreferenceAnchor } from "./search-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -91,7 +92,7 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
       }),mustsSupported:musts.filter(c=>c.status==="verified").length,mustsTotal:musts.length};
   });
   const model={criteria:s.criteria,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,budgetColumns,defaultDiscoveryRadius,preferenceAnchor,anchor,
-    discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
+    inventoryCoverage:inventoryCoverage(s.propertyResults,s.criteria),discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
     unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
   return model;
 }
@@ -131,7 +132,7 @@ function buildCompactComparison(model:Model) {
   return {formatVersion:2 as const,columns,rows,notes,markdown};
 }
 function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
-  const lines=["HomeLens — saved home search",model.retainedSourceRecords+" listing records retained. Market coverage unknown.",
+  const lines=["HomeLens — saved home search",model.retainedSourceRecords+" listing records retained. Market coverage unknown.",model.inventoryCoverage.summary,
     "Listing observations are source-reported, not independently verified.","","Your requirements:",
     ...model.criteria.filter(c=>c.importance==="must").map(c=>"- "+clean(c.userText)),
     "Your preferences:",...model.criteria.filter(c=>c.importance==="prefer").map(c=>"- "+clean(c.userText))];

@@ -36,7 +36,7 @@ export function buildOfflinePreview(capture,widgetHTML){
 const p=JSON.parse(document.getElementById("capture").textContent),$=id=>document.getElementById(id);
 const set=(id,value)=>$(id).textContent=value,pretty=value=>JSON.stringify(value,null,2);
 set("build","Version "+p.metrics.version+" · "+p.metrics.phase+" discovery · revision "+p.metrics.revision+" · offline replay"+(p.metrics.preferredEdits?.length?" · priority edits: "+p.metrics.preferredEdits.join(", "):""));
-set("coverage",p.coverage);
+set("coverage",p.coverage+" · "+p.metrics.inventoryCoverage.summary);
 for(const [label,value] of [["Source records",p.metrics.sourceRecords],["Property entries",p.metrics.propertyEntries],["Facts preserved",p.metrics.canonicalPreserved+"/"+p.metrics.facts],["Worth a closer look",p.metrics.closerLook],["Recommended",p.metrics.recommended],["With preference trade-offs",p.metrics.recommendationsWithTradeoffs]]){
  const box=document.createElement("div"),n=document.createElement("strong"),l=document.createElement("span");box.className="stat";n.textContent=value;l.textContent=label;box.append(n,l);$("summary").append(box);
 }

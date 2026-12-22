@@ -157,7 +157,8 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
 test("consumer browse sections independently scroll while original inventory and payload stay inspectable",()=>{
   const projection=readFileSync(new URL("../packages/application/src/decision-view.ts",import.meta.url),"utf8");
   for(const label of ["Top Recommendations","Worth a Closer Look","Great Alternatives","If You Stretch Your Budget","Availability Unclear","Off Market","Excluded Properties"])assert.ok(projection.includes(label));
-  assert.match(src,/for\(const section of browseSections\)renderGallery/);
+  assert.match(src,/for\(const section of gallerySections\)renderGallery/);
+  assert.match(src,/const gallerySections=withHistoricalGalleryLast\(/);
   assert.match(src,/view\?\.consumer\?\.budgetOverages/);
   assert.match(src,/Response received by HomeLens widget/);
   assert.match(src,/payloadText\.textContent=JSON\.stringify\(snapshot,null,2\)/);

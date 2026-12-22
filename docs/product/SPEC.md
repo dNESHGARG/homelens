@@ -258,3 +258,23 @@ Recognize explicit single-school bullet-delimited observations (including
 generic School labels). Keep the source rating, reported distance,
 assignment and grade span linked to that school, without inferring
 attendance eligibility; malformed rows remain unverified raw facts.
+
+#### Active inventory discovery quality (#40)
+For broad regional discovery, use a bounded initial retrieval goal of 15–20 distinct
+advertised active candidates with the numeric must-haves supported, or the user's
+explicit desired count. This is a search strategy, not a criterion or coverage
+guarantee; do not apply it to a specific-address query. Start with explicit hard
+numeric and geographic filters and perform a complementary active inventory pass
+in underrepresented areas or with an authorized alternative source if the pool is
+small and access allows. Do not pad with inactive, duplicate, unknown-status or
+metadata-only leads, silently relax constraints or fabricate records. Preserve
+every attributable encountered record for audit and explain shortfalls.
+The canonical inventory coverage model partitions evaluated property entries by
+decision group, reports the active requested-transaction pool and separates
+numeric support, known failure and unresolved evidence. The promising count
+requires numeric support and no known mandatory mismatch/exclusion; it is not
+a confirmed full match. With no mandatory numeric criteria the screen is absent.
+Text, widget, exact comparison and offline replay consume the same counts.
+Unresolved identity may overlap, so entry counts are not unique-home counts.
+Discovery/market recall remains unknown; the host, not HomeLens, performs
+property searches. Reads, exports, replay and criteria-only edits never search.
