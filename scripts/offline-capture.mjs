@@ -29,7 +29,14 @@ export async function replayCapture(path,{includeWidget=false,prefer=[],schoolRe
       assert.ok(!result.isError,path+" "+name+": "+JSON.stringify(result.content));
       return result;
     };
-    const initial=await call("submit_discovered_homes",input),original=initial.structuredContent;
+    const initial=await call("submit_discovered_homes",input);
+    const original=initial.structuredContent.kind==="home-consumer-receipt"
+      ?(await call("get_home_workspace",{sessionId:initial.structuredContent.workspace.sessionId})).structuredContent
+      :initial.structuredContent;
+    if(initial.structuredContent.kind==="home-consumer-receipt"){
+      assert.deepEqual(initial.structuredContent.comparisonExport,original.comparisonExport);
+      assert.equal(initial.structuredContent.textPresentation.text,original.textPresentation.text);
+    }
     let s=original;
     if(schoolResults){
       const operation=JSON.parse(readFileSync(schoolResults,"utf8"));

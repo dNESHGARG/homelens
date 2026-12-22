@@ -65,7 +65,7 @@ function reportLink(report:ReturnType<typeof comparisonExport>["report"]) {
   return {type:"resource_link" as const,uri:report.uri,name:report.filename,mimeType:report.mimeType,
     title:"Complete HomeLens comparison",description:"Exact saved comparison for revision "+report.revision+"; every saved property entry and criterion column.",size:report.bytes};
 }
-export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false) {
+export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false, presentation:"consumer"|"full"="full") {
   const s=result.structuredContent;
   const {report}=comparisonExport(s);
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
@@ -85,9 +85,22 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   const schoolText=schoolPlan.levels.length||schoolPlan.entries.length?schoolComparisonMarkdown(schoolPlan,5)+"\n"+schoolResearchSummary(schoolPlan,3,5)+"\nPresent the school comparison above in the user-facing answer, not only listing school ratings. Present independent school findings by grade group when available, including school name, distance method and source-reported academic evidence. Do not repeat listing ratings as independent findings. Positive CDE points mean above proficiency; negative mean below. State any missing groups or lookup failures. Use existing returned evidence; do not invoke more lookup or save tools merely to summarize the current result. Use the attached exact report for full school sources and outcomes.\n":"";
   // Compact receipt first; it must survive host truncation of long reports.
   // Keep the canonical text intact in the first block for hosts that consume only that block.
+  const structuredContent={...s,runtimeReceipt,comparisonExport:report};
+  // Keep the canonical text (including every inventory row) and exact report
+  // receipt in both transports. Avoid duplicating the internal evidence graph
+  // into the normal conversation; a full saved-state read remains available.
+  const consumer=presentation==="consumer"?{
+    kind:"home-consumer-receipt" as const,workspace:s.workspace,runtimeReceipt,comparisonExport:report,
+    criteria:s.criteria,favorites:s.favorites,decisionSummary:s.decisionSummary,
+    inventoryCoverage:s.textPresentation.inventoryCoverage,
+    propertyIndex:s.textPresentation.properties.map(p=>({id:p.id,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,sourceUrl:p.source.url})),
+    schoolResearch:{automatic:s.schoolResearch.automatic,requested:s.schoolResearch.requested,remaining:s.schoolResearch.remaining,radiusMiles:s.schoolResearch.radiusMiles},
+    inputArchiveReceipt:s.inputArchiveReceipt,
+    textPresentation:{text:s.textPresentation.text,inventoryCoverage:s.textPresentation.inventoryCoverage}
+  }:structuredContent;
   return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
       [...result.content,{type:"text" as const,text:receiptText},...debugBlocks],
-    structuredContent:{...s,runtimeReceipt,comparisonExport:report}};
+    structuredContent:consumer};
 }
 export const comparisonInputSchema=getWorkspaceInputSchema.extend({expectedRevision:z.number().int().positive()}).strict();
 export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) {
