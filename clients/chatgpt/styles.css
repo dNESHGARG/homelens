@@ -587,3 +587,34 @@ body.saved-comparison-mode #saved-comparison{display:block;padding:12px}
 .property-favorite-button:disabled{opacity:.55;cursor:default}
 .property-favorite-button:focus-visible,.favorites-filter:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .favorite-status{flex-basis:100%;font-size:11px;color:var(--ink);margin:0}
+
+/* Property-first cards: compact primary facts, scoped school and feature sections. */
+.consumer-ranking .property-carousel .property-card{
+  border-radius:18px;box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 5%,transparent);
+}
+.consumer-ranking .property-carousel .property-card-content{padding:15px 16px}
+.consumer-ranking .property-carousel .property-price{font-size:28px;font-weight:760;letter-spacing:-.045em}
+.consumer-ranking .property-carousel .property-address{font-size:15px;line-height:1.35;font-weight:700}
+.card-locality{font-size:12px;color:var(--muted);margin:0}
+.consumer-ranking .property-carousel .consumer-facts{
+  padding:9px 0;margin:2px 0;font-weight:650;line-height:1.5;border-bottom:1px solid var(--line)
+}
+.card-feature-section,.card-school-section{border-top:1px solid var(--line);padding-top:11px;margin-top:11px;display:grid;gap:7px;min-width:0}
+.card-section-title{font-size:12px;font-weight:730;letter-spacing:.01em;margin:0;color:var(--ink)}
+.card-feature-section .property-highlights{margin:0;font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.card-school-highlight{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.card-school-rating{flex:none;border-radius:7px;padding:5px 7px;font-size:12px;font-weight:750;line-height:1.25;background:var(--panel);color:var(--ink);font-variant-numeric:tabular-nums}
+.card-school-rating.school-rating-strong{background:color-mix(in srgb,var(--hl-good) 12%,var(--bg));color:var(--hl-good)}
+.card-school-info{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.card-school-info strong{font-size:12px;font-weight:700;line-height:1.35}
+.card-school-meta{font-size:11px;color:var(--muted);line-height:1.4;margin:0}
+.card-school-details,.card-school-observations{min-width:0;font-size:12px}
+.card-school-details summary,.card-school-observations summary{cursor:pointer;padding:8px 0;font-weight:650;color:var(--ink)}
+.card-school-details summary:focus-visible,.card-school-observations summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card-school-grade{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}
+.card-school-grade strong{font-size:12px}
+.card-school-grade p,.card-school-observations p{line-height:1.45;margin:4px 0}
+.school-batch-controls{display:grid;gap:5px;margin:6px 0 12px}
+.school-batch-controls .secondary{min-height:40px}
+@media(max-width:480px){.consumer-ranking .property-carousel .property-card-content{padding:13px 14px}}
+.card-location-section{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:grid;gap:5px}
