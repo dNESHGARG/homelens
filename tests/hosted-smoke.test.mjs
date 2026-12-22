@@ -8,7 +8,7 @@ const options = { commit, expectedVersion: "test" };
 const uri = "ui://homelens/search-test.html";
 const widget = '<html><head><meta name="homelens-widget-version" content="test"></head>HomeLens</html>';
 const names = ["submit_discovered_homes", "get_home_workspace", "refine_home_workspace",
-  "check_nearby_schools", "get_home_comparison", "get_home_input_debug", "get_home_discovery_debug",
+  "check_nearby_schools", "locate_saved_homes", "get_home_comparison", "get_home_input_debug", "get_home_discovery_debug",
   "show_home_workspace", "get_homelens_runtime"];
 function fixture(overrides = {}) {
   const calls = [];
