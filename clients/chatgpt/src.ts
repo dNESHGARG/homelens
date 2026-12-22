@@ -1,10 +1,12 @@
+import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
+import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
 import {displayedFavoriteIds,acceptsFavoriteReceipt,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
 import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { renderPropertySchools } from "./property-schools.ts";
 import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
 import type { SearchContext } from "../../packages/application/src/search-context.ts";
 import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
-import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
+import { attributedLocation, locationLookupUrl } from "./property-location.ts";
 import { claimSemantic, MARKET_STATUS_RESEARCH_ID } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
@@ -133,6 +135,9 @@ let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
+let mapWorkspaceId="";
+let mapExpanded=false;
+let mapEstimates=new Map<string,MapLocation>();
 let activePropertyGroup: PropertyGroup = "browse";
 let favoriteFeedback = "";
 let pendingFavorite:FavoritePending|undefined;
@@ -539,6 +544,7 @@ function renderRanking(): void {
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
+  let openPropertyMap=(_id:string)=>{};
   for (const result of visibleResults) {
     const property = ranking.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
@@ -1046,7 +1052,7 @@ function renderRanking(): void {
     details.append(body);
     const cardActions=element("div","consumer-card-actions");
     const listing=element("a","consumer-listing-link","View listing");listing.href=result.source.url;listing.target="_blank";listing.rel="noopener noreferrer";cardActions.append(listing);
-    if(property){const mapLink=element("a","location-link","Map");mapLink.href=locationLookupUrl(property.address,property.city,property.state);mapLink.target="_blank";mapLink.rel="noopener noreferrer";cardActions.append(mapLink);}
+    if(property){const mapLink=element("button","location-link","Map");mapLink.type="button";mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
     const priceNodes=Array.from(content.querySelectorAll(":scope > .property-price"));
     if(priceNodes.length){
       if(result.opportunity?.status==="sold" || result.opportunity?.status==="off-market")
@@ -1417,29 +1423,92 @@ function renderRanking(): void {
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(visibleResults.length);
   const geography=element("details","location-panel");
-  geography.open=true;
-  const points=visibleResults.flatMap((r,index)=>{
-    const property=ranking!.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
-    const point=property&&attributedLocation(property.source,property.dossier?.coordinates);
-    return point?[{...point,index,address:r.decision.property.address}]:[];
+  const currentMapWorkspace=ranking.workspace?.sessionId??"";
+  if(mapWorkspaceId!==currentMapWorkspace){mapWorkspaceId=currentMapWorkspace;mapEstimates.clear();mapExpanded=false;}
+  geography.open=mapExpanded;
+  const mapSummary=element("summary","","Map · "+visibleResults.length+" visible properties");
+  const mapHost=element("div","real-map-host");
+  const mapFeedback=element("p","helper","Map positions use listing-reported or estimated address coordinates.");
+  mapFeedback.setAttribute("role","status");
+  const mapLocate=element("button","secondary","Locate saved homes (up to 10)");
+  mapLocate.type="button";
+  const external=element("button","secondary","Open selected address in Google Maps");external.type="button";external.hidden=true;
+  const externalStatus=element("p","helper");externalStatus.hidden=true;
+  const mapRecords=new Map<string,RankProperty>();
+  const known=new Map<string,MapLocation>();
+  const mapKeys=new Map<string,string>();
+  for(const r of visibleResults){
+    const id=identity(r);
+    const property=ranking.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
+    if(!property)continue;
+    mapRecords.set(id,property);
+    const cacheKey=JSON.stringify([id,r.canonicalProperty?.sourceRecordIds,property.address,property.city,property.state]);
+    mapKeys.set(id,cacheKey);
+    const members=ranking.properties.filter(p=>r.canonicalProperty?.sourceRecordIds.includes(JSON.stringify([p.source.publisher,p.source.recordId]))||p===property);
+    const points=members.flatMap(p=>{
+      const point=attributedLocation(p.source,p.dossier?.coordinates);
+      return point&&mapPointValid(point)?[{latitude:point.latitude,longitude:point.longitude,kind:"listing-reported" as const,publisher:point.source.publisher,sourceUrl:point.source.url}]:[];
+    });
+    const point=consistentPoints(points);
+    if(point)known.set(id,{id,status:"located",point});
+    else if(point===null)known.set(id,{id,status:"conflicting"});
+    else {const cached=mapEstimates.get(cacheKey);if(cached)known.set(id,cached);}
+  }
+  const mapSession=ranking.workspace;
+  let selectedMapId:string|undefined,loadingMap=false;
+  function selectMap(id:string){
+    selectedMapId=id;external.hidden=!mapRecords.has(id);externalStatus.hidden=true;
+    cardLocations.forEach((location,key)=>location.card.classList.toggle("map-selected",key===id));
+  }
+  const map=renderPropertyMap(mapHost,usgsTopo,id=>{selectMap(id);focusCard(visibleResults.findIndex(r=>identity(r)===id));});
+  function drawMap(focus?:string){
+    const markers:MapMarker[]=visibleResults.flatMap(r=>{
+      const id=identity(r),location=known.get(id);
+      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Home"}]:[];
+    });
+    mapSummary.textContent="Map · "+markers.length+" of "+visibleResults.length+" visible properties";
+    map.update(markers,focus);
+    const remaining=[...mapRecords.keys()].filter(id=>!known.has(id)).length;
+    mapLocate.hidden=!mapSession||!remaining;
+    mapLocate.textContent="Locate "+Math.min(MAP_BATCH_LIMIT,remaining)+" more saved homes";
+    if(!loadingMap)mapFeedback.textContent=markers.length+" mapped · "+remaining+" not checked · "+([...known.values()].filter(x=>x.status!=="located").length)+" unavailable or conflicting.";
+  }
+  async function locateMap(preferred?:string){
+    if(loadingMap||!mapSession)return;
+    const candidates=[...mapRecords.keys()].filter(id=>!known.has(id));
+    const ids=[...(preferred&&candidates.includes(preferred)?[preferred]:[]),...candidates.filter(id=>id!==preferred)].slice(0,MAP_BATCH_LIMIT);
+    if(!ids.length)return;
+    loadingMap=true;mapLocate.disabled=true;mapFeedback.textContent="Locating saved addresses… No property search is performed.";
+    try{
+      const response=await app.callServerTool({name:"locate_saved_homes",arguments:{sessionId:mapSession.sessionId,expectedRevision:mapSession.revision,propertyIds:ids}},{timeout:30000});
+      const data=response.structuredContent as {kind?:string;sessionId?:string;revision?:number;locations?:MapLocation[]}|undefined;
+      if(!geography.isConnected||ranking?.workspace?.sessionId!==mapSession.sessionId||ranking?.workspace?.revision!==mapSession.revision)return;
+      if(response.isError||data?.kind!=="saved-map-locations"||data.sessionId!==mapSession.sessionId||data.revision!==mapSession.revision||!Array.isArray(data.locations))throw Error("Map lookup unavailable");
+      for(const entry of data.locations)if(ids.includes(entry.id)&&(!entry.point||mapPointValid(entry.point))){
+        if(entry.status!=="failed"&&entry.status!=="budget"){
+          known.set(entry.id,entry);
+          const key=mapKeys.get(entry.id);if(key&&entry.status==="located")mapEstimates.set(key,entry);
+        }
+      }
+      loadingMap=false;drawMap(selectedMapId);
+    }catch{mapFeedback.textContent="Address lookup unavailable in this host. Try again or open the selected address externally.";}
+    finally{loadingMap=false;mapLocate.disabled=false;}
+  }
+  external.addEventListener("click",async()=>{
+    const property=selectedMapId&&mapRecords.get(selectedMapId);if(!property)return;
+    const url=locationLookupUrl(property.address,property.city,property.state);
+    try{const result=await app.openLink({url});if(result.isError)throw Error("Link unavailable");}
+    catch{externalStatus.hidden=false;externalStatus.textContent="Map link: "+url;}
   });
-  geography.append(element("summary","","Explore locations · "+points.length+" of "+visibleResults.length+" mapped"));
-  if(points.length){
-    geography.append(element("p","helper","Reported locations · schematic, not a street map. Select a pin to view its card."));
-    const plot=element("div","location-plot");
-    plot.setAttribute("aria-label","Schematic north-up location plot");
-    plot.append(element("span","map-north","N ↑"));
-    const legend=element("div","map-legend");
-    for(const point of plotLocations(points)){
-      const pin=element("button","map-pin",String(point.index+1));pin.type="button";
-      pin.style.left=point.x+"%";pin.style.top=point.y+"%";
-      pin.title=point.address;pin.setAttribute("aria-label","Show "+point.address);
-      pin.addEventListener("click",()=>focusCard(point.index));plot.append(pin);
-      const row=element("button","map-legend-item",(point.index+1)+". "+point.address);row.type="button";
-      row.addEventListener("click",()=>focusCard(point.index));legend.append(row);
-    }
-    geography.append(plot,legend);
-  }else geography.append(element("p","helper","No source-backed coordinates were supplied. Open a property's address on a map using its card link."));
+  mapLocate.addEventListener("click",()=>void locateMap(selectedMapId));
+  geography.addEventListener("toggle",()=>{mapExpanded=geography.open;if(geography.open){map.show();drawMap(selectedMapId);}else map.hide();});
+  geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
+  openPropertyMap=id=>{
+    selectMap(id);mapExpanded=true;geography.open=true;map.show();drawMap(id);
+    geography.scrollIntoView({block:"start",behavior:"smooth"});
+    if(!known.has(id))void locateMap(id);
+  };
+  drawMap();
   const contextPanel=element("section","consumer-context");
   const context=ranking.searchContext;
   if(context?.observations.length){
@@ -1534,9 +1603,10 @@ function renderRanking(): void {
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
   results.replaceChildren(heading, decisionNote, filterBar, galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
-    ...(points.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
+    ...(visibleResults.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);
+  if(geography.open&&geography.isConnected){map.show();drawMap();}
   galleryRefreshes.forEach(refresh=>refresh());
 }
 
