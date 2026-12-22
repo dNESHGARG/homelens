@@ -613,7 +613,14 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     const {sessionId,revision} = initial.workspace;
     assert.equal(initial.workspace.phase,"partial");
     const immediatelyAvailable = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
-    assert.deepEqual(immediatelyAvailable.structuredContent,initial);
+    assert.equal(immediatelyAvailable.structuredContent.kind,"home-widget-bootstrap");
+    assert.deepEqual(immediatelyAvailable.structuredContent.workspace,initial.workspace);
+    assert.ok(Buffer.byteLength(JSON.stringify(immediatelyAvailable))<2000);
+    const widgetRead=await client.callTool({name:"get_home_workspace",arguments:{sessionId,presentation:"widget"}});
+    for(const field of ["properties","results","propertyResults","decisionView","favorites","schoolResearch","criteria"])
+      assert.deepEqual(widgetRead.structuredContent[field],initial[field]);
+    assert.deepEqual(widgetRead.structuredContent.textPresentation,{inventoryCoverage:initial.textPresentation.inventoryCoverage});
+    assert.ok(Buffer.byteLength(JSON.stringify(widgetRead))<Buffer.byteLength(JSON.stringify(started)));
     const saved = await client.callTool({name:"refine_home_workspace",arguments:{
       sessionId, expectedRevision:revision, operations:[{
         type:"attach-evidence", propertySourceId:"Harbor", propertyPublisher:"Source registry",
@@ -643,7 +650,10 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     assert.deepEqual(restored.structuredContent.criteria,initial.criteria);
     assert.deepEqual(restored.structuredContent.properties,read.structuredContent.properties);
     const shown = await client.callTool({name:"show_home_workspace",arguments:{sessionId}});
-    assert.deepEqual(shown.structuredContent,restored.structuredContent);
+    assert.equal(shown.structuredContent.kind,"home-widget-bootstrap");
+    assert.deepEqual(shown.structuredContent.workspace,restored.structuredContent.workspace);
+    const updatedWidget=await client.callTool({name:"get_home_workspace",arguments:{sessionId,presentation:"widget"}});
+    assert.deepEqual(updatedWidget.structuredContent.propertyResults,restored.structuredContent.propertyResults);
     assert.equal(shown.structuredContent.workspace.revision,revision+3);
   } finally {
     await client.close();
