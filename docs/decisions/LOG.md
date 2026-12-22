@@ -399,3 +399,12 @@ changes persist serially with latest selection coalesced. Use existing widget
 read projection for UI-only refine calls to avoid duplicate report and debug
 payload; all full source records and report exports remain saved. Local simulated
 rapid taps/stale writes and compact-response integrity covered; real host QA pending.
+
+### Keep cards stable and embed the property map (0.2.72, #83)
+Owner screenshots reject the unranked transition grid and separate gallery
+map dock. Keep the acknowledged carousel DOM mounted throughout transaction
+sync, with immediate segment selection and a visible stale-mode status.
+Mount the map in the exact initiating card's slot and scope its markers
+and address lookup to that property. Retain the inventory map and its property
+previews when not in card mode. No discovery, ranking, persistence or provider
+change; full host latency and embedded visual QA remain to be verified.

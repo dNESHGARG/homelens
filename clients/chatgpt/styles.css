@@ -750,17 +750,13 @@ details[open]>summary::before,.research-hub[open]>summary::before{transform:tran
   .consumer-card-actions a,.consumer-card-actions .location-link{padding-inline:10px}
 }
 
-/* The selected-property map belongs to its section, not to the horizontal
-   carousel. Never stretch a neighboring card to accommodate it. */
+/* Card-local location is part of its content, never an independent card. */
+#results.ranked-explorer .property-carousel{align-items:flex-start}
 .map-card-dock{width:100%;min-width:0;max-width:100%;display:flow-root}
 .map-card-dock:empty{display:none}
 .map-card-dock:not(:empty){margin:8px 0 4px}
-.map-card-dock .location-panel{margin:0;padding:14px;border:var(--control-border);border-radius:14px;background:var(--bg);min-width:0}
+.map-card-dock .location-panel{margin:0;padding:8px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;min-width:0;max-width:100%}
 .map-card-dock .real-map-host,.map-card-dock .real-map-viewport{min-width:0;max-width:100%;width:100%}
-/* Keep a responsive, usable inventory preview during the saved-mode revision. */
-.transaction-pending-list{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));
-  align-items:start;gap:10px;margin-block:10px;min-width:0;
-}
-.transaction-pending-list .property-card{min-width:0;margin:0;border-radius:14px}
-.transaction-pending-list .consumer-card-actions{margin-top:10px}
+.map-card-dock .real-map-viewport:not(.expanded){height:250px}
+.map-card-dock .real-map-legend,.map-card-dock .real-map-selection{display:none}
+#transaction-status{margin:4px 0 8px;color:var(--muted);font-size:12px}

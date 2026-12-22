@@ -148,7 +148,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/technical\.append\(line\)/);
   assert.match(src,/body\.append\(technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
-  assert.match(src,/content\.append\(cardActions,details\)/);
+  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
   assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
@@ -181,8 +181,12 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
 });
 
-test("card map opens outside the horizontal carousel; marker selection has a visible property preview",()=>{
-  assert.match(src,/section\.append\(scroller,cardMapDock\)/);
+test("card map nests inside its own property and inventory markers have a visible property preview",()=>{
+  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
+  assert.match(src,/mapDock:card\.querySelector<HTMLElement>\("\.map-card-dock"\)/);
+  assert.doesNotMatch(src,/section\.append\(scroller,cardMapDock\)/);
+  assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);
+  assert.match(src,/if\(inlineMapId\)\{preview.hidden=true;return;\}/);
   assert.match(src,/dock\.append\(geography\)/);
   assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(false\);return;\}/);
   assert.match(src,/open\?"Close map":"Show on map"/);
@@ -201,4 +205,16 @@ test("control size families, equal transaction segments and visible centered dis
   assert.match(css,/details>summary\{\s*display:flex;align-items:center;justify-content:flex-start/);
   assert.match(css,/\[hidden\]\{display:none!important\}/);
   assert.match(css,/details\[open\]>summary::before/);
+});
+
+
+test("transaction switch preserves the acknowledged gallery instead of rendering a temporary layout",()=>{
+  assert.match(html,/id="transaction-status"[^>]+role="status"[^>]+hidden/);
+  assert.match(src,/pendingTransaction=mode;\s*selectMode\(mode\);\s*showTransactionStatus\(\);/);
+  assert.match(src,/if\(pendingTransaction\)\{showTransactionStatus\(\);return;\}/);
+  assert.match(src,/Showing the last confirmed/);
+  assert.doesNotMatch(src,/renderPendingTransaction|transaction-pending-list/);
+  assert.doesNotMatch(css,/transaction-pending-list/);
+  assert.match(src,/pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus\(\);/);
+  assert.match(src,/selectMode\(ranking.transactionIntent\?\?"both"\);showTab\("exact"\);/);
 });

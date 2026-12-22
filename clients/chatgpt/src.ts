@@ -1,4 +1,4 @@
-import {drainTransactionChoices,matchesTransaction,transactionKind} from "./transaction-switch.ts";
+import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
 import {displayedFavoriteIds,acceptsFavoriteReceipt,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
@@ -136,6 +136,7 @@ let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
 let pendingTransaction: SearchState["transaction"]|undefined;
+let renderedTransaction:SearchState["transaction"]|undefined;
 let transactionSyncing=false;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let mapWorkspaceId="";
@@ -217,31 +218,14 @@ function selectMode(mode: "buy" | "rent" | "both"): void {
   });
   renderSummary();
 }
-/** Instant, deliberately unranked view of compatible saved records while the
- * authoritative, revision-checked transaction change is running. Never carry
- * over recommendation or affordability assertions from a different mode. */
-function renderPendingTransaction(mode:SearchState["transaction"]){
-  if(!ranking)return;
-  const favorites=activePropertyGroup==="favorites"?visibleFavoriteIds():undefined;
-  const cards=(ranking.propertyResults??ranking.results).filter(r=>matchesTransaction(r,mode)&&
-    (!favorites||favorites.has(r.canonicalProperty?.id??JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]))));
-  const host=$<HTMLDivElement>("#results");
-  const note=element("p","consumer-result-note","Updating "+(favorites?"favorite view":"recommendations")+" for "+(mode==="buy"?"Buy":mode==="rent"?"Rent":"Both")+"… Showing saved records meanwhile; listing status and criteria fit are not re-evaluated yet.");
-  note.setAttribute("role","status");
-  const list=element("div","transaction-pending-list");
-  for(const r of cards){
-    const card=element("article","property-card");
-    const address=element("strong","property-address",r.decision.property.address);
-    const kind=transactionKind(r);
-    const market=element("p","property-market",(kind==="sale"?"Sale reported":kind==="rental"?"Rental reported":kind==="both"?"Sale or rent reported":"Transaction unclear")+" · "+(r.opportunity?.status??"Availability unclear").replaceAll("-"," "));
-    const totals=r.listingTotals;
-    const facts=totals?[totals.bedrooms!=null?totals.bedrooms+" beds":null,totals.bathrooms!=null?totals.bathrooms+" baths":null,totals.squareFeet!=null?totals.squareFeet.toLocaleString("en-US")+" sq ft":null].filter(Boolean).join(" · "):"";
-    const listing=element("a","consumer-listing-link","View listing");listing.href=r.source.url;listing.target="_blank";listing.rel="noopener noreferrer";
-    const actions=element("div","consumer-card-actions");actions.append(listing);
-    card.append(address,market,...(facts?[element("p","property-facts",facts)]:[]),actions);list.append(card);
-  }
-  if(!cards.length)list.append(element("p","helper","No compatible saved records. This does not search for additional homes."));
-  host.replaceChildren(element("strong","explorer-count",cards.length+" saved "+(cards.length===1?"home":"homes")),note,list);
+/** Keep the acknowledged cards mounted while the selected mode is saved.
+ * The segment reflects the user's intent immediately; the status explicitly
+ * identifies the last rendered view, so pending cards are never relabeled. */
+function showTransactionStatus():void{
+  const status=$<HTMLElement>("#transaction-status");
+  const label=(mode:SearchState["transaction"])=>mode==="buy"?"Buy":mode==="rent"?"Rent":"Both";
+  status.hidden=!pendingTransaction;
+  status.textContent=pendingTransaction?"Updating to "+label(pendingTransaction)+"… Showing the last confirmed "+label(renderedTransaction??ranking?.transactionIntent??"both")+" results.":"";
 }
 async function updateTransactionIntent(mode: SearchState["transaction"]): Promise<void> {
   if(!ranking){selectMode(mode);return;}
@@ -254,10 +238,10 @@ async function updateTransactionIntent(mode: SearchState["transaction"]): Promis
   if(!transactionSyncing&&(ranking.transactionIntent??"both")===mode)return;
   pendingTransaction=mode;
   selectMode(mode);
-  renderPendingTransaction(mode);
+  showTransactionStatus();
   // Rapid taps replace the pending choice, never start parallel writes.
   if(transactionSyncing)return;
-  transactionSyncing=true;rankingBusy=true;
+  transactionSyncing=true;rankingBusy=true;syncFavoriteControls();
   const sessionId=ranking.workspace.sessionId;
   try {
     await drainTransactionChoices({
@@ -289,7 +273,7 @@ async function updateTransactionIntent(mode: SearchState["transaction"]): Promis
       $<HTMLSpanElement>("#refresh-status").textContent="Could not confirm search type. Refresh before retrying.";
     }
   } finally {
-    pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;
+    pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus();
     if(ranking?.workspace?.sessionId===sessionId){selectMode(ranking.transactionIntent??"both");showTab("exact");}
     syncFavoriteControls();
   }
@@ -471,7 +455,7 @@ async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
 
 function renderRanking(): void {
   if (!ranking) return;
-  if(pendingTransaction){renderPendingTransaction(pendingTransaction);return;}
+  if(pendingTransaction){showTransactionStatus();return;}
   const results = $<HTMLDivElement>("#results");
   const canonicalCards=ranking.propertyResults??ranking.results;
   const possibleLinks=ranking.identityResolution?.possibleLinks??[];
@@ -490,6 +474,7 @@ function renderRanking(): void {
   // The segmented control filters presentation only. Every handed-off record
   // remains in ranking.properties and its complete source dossier.
   const intent = ranking.transactionIntent ?? "buy";
+  renderedTransaction=intent;
   const transactionVisible = canonicalCards.filter(result => {
     if (intent === "both") return true;
     const kind = classifyResult(result);
@@ -1105,7 +1090,8 @@ function renderRanking(): void {
     }
     const factsLine=content.querySelector(".consumer-facts");
     if(factsLine)head.after(factsLine);
-    content.append(cardActions,details);
+    const cardMapDock=element("div","map-card-dock");
+    content.append(cardActions,cardMapDock,details);
     card.append(content); list.append(card);
   }
   const cardById=new Map(Array.from(list.children).map(card=>[(card as HTMLElement).dataset.propertyId!,card as HTMLElement]));
@@ -1120,9 +1106,8 @@ function renderRanking(): void {
     header.append(title);
     const scroller=element("div","property-carousel");
     scroller.setAttribute("tabindex","0"); scroller.setAttribute("aria-label",label+" properties");
-    const cardMapDock=element("div","map-card-dock");
     const cards=items.flatMap(item=>{const card=cardById.get(identity(item));if(!card)return [];
-      cardLocations.set(identity(item),{card,scroller,section,mapDock:cardMapDock});scroller.append(card);return [card];});
+      cardLocations.set(identity(item),{card,scroller,section,mapDock:card.querySelector<HTMLElement>(".map-card-dock")!});scroller.append(card);return [card];});
     const focus=(index:number)=>{const card=cards[index];if(card)scroller.scrollTo({
       left:scroller.scrollLeft+card.getBoundingClientRect().left-scroller.getBoundingClientRect().left,behavior:"smooth"});};
     if(cards.length>1){
@@ -1139,7 +1124,7 @@ function renderRanking(): void {
     }
     section.append(header);
     if(description)section.append(element("p","consumer-section-description",description));
-    section.append(scroller,cardMapDock);
+    section.append(scroller);
     galleryHost.append(section);
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
@@ -1465,7 +1450,6 @@ function renderRanking(): void {
   results.dataset.cardCount=String(visibleResults.length);
   const geography=element("details","location-panel");geography.id="home-property-map";
   const mapDock=element("div","map-dock");mapDock.append(geography);
-  const returnMap=element("button","secondary","Return to inventory map");returnMap.type="button";returnMap.hidden=true;
   const currentMapWorkspace=ranking.workspace?.sessionId??"";
   if(mapWorkspaceId!==currentMapWorkspace){mapWorkspaceId=currentMapWorkspace;mapEstimates.clear();mapExpanded=false;}
   geography.open=mapExpanded;
@@ -1507,6 +1491,7 @@ function renderRanking(): void {
     const property=mapRecords.get(id);
     if(!result||!property)return;
     const preview=map.selectionHost;
+    if(inlineMapId){preview.hidden=true;return;}
     const price=card?.querySelector(".property-price")?.textContent;
     const facts=card?.querySelector(".consumer-facts")?.textContent;
     const title=element("strong","map-preview-address",result.decision.property.address);
@@ -1521,18 +1506,20 @@ function renderRanking(): void {
   function drawMap(focus?:string){
     const markers:MapMarker[]=visibleResults.flatMap(r=>{
       const id=identity(r),location=known.get(id);
+      if(inlineMapId&&id!==inlineMapId)return [];
       return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Home"}]:[];
     });
-    mapSummary.textContent=(inlineMapId?("Map · "+(mapRecords.get(inlineMapId)?.address??"Selected property")):"Map")+" · "+markers.length+" of "+visibleResults.length+" visible properties";
+    mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
     map.update(markers,focus);
-    const remaining=[...mapRecords.keys()].filter(id=>!known.has(id)).length;
+    const scope=inlineMapId?[inlineMapId]:[...mapRecords.keys()];
+    const remaining=scope.filter(id=>!known.has(id)).length;
     mapLocate.hidden=!mapSession||!remaining;
-    mapLocate.textContent="Locate "+Math.min(MAP_BATCH_LIMIT,remaining)+" more saved homes";
-    if(!loadingMap)mapFeedback.textContent=markers.length+" mapped · "+remaining+" not checked · "+([...known.values()].filter(x=>x.status!=="located").length)+" unavailable or conflicting.";
+    mapLocate.textContent=inlineMapId?"Locate this address":"Locate "+Math.min(MAP_BATCH_LIMIT,remaining)+" more saved homes";
+    if(!loadingMap)mapFeedback.textContent=markers.length+" mapped · "+remaining+" not checked · "+(scope.filter(id=>known.has(id)&&known.get(id)?.status!=="located").length)+" unavailable or conflicting.";
   }
   async function locateMap(preferred?:string){
     if(loadingMap||!mapSession)return;
-    const candidates=[...mapRecords.keys()].filter(id=>!known.has(id));
+    const candidates=(inlineMapId?[inlineMapId]:[...mapRecords.keys()]).filter(id=>!known.has(id));
     const ids=[...(preferred&&candidates.includes(preferred)?[preferred]:[]),...candidates.filter(id=>id!==preferred)].slice(0,MAP_BATCH_LIMIT);
     if(!ids.length)return;
     loadingMap=true;mapLocate.disabled=true;mapFeedback.textContent="Locating saved addresses… No property search is performed.";
@@ -1565,10 +1552,10 @@ function renderRanking(): void {
     }
   };
   function releaseInlineMap(openInventory:boolean){
-    inlineMapId=undefined;returnMap.hidden=true;syncMapButtons();
+    inlineMapId=undefined;syncMapButtons();
     mapDock.append(geography);
     geography.open=openInventory;mapExpanded=openInventory;
-    if(openInventory){map.show();drawMap(selectedMapId);map.resetView();}
+    if(openInventory){if(selectedMapId)selectMap(selectedMapId);map.show();drawMap(selectedMapId);map.resetView();}
     else {map.hide();selectedMapId=undefined;cardLocations.forEach(l=>l.card.classList.remove("map-selected"));external.hidden=true;map.selectionHost.hidden=true;drawMap();}
   }
   geography.addEventListener("toggle",()=>{
@@ -1577,16 +1564,15 @@ function renderRanking(): void {
     else if(inlineMapId)releaseInlineMap(false);
     else map.hide();
   });
-  returnMap.addEventListener("click",()=>releaseInlineMap(true));
-  geography.append(mapSummary,returnMap,mapFeedback,mapLocate,external,externalStatus,mapHost);
+  geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
   openPropertyMap=id=>{
     if(inlineMapId===id){releaseInlineMap(false);return;}
     const dock=cardLocations.get(id)?.mapDock;
     if(!dock)return;
-    // Single map outside the horizontal carousel, so opening it cannot
-    // stretch the card row or obscure the following section.
+    // Move the one map into the exact selected card, not a sibling panel.
+    // Its scope is just that property; the inventory map retains all visible homes.
     inlineMapId=id;mapExpanded=false;dock.append(geography);
-    returnMap.hidden=false;syncMapButtons();
+    syncMapButtons();
     selectMap(id);geography.open=true;map.show();drawMap(id);
     if(!known.has(id))void locateMap(id);
   };
@@ -1886,7 +1872,7 @@ function render(result: ToolResult): void {
     const incomingIdentity = response.workspace?.sessionId ??
       response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
     if (incomingIdentity !== activeWorkspaceIdentity) {
-      pendingTransaction=undefined;
+      pendingTransaction=undefined;renderedTransaction=undefined;showTransactionStatus();
       activePropertyGroup = "browse";
       favoriteFeedback="";
       activeSort="best-match";

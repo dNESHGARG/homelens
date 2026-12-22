@@ -296,3 +296,14 @@ No claim about actual host latency. Refined equal segment sizing, aligned
 disclosure chips/chevrons, centered compact and normal actions, host-themed map
 toolbar and fixed map toggle width. Local 342 tests, typecheck, build, package
 pass; real embedded visual/time verification still pending. #89 remains separate.
+
+### 0.2.72 owner-feedback correction
+Replace the disruptive mode-switch interim grid with the last acknowledged
+normal gallery and an explicit pending-mode status. Render only on confirmed
+revision; preserve serial/coalesced writes and widget projection. Move
+the map into the exact card after its action row, with compact contained
+layout, no duplicate property preview, and single-address lookup. The
+inventory map retains its original visible-home scope and marker previews.
+Local validation: 343 tests, typecheck, widget build and plugin packaging
+pass. Chromium launcher exists but its executable is absent; no embedded
+visual or host latency claim. PR #90 remains for owner review.

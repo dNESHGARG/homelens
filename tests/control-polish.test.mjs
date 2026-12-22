@@ -9,11 +9,13 @@ test("map overlay controls share compact sizes and host theme instead of white n
   assert.match(css,/\.real-map-controls \.real-map-action:not\(\[aria-label\^="Zoom "\],\[aria-label\^="Pan "\]\)\{min-width:100px/);
 });
 
-test("card map toggle keeps stable width and selected property map dock is separated from card layout",()=>{
+test("card map toggle keeps stable width and selected property map stays contained in card layout",()=>{
   assert.match(css,/\.consumer-card-actions \.location-link\{flex:0 0 116px;min-width:0;max-width:50%;white-space:nowrap\}/);
   assert.match(css,/\.map-card-dock\{width:100%;min-width:0;max-width:100%;display:flow-root\}/);
   assert.match(css,/\.map-card-dock:empty\{display:none\}/);
   assert.match(css,/\.map-card-dock:not\(:empty\)\{margin:8px 0 4px\}/);
+  assert.match(css,/\.map-card-dock \.location-panel\{[^}]*border:0;border-top:1px solid var\(--line\)/);
+  assert.match(css,/#results\.ranked-explorer \.property-carousel\{align-items:flex-start\}/);
 });
 
 test("filter summary labels center when collapsed and evidence summaries keep native leading label alignment",()=>{

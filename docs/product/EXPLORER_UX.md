@@ -122,3 +122,20 @@ Only the acknowledged server decision view is used for recommendations. A reject
 or stale write restores the last acknowledged mode and requests refresh. Keep
 normal full report output for conversational refinements; the widget requests the
 existing compact widget projection instead of redundant comparison content.
+
+### Stable transaction view and card-local map (0.2.72)
+Supersedes the 0.2.71 interim grid and gallery map dock after owner feedback.
+Transaction selection updates immediately; keep the last acknowledged card
+gallery mounted and explicitly label the previous mode while the revisioned
+write is pending. Do not show a replacement list or reinterpret stale
+recommendations. Apply the confirmed gallery immediately on receipt, without
+scrolling; rapid taps still coalesce and errors restore the acknowledged mode.
+
+Each property has its own empty map slot between the actions and details.
+Show on map mounts the map inside that precise card, scoped to its address.
+The existing card is already the property preview; do not repeat it inside
+the inline map. Close map or the native disclosure removes the slot contents,
+restores the closed inventory map, and returns the button to Show on map.
+The horizontal carousel remains top-aligned and the compact map is contained
+by the card. The separate all-visible-homes inventory map still supports
+marker previews, batch address lookup and Favorites filtering.
