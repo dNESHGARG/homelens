@@ -25,9 +25,13 @@ function comparisonExport(s:WorkspaceResult["structuredContent"]) {
   // every retained observation, including unrecognized labels and duplicates,
   // independently of any semantic mapping, criterion or decision group.
   const mdCell=(value:unknown)=>String(value??"—").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("|","\\|").replace(/[\r\n\t]/g," ");
-  const coverageLines=["","## Discovery coverage","Workspace phase: "+s.workspace.phase+". Market coverage unknown.",
+  const trace=s.textPresentation.discoveryReceipt;
+  const coverageLines=["","## Discovery coverage","Workspace phase: "+s.workspace.phase+". Market coverage unknown.",s.textPresentation.inventoryCoverage.summary,
     ...(s.workspace.discoveryLimitation?["Caller-reported limitations and handoff gaps: "+mdCell(s.workspace.discoveryLimitation)]:[]),
-    "Unstructured limitations are not reconciled listing-status evidence. Missing source records cannot be evaluated."];
+    "Unstructured limitations are not reconciled listing-status evidence. Missing source records cannot be evaluated.",
+    trace.traceReported?trace.reportedPassIdentities+" caller-reported source identities; "+trace.unaccounted.length+" not saved as records or metadata.":"No search-pass trace supplied.",
+    ...(trace.unreportedPassKinds.length?["Unreported pass kinds: "+trace.unreportedPassKinds.join(", ")+"."]:[]),
+    ...trace.passes.map(pass=>"- "+mdCell(pass.kind)+" / "+mdCell(pass.sourceLabel)+": "+pass.outcome+"; "+pass.accounted+"/"+pass.encountered+" reported identities saved"+(pass.limitation?"; "+mdCell(pass.limitation):"")+(pass.query?"; query: "+mdCell(pass.query):""))];
   const derivedLines=["","## Derived geographic reference information","Not submitted listing facts. Geography derives from reported locality, not independently verified addresses."];
   for(const property of s.textPresentation.properties){
     const derivations=property.criteria.flatMap(c=>c.geographicDerivations);
@@ -91,7 +95,7 @@ export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) 
   const {markdown,report}=comparisonExport(s);
   return {content:[{type:"text" as const,text:markdown},reportLink(report)],structuredContent:{
     kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison:s.textPresentation.comparison,schoolComparison:s.schoolResearch.comparison,markdown,comparisonExport:report,
-    metadataOnly:s.textPresentation.metadataOnly,unaccounted:s.textPresentation.unaccounted}};
+    inventoryCoverage:s.textPresentation.inventoryCoverage,metadataOnly:s.textPresentation.metadataOnly,unaccounted:s.textPresentation.unaccounted}};
 }
 export function readComparisonResource(sessionId:unknown,revision:unknown) {
   const args=comparisonInputSchema.parse({sessionId,expectedRevision:typeof revision==="string"&&/^[1-9]\d*$/.test(revision)?Number(revision):undefined});

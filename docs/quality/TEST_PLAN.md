@@ -80,3 +80,13 @@ complete canonical comparison. Check counts and decision groups, switch to the
 widget tab, select All saved and inspect criteria/evidence, and compare report
 and original input tabs. The simulator is read-only and not a host integration
 test. No production networking or private fixtures in Git.
+
+Active-inventory regression (#40): replay a captured discovery input without
+provider access. Assert that active and non-active entries partition evaluated
+entries, that supported/failed/unresolved numeric counts partition active
+entries when numeric must-haves exist, that recommendations are separate from
+numeric fits, and that a criteria-only edit preserves source records while
+recomputing counts. Check the exact report and actual widget projection. Live
+acceptance separately repeats a broad search and inspects active numeric-fit
+count, trace and source coverage; the goal is advisory, not a test requiring
+invented matches. Overall market recall remains unknown.

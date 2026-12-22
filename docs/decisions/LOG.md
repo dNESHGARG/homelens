@@ -331,3 +331,16 @@ commit on remote endpoints. This is a transport/resource gate, not proof of
 ChatGPT rendering, host permission behavior, or live discovery quality.
 No deployment, provider calls, user data or CI change. Keep the interactive
 reviewer acceptance test separate.
+
+### Active inventory versus total retention (0.2.57, #40)
+A 56-record retained inventory previously showed only three recommendations;
+other live samples similarly mixed inactive records and strong leads. Preserve
+these records, but do not count them as active opportunities or market recall.
+Use an advisory 15–20 active numeric-fit retrieval goal on broad regional
+searches and a bounded complementary pass before initial submission. The
+server computes entry-level active, decision-group and numeric-screen counts
+from canonical opportunities and evaluated criteria, not host prose. No new
+discovery API, rate or eligibility change; no automatic follow-up search.
+Local tests and captured offline replay validate only saved-state behavior;
+live equivalent-search coverage, native ChatGPT comparisons and host adherence
+are still open under #40.

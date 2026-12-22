@@ -63,6 +63,7 @@ export async function replayCapture(path,{includeWidget=false,prefer=[],schoolRe
     assert.equal(hash(report.markdown),s.comparisonExport.sha256);
     assert.equal(Buffer.byteLength(report.markdown),s.comparisonExport.bytes);
     assert.deepEqual(report.comparison,s.textPresentation.comparison);
+    assert.deepEqual(report.inventoryCoverage,s.textPresentation.inventoryCoverage);
     const ledger=report.markdown.split("## Retained source observations\n")[1];
     assert.ok(ledger,"Retained evidence ledger missing");
     const rows=ledger.split("\n").filter(line=>line.startsWith("| ")&&!line.startsWith("| Original label |")&&!line.startsWith("| --- |")&&!line.startsWith("| — | No retained observations |"));
@@ -72,7 +73,7 @@ export async function replayCapture(path,{includeWidget=false,prefer=[],schoolRe
     assert.match(report.markdown,/Market coverage unknown/);
     const metrics={file:path,version:s.runtimeReceipt.version,sourceRecords:s.properties.length,facts:count,canonicalPreserved:debug.lineage.canonicalPreserved,
       presentationPreserved:debug.lineage.presentationPreserved,exportedObservations:rows.length,propertyEntries:s.textPresentation.inventory.length,
-      phase:s.workspace.phase,revision:s.workspace.revision,preferredEdits:prefer,schoolResearch:{initialTasks:original.schoolResearch.automatic.length,investigated:s.schoolResearch.entries.length,remaining:s.schoolResearch.remaining},recommended:s.decisionView.counts.recommended,recommendationsWithTradeoffs:s.decisionView.consumer.sections["recommended-details"].length,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
+      inventoryCoverage:s.textPresentation.inventoryCoverage,phase:s.workspace.phase,revision:s.workspace.revision,preferredEdits:prefer,schoolResearch:{initialTasks:original.schoolResearch.automatic.length,investigated:s.schoolResearch.entries.length,remaining:s.schoolResearch.remaining},recommended:s.decisionView.counts.recommended,recommendationsWithTradeoffs:s.decisionView.consumer.sections["recommended-details"].length,closerLook:s.decisionView.consumer.sections["closer-look"].length,reportIntegrity:"pass"};
     const widget=includeWidget?await call("show_home_workspace",{sessionId:key.sessionId}):null;
     if(widget){assert.deepEqual(widget.structuredContent.textPresentation,s.textPresentation,"Widget and canonical text diverged");assert.deepEqual(widget.structuredContent.schoolResearch,s.schoolResearch,"Widget school research diverged");}
     return {input,s,debug,report,metrics,widget};
