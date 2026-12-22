@@ -1,3 +1,5 @@
+import { renderPropertyPhotos } from "./property-photos.ts";
+import type { PropertyPhotos } from "../../packages/application/src/property-photos.ts";
 import {displayedFavoriteIds,acceptsFavoriteReceipt,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
 import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { renderPropertySchools } from "./property-schools.ts";
@@ -34,7 +36,7 @@ type ComparisonOutput = {
   disclosure: string;
 };
 type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "at-most" | "requires-verification"; threshold?: number; weight?: number; dwellingScope?:"whole-property"|"main-residence" };
-type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; originalValue?:string|number|boolean; originalUnits?:string; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
+type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; originalValue?:string|number|boolean; originalUnits?:string; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; } & PropertyPhotos;
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   criteria: RankCriterion[];
@@ -545,35 +547,7 @@ function renderRanking(): void {
       item.source.recordId === result.decision.property.sourceId);
     const card = element("article", "property-card");
     card.dataset.propertyId=identity(result);
-    const media = element("div", "property-media");
-    if(!property?.photo?.displayAuthorized)media.classList.add("property-media-compact");
-    if (property?.photo?.displayAuthorized === true) {
-      const img = element("img", "property-photo");
-      img.src = property.photo.url;
-      img.alt = "Property photograph supplied for " + property.address;
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      img.addEventListener("error", () => {
-        img.remove();
-        media.querySelector(".photo-attribution")?.remove();
-        media.classList.add("property-media-compact");
-        const fallback=element("a","property-photo-placeholder","View property photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
-      }, { once: true });
-      media.append(img);
-      const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
-      attribution.href = property.photo.sourceUrl; attribution.target = "_blank";
-      attribution.rel = "noopener noreferrer";
-      media.append(attribution);
-    } else {
-      const placeholder = element("div", "property-photo-placeholder");
-      // No stock substitutes; the listing source remains reachable.
-      const openSource = element("a", "", "View property photos at source");
-      openSource.href = result.source.url; openSource.target = "_blank";
-      openSource.rel = "noopener noreferrer";
-      placeholder.append(openSource);
-      media.append(placeholder);
-    }
-    card.append(media);
+    card.append(renderPropertyPhotos(property,result.source.url));
     const content = element("div", "property-card-content");
     const technical = element("div", "property-technical");
 
