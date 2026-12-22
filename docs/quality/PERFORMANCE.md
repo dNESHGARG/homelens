@@ -45,3 +45,25 @@ workspace asynchronously behind an already issued revision-bound report.
 Design bounded progressive enrichment with an explicit revision lifecycle
 before changing the currently automatic school workflow. Host uptake of the
 consumer projection and hosted latency remain unverified.
+
+## 0.2.65 — normal discovery versus HomeLens Research
+
+Owner live candidate: 24 entries, consumer transport, evaluation 171 ms,
+school provider wait 1437 ms, receipt 2 ms, response 75303 bytes. Total
+instrumented submit phases 1610 ms compared with 114 s reported host elapsed.
+Remaining time not measured by phase; one run, no end-to-end SLA claim.
+
+Normal discovery now uses a ~3.5 KB contract describing native discovery and
+sourced handoff without mandatory additional passes, internal result targets
+or extra fact research. The previous ~20 KB contract remains available as
+**HomeLens Research**, explicitly requested in the same plugin, via
+`get_homelens_research_contract` (read-only, no provider or search calls).
+The advanced structured contract is also fetched only when requested, not
+included in the ordinary tool metadata. Both paths use
+`submit_discovered_homes` by default, with `discoveryMode` archived and logged
+when provided; compatibility calls can omit it. Mode is a host routing hint
+and provenance marker, not a deterministic measure of search coverage.
+The same supplied data yields identical canonical decisions and report;
+school research policy is unchanged. No access to ChatGPT hidden search
+output or guaranteed verbatim final host narrative. Live host routing and
+latency need paired testing, including coverage and report delivery.
