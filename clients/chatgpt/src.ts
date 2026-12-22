@@ -13,6 +13,8 @@ import { dwellingDescription, type dwellingContext } from "../../packages/applic
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
 import { buildBrowseSections, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
 
+declare const __HOMELENS_WIDGET_VERSION__:string;
+
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
 type SearchState = { transaction: "buy" | "rent" | "both"; city: string; criteria: Criterion[] };
@@ -1297,7 +1299,7 @@ function renderRanking(): void {
   research.addEventListener("toggle", () => { researchExpanded = research.open; });
   const researchSummary = element("summary", "research-hub-title");
   const researchHeading = element("div", "research-hub-heading");
-  researchHeading.append(element("strong", "", "Developer diagnostics"));
+  researchHeading.append(element("strong", "", "Developer diagnostics"),element("span","helper","Widget "+__HOMELENS_WIDGET_VERSION__));
   researchSummary.append(researchHeading);
   const researchStats = element("div", "research-hub-stats");
   researchStats.append(element("span", "research-stat",
@@ -1782,7 +1784,7 @@ function render(result: ToolResult): void {
   }
   // No legacy criteria-only preview contract is accepted. A plain search
   // must arrive through sourced workspace tools, never an empty preview.
-  updateStatus("No sourced property data was returned. Try an authorized HomeLens search.", true);
+  throw new Error("Unsupported HomeLens widget response");
 }
 $<HTMLButtonElement>("#refresh-results").addEventListener("click", () => void refreshSavedResults());
 document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
@@ -1807,7 +1809,7 @@ newForm.addEventListener("submit", event => {
   search.criteria.push({ id: "custom-" + String(Date.now()) + "-" + String(search.criteria.length), title, target, importance, sourceSupport: "unknown" });
   newForm.reset(); newForm.hidden = true; renderCriteria();
 });
-const app = new App({ name: "HomeLens", version: "0.2.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+const app = new App({ name: "HomeLens", version: __HOMELENS_WIDGET_VERSION__ }, { availableDisplayModes: ["inline", "fullscreen"] });
 
 /** Respect host-provided typography, colors, appearance, and display modes.
  * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
@@ -1893,6 +1895,7 @@ app.ontoolresult = value => {
   try{render(result);clearLoadingTimer();}
   catch{clearLoadingTimer();document.body.classList.remove("workspace-ready","saved-comparison-mode");loadingStatus("HomeLens could not display the results. Reopen the saved workspace in ChatGPT.");}
 };
+document.querySelector("#workspace-loading-help")?.append(" · Widget "+__HOMELENS_WIDGET_VERSION__);
 startLoadingTimer();
 renderCriteria();
 app.connect(undefined,{timeout:10000}).then(() => {
