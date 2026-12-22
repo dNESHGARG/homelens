@@ -258,3 +258,15 @@ offline preview generated, 26/26 facts preserved and comparison integrity
 passed. Local browser launch unavailable (Chromium executable absent);
 actual visual/host acceptance remains pending. No live provider requests.
 Next photo (#82), interactive map (#83), then hosted deployment; #85 open.
+
+## HL-037 interactive map (2026-12-22 PT)
+#89 photo infrastructure stays open; actual licensed image feed unavailable.
+New branch from develop #88: hl037-interactive-map, version 0.2.68. #83
+candidate: actual USGS raster basemap with Web Mercator price markers,
+fit/pan/zoom, per-card focus/host openLink, canonical filters/favorites and
+bounded explicit Census address-range estimates (no discovery or workspace
+mutation). 332 tests pass, widget build + plugin package pass, 14/14 facts
+preserved in synthetic three-property map replay. MCP resource CSP read verified.
+Chromium executable is absent here; actual host tile/geocoder requests and
+visual acceptance not verified. #82 photo feed and #83 live host are still
+release blockers; #87 and #89 are unmerged.
