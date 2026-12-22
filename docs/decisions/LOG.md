@@ -360,3 +360,13 @@ The 2026-12-22 owner report had raw `Schools` observations with explicit name, r
 
 ### Session-only favorites (0.2.60, #78)
 Use the existing generic revisioned WorkspaceRepository rather than adding a second store. Store only canonical IDs within the search workspace, apply explicit set membership with CAS, and project against current identities. No authentication, external database or new provider calls in this release. Document a durable adapter and licensing/privacy gates in docs/architecture/FAVORITES.md.
+
+### Property-centric school presentation (0.2.66, #84)
+Keep school research as revisioned canonical evidence, not another UI store.
+Build a card-local view keyed by property ID, distinguish listing reports
+and nearby alternatives including low/unknown and conflicting observations,
+and retain grade-specific comparisons and all school sources in disclosures.
+Use the existing batch tool and preserve the original report. The discovery
+mode experiment #87 remains unmerged: this version branches from 0.2.64
+develop; 0.2.65 identifies the separate experiment. No imagery or map
+provider changes in this slice.

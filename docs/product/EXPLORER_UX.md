@@ -60,3 +60,20 @@ historical-only filter displays only that row. Pending and availability-unclear
 homes remain distinct. Canonical decision groups and counts stay separate;
 the complete comparison keeps sold and off-market sections after other saved
 groups. Reordering never changes ranking eligibility or triggers discovery.
+
+### Property-first school and location cards (HL-035 / #84)
+Every displayed property card owns its school content, matched by exact
+canonical property ID. Show concise reported feature details, locality,
+available city-reference proximity (never commute time), and compact school
+highlights by grade. An 8/10 (or the configured lookup trigger) nearby
+alternative may supplement a weaker listing-reported school; it does not
+replace that school's rating or establish assignment. Do not highlight
+ambiguous or incompatible-scale ratings. K–12 details, complete listing
+observations, independent lookup outcomes and linked sources stay within
+the same card. Where structured school research is absent, raw source
+school observations remain separate and expandable. One bounded workspace
+batch action remains for checking additional saved homes; it never starts
+another property search. Filters and favorites render only their cards,
+without a detached school result list. No new school/provider calls on
+expansion, no ranking or eligibility changes, and exact reports unchanged.
+Actual photos and basemap work remain separate (#82, #83).
