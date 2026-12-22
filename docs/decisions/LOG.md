@@ -370,3 +370,6 @@ Use the existing batch tool and preserve the original report. The discovery
 mode experiment #87 remains unmerged: this version branches from 0.2.64
 develop; 0.2.65 identifies the separate experiment. No imagery or map
 provider changes in this slice.
+
+### Authorized property gallery candidate (0.2.67, #82)
+Extend the existing optional single-photo handoff additively with a bounded gallery. Retain rights metadata, reject conflicting revisions, permit only operator-approved HTTPS resource origins, and fail to source links on errors or unknown rights. Do not add discovery calls, scrape listings, proxy images, or assume listing-site redistribution rights. This implements gallery infrastructure, not a licensed photo supply.
