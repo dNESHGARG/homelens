@@ -247,3 +247,14 @@ assignment, miles and rating; all bypassed the earlier parser. Recognize
 this explicit format, preserve raw facts and suppress only covered grade
 lookups. Reject malformed/multiple-school rows. No provider or ranking
 change. Live conversational rendering remains host-controlled.
+
+## HL-035 property-centric cards (2026-12-22 PT)
+Owner asked to retain existing architecture and defer PR #87 (0.2.65).
+Branch hl035-property-cards from develop after #86 (0.2.64), version 0.2.66.
+#84 candidate: card-local K–12 summaries and full school evidence, reported
+feature and location sections, batch school action retained, exact ID
+association, and refined card typography. 328 tests pass; synthetic
+offline preview generated, 26/26 facts preserved and comparison integrity
+passed. Local browser launch unavailable (Chromium executable absent);
+actual visual/host acceptance remains pending. No live provider requests.
+Next photo (#82), interactive map (#83), then hosted deployment; #85 open.
