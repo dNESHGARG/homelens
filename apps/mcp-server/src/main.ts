@@ -1,3 +1,5 @@
+import {createMapLocator} from "./map-locator.ts";
+import {createCensusGeocoder} from "../../../packages/providers/src/census-geocoder.ts";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { ErrorRequestHandler, Request, Response } from "express";
@@ -39,8 +41,9 @@ if (publicDemo) {
 const schoolEnrichment=createSchoolEnrichment(process.env.HOMELENS_PUBLIC_SCHOOLS==="off"
   ?async task=>({propertyId:task.propertyId,outcome:"source-inaccessible",schools:[],checkedAt:new Date().toISOString(),note:"Public school lookup disabled by server configuration."})
   :createPublicSchoolProvider(fetch,()=>new Date().toISOString(),loadCaliforniaAcademics(process.env.HOMELENS_CA_ACADEMICS_PATH||".homelens-data/ca-school-academics.json")));
+const mapLocator=createMapLocator(process.env.HOMELENS_PUBLIC_MAPS==="off"?[]:[createCensusGeocoder()]);
 app.all("/mcp", async (req: Request, res: Response) => {
-  const server = createHomeLensServer(schoolEnrichment);
+  const server = createHomeLensServer(schoolEnrichment,mapLocator);
   const transport = new NodeStreamableHTTPServerTransport({
     sessionIdGenerator: undefined
   });
