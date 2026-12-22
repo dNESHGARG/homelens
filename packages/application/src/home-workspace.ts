@@ -382,7 +382,7 @@ export function submitHomeSearch(raw: z.input<typeof submitHomeSearchInputSchema
 /** Default entry: caller reports facts, HomeLens constructs canonical claims.
  * No independent discovery ledger is invented from the received packet. */
 export function submitDiscoveredHomes(raw:z.input<typeof lightweightSearchInputSchema>,submitted:unknown=raw){
-  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,discoveryLimitation,skipSchoolResearch:_skip,...batch}=lightweightSearchInputSchema.parse(raw);
+  const {criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,discoveryLimitation,skipSchoolResearch:_skip,presentation:_presentation,...batch}=lightweightSearchInputSchema.parse(raw);
   const normalized=normalizeLightweightBatch(batch);
   return submitHomeSearch({criteria,reviewedAt,transactionIntent,transactionIntentConfirmedByUser,discoveryAudit,chatgptResponse,...normalized,
     discoveryLimitation:discoveryLimitation??"Lightweight discovery; only supplied records and observations are known."},{tool:"submit_discovered_homes",arguments:submitted});
