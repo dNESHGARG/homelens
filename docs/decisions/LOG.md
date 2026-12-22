@@ -383,3 +383,9 @@ no authorized listing-photo supply has been verified.
 
 ### Map interaction refinement (0.2.69, #83)
 Live host screenshot verifies tiles and nine mapped addresses, not successful navigation. Use one relocatable map panel: initial dock above galleries, inline beside clicked card, explicit return to dock. Marker/address list selection updates preview instead of attempting host scroll. Preview uses existing card facts and the same canonical ID. Reset/expand and theme-aware tile styling remain provider-independent; no changes to ranking, geocoding or persistence. Photo receipt diagnostics distinguish listing page from authorized direct image URL; no unauthorized scraping/proxy added. Simulated interaction tests pass; live host acceptance remains pending.
+
+### Shared control polish (0.2.70, #83)
+Use coherent sizing families and equal segments rather than making unrelated
+actions the same width. Vertically center disclosure labels while retaining
+left alignment, native semantics and wrapping. No functional ranking, data
+or map provider changes. Verify actual embedded light/dark and mobile layout.

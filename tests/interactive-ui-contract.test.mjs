@@ -189,3 +189,13 @@ test("card map opens adjacent to the tapped action; marker selection has a visib
   assert.match(src,/preview\.hidden=false/);
   assert.doesNotMatch(src,/geography\.scrollIntoView/);
 });
+
+test("control size families, equal transaction segments and visible centered disclosure controls",()=>{
+  assert.match(css,/--control-height:44px/);
+  assert.match(css,/--control-compact-height:36px/);
+  assert.match(css,/button:not\(\[hidden\]\),\.consumer-card-actions a\{\s*display:inline-flex;align-items:center;justify-content:center/);
+  assert.match(css,/\.mode\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css,/details>summary\{\s*display:flex;align-items:center;justify-content:flex-start/);
+  assert.match(css,/\[hidden\]\{display:none!important\}/);
+  assert.match(css,/details\[open\]>summary::before/);
+});

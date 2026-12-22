@@ -94,3 +94,12 @@ tile requests convey the current geographic viewport to USGS. Disable Census
 with HOMELENS_PUBLIC_MAPS=off. Basemap failure retains pins and the host-mediated
 Google Maps address link (no inferred travel times). No external requests in
 offline preview; synthetic map fixture exercises selection with tiles blocked.
+
+### Shared control polish
+Use equal-width transaction segments and match tabs, centered labels, consistent
+44px standard action and 36px compact control height families (small map
+navigation is an exception), aligned icon buttons, and vertically centered
+left-aligned disclosure labels with consistent chevrons. Preserve native
+details semantics, keyboard focus, disabled/hidden states and wrapping in
+narrow hosts. Do not force equal widths on unrelated actions with long labels.
+Actual light/dark host and narrow-width visual QA remains required.
