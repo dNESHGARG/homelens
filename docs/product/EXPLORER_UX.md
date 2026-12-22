@@ -81,7 +81,7 @@ Actual photos and basemap work remain separate (#82, #83).
 ### Interactive inventory map (#83)
 Open the map from the property card or inventory map disclosure; it shows only
 properties in the current filtered view, including Favorites. Select a marker
-or its address to focus the same saved card. Fit, zoom, pan, and price labels
+or its address to reveal an inline property preview (address, available price/facts and source link), without forcing a scroll away. The inventory map docks above the galleries; card Map actions move the same panel directly beneath that card’s actions. Return to inventory map restores the dock. Horizontal address cards, reset, expand, zoom, pan, and price labels
 are client-side. The map uses USGS National Map public-domain topographic tiles
 with attribution (https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map).
 No forced new search. Exact source-reported points take precedence; conflicting

@@ -563,7 +563,7 @@ function renderRanking(): void {
         img.remove();
         media.querySelector(".photo-attribution")?.remove();
         media.classList.add("property-media-compact");
-        const fallback=element("a","property-photo-placeholder","View property photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
+        const fallback=element("a","property-photo-placeholder","Listing photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
       }, { once: true });
       media.append(img);
       const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
@@ -573,7 +573,7 @@ function renderRanking(): void {
     } else {
       const placeholder = element("div", "property-photo-placeholder");
       // No stock substitutes; the listing source remains reachable.
-      const openSource = element("a", "", "View property photos at source");
+      const openSource = element("a", "", "Listing photos at source");
       openSource.href = result.source.url; openSource.target = "_blank";
       openSource.rel = "noopener noreferrer";
       placeholder.append(openSource);
@@ -1052,7 +1052,7 @@ function renderRanking(): void {
     details.append(body);
     const cardActions=element("div","consumer-card-actions");
     const listing=element("a","consumer-listing-link","View listing");listing.href=result.source.url;listing.target="_blank";listing.rel="noopener noreferrer";cardActions.append(listing);
-    if(property){const mapLink=element("button","location-link","Map");mapLink.type="button";mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
+    if(property){const mapLink=element("button","secondary location-link","Show on map");mapLink.type="button";mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
     const priceNodes=Array.from(content.querySelectorAll(":scope > .property-price"));
     if(priceNodes.length){
       if(result.opportunity?.status==="sold" || result.opportunity?.status==="off-market")
@@ -1099,12 +1099,6 @@ function renderRanking(): void {
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
   if(!visibleResults.length)galleryHost.append(element("p","helper",activePropertyGroup==="favorites"?"No favorites yet. Choose Recommendations and select a heart to save a home.":"No saved properties in this view."));
-  const focusCard=(index:number)=>{
-    const result=visibleResults[index];if(!result)return;
-    const location=cardLocations.get(identity(result));if(!location)return;
-    location.section.scrollIntoView({block:"nearest",behavior:"smooth"});
-    location.scroller.scrollTo({left:location.scroller.scrollLeft+location.card.getBoundingClientRect().left-location.scroller.getBoundingClientRect().left,behavior:"smooth"});
-  };
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
   auditPanel.append(element("summary", "", "Source records found & saved · " +
@@ -1398,6 +1392,8 @@ function renderRanking(): void {
   const payloadText=element("pre","diagnostic-json");
   payload.append(element("p","helper","Exact structured tool response for this saved revision. Includes retained listing records, validation and ranking; original search context and server-only raw excerpts may not be included."),payloadText);
   const snapshot=ranking;
+  const authorizedPhotoCount=ranking.properties.filter(p=>p.photo?.displayAuthorized===true).length;
+  researchContents.append(element("p","helper","Authorized direct photo URLs received: "+authorizedPhotoCount+" of "+ranking.properties.length+" saved listing records. Listing-page links are not direct photo URLs; receipt does not establish host image loading."));
   payload.addEventListener("toggle",()=>{if(payload.open&&!payloadText.textContent)payloadText.textContent=JSON.stringify(snapshot,null,2);});
   researchContents.append(payload);
   const warnings=ranking.handoffWarnings??[];
@@ -1423,6 +1419,8 @@ function renderRanking(): void {
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(visibleResults.length);
   const geography=element("details","location-panel");
+  const mapDock=element("div","map-dock");mapDock.append(geography);
+  const returnMap=element("button","secondary","Return to inventory map");returnMap.type="button";returnMap.hidden=true;
   const currentMapWorkspace=ranking.workspace?.sessionId??"";
   if(mapWorkspaceId!==currentMapWorkspace){mapWorkspaceId=currentMapWorkspace;mapEstimates.clear();mapExpanded=false;}
   geography.open=mapExpanded;
@@ -1459,8 +1457,22 @@ function renderRanking(): void {
   function selectMap(id:string){
     selectedMapId=id;external.hidden=!mapRecords.has(id);externalStatus.hidden=true;
     cardLocations.forEach((location,key)=>location.card.classList.toggle("map-selected",key===id));
+    const result=visibleResults.find(r=>identity(r)===id);
+    const card=cardLocations.get(id)?.card;
+    const property=mapRecords.get(id);
+    if(!result||!property)return;
+    const preview=map.selectionHost;
+    const price=card?.querySelector(".property-price")?.textContent;
+    const facts=card?.querySelector(".consumer-facts")?.textContent;
+    const title=element("strong","map-preview-address",result.decision.property.address);
+    const place=[property.city,property.state].filter(Boolean).join(", ");
+    const link=element("button","secondary","View listing");link.type="button";
+    const feedback=element("p","helper");
+    link.addEventListener("click",async()=>{try{const response=await app.openLink({url:result.source.url});if(response.isError)throw Error("Link unavailable");}catch{feedback.textContent=result.source.url;}});
+    preview.replaceChildren(title,...(place?[element("p","helper",place)]:[]),...(price?[element("strong","map-preview-price",price)]:[]),...(facts?[element("p","",facts)]:[]),link,feedback);
+    preview.hidden=false;
   }
-  const map=renderPropertyMap(mapHost,usgsTopo,id=>{selectMap(id);focusCard(visibleResults.findIndex(r=>identity(r)===id));});
+  const map=renderPropertyMap(mapHost,usgsTopo,selectMap);
   function drawMap(focus?:string){
     const markers:MapMarker[]=visibleResults.flatMap(r=>{
       const id=identity(r),location=known.get(id);
@@ -1502,10 +1514,12 @@ function renderRanking(): void {
   });
   mapLocate.addEventListener("click",()=>void locateMap(selectedMapId));
   geography.addEventListener("toggle",()=>{mapExpanded=geography.open;if(geography.open){map.show();drawMap(selectedMapId);}else map.hide();});
-  geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
+  returnMap.addEventListener("click",()=>{mapDock.append(geography);returnMap.hidden=true;geography.open=true;map.show();drawMap(selectedMapId);map.resetView();});
+  geography.append(mapSummary,returnMap,mapFeedback,mapLocate,external,externalStatus,mapHost);
   openPropertyMap=id=>{
+    const actions=cardLocations.get(id)?.card.querySelector(".consumer-card-actions");
+    if(actions){actions.after(geography);returnMap.hidden=false;}
     selectMap(id);mapExpanded=true;geography.open=true;map.show();drawMap(id);
-    geography.scrollIntoView({block:"start",behavior:"smooth"});
     if(!known.has(id))void locateMap(id);
   };
   drawMap();
@@ -1602,8 +1616,8 @@ function renderRanking(): void {
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
-  results.replaceChildren(heading, decisionNote, filterBar, galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
-    ...(visibleResults.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
+  results.replaceChildren(heading, decisionNote, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
+    ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);
   if(geography.open&&geography.isConnected){map.show();drawMap();}

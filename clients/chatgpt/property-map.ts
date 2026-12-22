@@ -32,7 +32,8 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
   const tileLayer=node("div","real-map-tiles"),pins=node("div","real-map-pins"),status=node("p","real-map-status","");status.setAttribute("role","status");
   const controls=node("div","real-map-controls"),legend=node("div","real-map-legend");
   const attribution=node("p","real-map-attribution",provider.attribution);
-  viewport.append(tileLayer,pins,controls);host.append(viewport,status,attribution,legend);
+  const selectionHost=node("div","real-map-selection");selectionHost.hidden=true;
+  viewport.append(tileLayer,pins,controls);host.append(viewport,status,attribution,selectionHost,legend);
   let markers:MapMarker[]=[],selected:string|undefined,view={x:.5,y:.5,zoom:minZoom},active=false,epoch=0;
   const width=()=>Math.max(1,viewport.clientWidth||320),height=()=>Math.max(1,viewport.clientHeight||280);
   const btn=(label:string,aria:string,action:()=>void)=>{const b=node("button","real-map-action",label);b.type="button";b.setAttribute("aria-label",aria);b.addEventListener("click",action);return b;};
@@ -59,17 +60,20 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
         pins.append(pin);
       }
       const list=btn(m.address+" · "+text,"Show card for "+m.address,()=>{selected=m.id;const p=project(m);view={...p,zoom:view.zoom};draw();onSelect(m.id);});
-      legend.append(list);
+      list.classList.add("real-map-property");list.setAttribute("aria-pressed",String(selected===m.id));legend.append(list);
     }
   }
   const pan=(dx:number,dy:number)=>{const world=TILE*2**view.zoom;view={...view,x:Math.max(0,Math.min(1,view.x+dx/world)),y:Math.max(0,Math.min(1,view.y+dy/world))};draw();};
   const zoom=(delta:number)=>{view.zoom=Math.min(maxZoom,Math.max(minZoom,view.zoom+delta));draw();};
-  controls.append(btn("+","Zoom in",()=>zoom(1)),btn("−","Zoom out",()=>zoom(-1)),btn("←","Pan west",()=>pan(-100,0)),btn("→","Pan east",()=>pan(100,0)),btn("↑","Pan north",()=>pan(0,-100)),btn("↓","Pan south",()=>pan(0,100)),btn("Fit","Fit all properties",()=>{view=fitMap(markers,width(),height());draw();}));
+  controls.append(btn("+","Zoom in",()=>zoom(1)),btn("−","Zoom out",()=>zoom(-1)),btn("←","Pan west",()=>pan(-100,0)),btn("→","Pan east",()=>pan(100,0)),btn("↑","Pan north",()=>pan(0,-100)),btn("↓","Pan south",()=>pan(0,100)),btn("Reset view","Fit all properties",()=>{view=fitMap(markers,width(),height());draw();}));
+  const expand=btn("Expand map","Expand map",()=>{const expanded=viewport.classList.toggle("expanded");expand.textContent=expanded?"Reduce map":"Expand map";expand.setAttribute("aria-label",expand.textContent);expand.setAttribute("aria-pressed",String(expanded));draw();});expand.setAttribute("aria-pressed","false");controls.append(expand);
   let drag:{x:number;y:number}|undefined;
   viewport.addEventListener("pointerdown",e=>{if(e.target instanceof HTMLElement&&e.target.closest("button"))return;drag={x:e.clientX,y:e.clientY};viewport.setPointerCapture(e.pointerId);});
   viewport.addEventListener("pointerup",e=>{if(!drag)return;const start=drag;drag=undefined;pan(start.x-e.clientX,start.y-e.clientY);});
   viewport.addEventListener("pointercancel",()=>{drag=undefined;});
   return {
+    selectionHost,
+    resetView(){view=fitMap(markers,width(),height());draw();},
     update(items:readonly MapMarker[],focus?:string){
       markers=items.filter(mapPointValid);selected=focus;
       const point=markers.find(p=>p.id===focus);

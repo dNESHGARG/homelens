@@ -270,3 +270,6 @@ preserved in synthetic three-property map replay. MCP resource CSP read verified
 Chromium executable is absent here; actual host tile/geocoder requests and
 visual acceptance not verified. #82 photo feed and #83 live host are still
 release blockers; #87 and #89 are unmerged.
+
+### 0.2.69 user-feedback follow-up
+Owner's 0.2.68 screenshots establish live USGS tiles and 9/10 mapped saved addresses. Card Map selection was not visibly navigable in the host; moved the single map inline after the selected card's actions, with a top inventory dock, inline selected-property preview, horizontal address cards, Reset view and Expand map, and no host scroll dependency. Retained favorite filtering and source/estimate distinctions. Added authorized direct photo receipt count to diagnostics: supplied comparison contains listing-page URLs, not direct photos; report alone does not establish original payload image metadata. PR #89 remains separate. Local typecheck, 334 tests (including simulated marker/legend interactions), widget build and package pass; actual host retest pending. No new property search or provider request during this follow-up.

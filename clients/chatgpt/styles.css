@@ -628,3 +628,17 @@ body.saved-comparison-mode #saved-comparison{display:block;padding:12px}
 .real-map-marker.selected{background:#b04c1e;z-index:2;outline:2px solid #b04c1e}
 .real-map-legend{display:grid;gap:5px;max-height:150px;overflow:auto}.real-map-legend .real-map-action{text-align:left;background:var(--panel);color:var(--ink);box-shadow:none}
 .real-map-attribution,.real-map-status{font-size:11px;color:var(--muted);margin:5px 0}.property-card.map-selected{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* One map can be opened in the tapped card, or docked above the inventory. */
+.consumer-card-actions .location-link{flex:none;margin:0;padding:10px 14px;text-decoration:none;border-radius:10px;min-height:40px}
+.property-card .location-panel{padding:10px;margin:10px 0;min-width:0}
+.real-map-viewport.expanded{height: min(560px, 75vh);min-height:380px}
+.real-map-legend{display:flex;overflow-x:auto;overflow-y:hidden;gap:8px;max-height:none;padding:5px 1px;scroll-snap-type:x proximity}
+.real-map-legend .real-map-property{flex:0 0 155px;white-space:normal;min-height:54px;scroll-snap-align:start;border-radius:10px}
+.real-map-property[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:-2px}
+.real-map-selection{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;background:var(--panel);overflow-wrap:anywhere}
+.real-map-selection[hidden]{display:none}
+.real-map-selection p{margin:4px 0}
+.map-preview-address,.map-preview-price{display:block;font-size:14px}
+.real-map-selection button{margin-top:6px}
+@media(prefers-color-scheme:dark){.real-map-tiles{filter:grayscale(.7) invert(.86) hue-rotate(180deg) contrast(.92)}}

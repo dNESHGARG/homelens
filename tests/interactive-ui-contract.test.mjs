@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -137,7 +137,7 @@ test("explorer preserves all groups and evidence while minimizing technical surf
 });
 
 test("live explorer hides empty geography and inactive sort, removes empty-state width constraints",()=>{
- assert.match(src,/\.\.\.\(visibleResults\.length\?\[geography\]:\[\]\)/);
+ assert.match(src,/\.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\)/);
  assert.match(src,/\.\.\.\(recommended\.length\?\[sortControls\]:\[\]\)/);
  assert.match(src,/results\.classList\.remove\("empty"\)/);
  assert.match(css,/#results\.ranked-explorer p\{max-width:none;text-align:left\}/);
@@ -179,4 +179,13 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.match(src,/Could not load the saved HomeLens workspace/);
   assert.match(src,/workspace-retry.*loadSavedWidget/);
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
+});
+
+test("card map opens adjacent to the tapped action; marker selection has a visible property preview",()=>{
+  assert.match(src,/actions\.after\(geography\)/);
+  assert.match(src,/mapDock\.append\(geography\)/);
+  assert.match(src,/renderPropertyMap\(mapHost,usgsTopo,selectMap\)/);
+  assert.match(src,/preview\.replaceChildren\(title/);
+  assert.match(src,/preview\.hidden=false/);
+  assert.doesNotMatch(src,/geography\.scrollIntoView/);
 });

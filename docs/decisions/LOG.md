@@ -380,3 +380,6 @@ are not averaged. Use MCP Apps openLink for a selected address; show the URL
 if host declines. No paid provider or key; actual host tile and geocoder
 availability must be tested. The photo gallery (#89) remains unmerged because
 no authorized listing-photo supply has been verified.
+
+### Map interaction refinement (0.2.69, #83)
+Live host screenshot verifies tiles and nine mapped addresses, not successful navigation. Use one relocatable map panel: initial dock above galleries, inline beside clicked card, explicit return to dock. Marker/address list selection updates preview instead of attempting host scroll. Preview uses existing card facts and the same canonical ID. Reset/expand and theme-aware tile styling remain provider-independent; no changes to ranking, geocoding or persistence. Photo receipt diagnostics distinguish listing page from authorized direct image URL; no unauthorized scraping/proxy added. Simulated interaction tests pass; live host acceptance remains pending.
