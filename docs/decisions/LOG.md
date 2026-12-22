@@ -370,3 +370,13 @@ Use the existing batch tool and preserve the original report. The discovery
 mode experiment #87 remains unmerged: this version branches from 0.2.64
 develop; 0.2.65 identifies the separate experiment. No imagery or map
 provider changes in this slice.
+
+### Interactive map candidate (0.2.68, #83)
+USGS National Map public-domain Web Mercator topo tiles; Census exact-address
+range-estimate adapter reused from schools. Explicit map lookup, bounded
+session-scoped cache and no workspace mutation or discovery; use canonical
+property IDs. Existing source points take priority and conflicting observations
+are not averaged. Use MCP Apps openLink for a selected address; show the URL
+if host declines. No paid provider or key; actual host tile and geocoder
+availability must be tested. The photo gallery (#89) remains unmerged because
+no authorized listing-photo supply has been verified.
