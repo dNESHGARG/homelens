@@ -16,7 +16,8 @@
     "preview:offline": "npm run build:widget && node --experimental-strip-types scripts/preview-offline.mjs",
     "smoke:rentcast": "node --env-file=.env --import tsx scripts/smoke-rentcast-properties.ts",
     "schools:prepare-ca": "node --experimental-strip-types scripts/prepare-ca-schools.mjs",
-    "package:plugin": "node scripts/package-plugin.mjs"
+    "package:plugin": "node scripts/package-plugin.mjs",
+    "smoke:hosted": "node scripts/smoke-hosted.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.0",
