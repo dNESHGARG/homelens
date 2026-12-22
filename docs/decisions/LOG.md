@@ -314,3 +314,11 @@ independent findings separate, expose failure and uninvestigated states,
 and show at most five property rows in the first MCP text block with
 full details in the saved report and widget. No new providers, fees,
 ranking rules or permission bypasses; host can still omit text in its reply.
+
+### Compound school fact regression (0.2.56, #71 / PR #75)
+A live report contained 40 generic "School" facts with explicit bullet
+delimiters; none reached listing-school normalization in 0.2.55. Parse
+this bounded format independently of listing publisher, preserve the raw
+source observation, and reject malformed or ambiguous records rather
+than guessing. Explicitly elementary K–6 does not suppress middle-school
+research. Keep listing rating distinct from independent academic measures.

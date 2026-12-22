@@ -253,3 +253,8 @@ only with an unambiguous school in the same source snapshot. Label reported
 assignment, rating scales and distance methods; unknown, not checked,
 unavailable and no findings are distinct. CDE proficiency measures are
 not 1–10 ratings. No change to home ranking or enrollment claims.
+
+Recognize explicit single-school bullet-delimited observations (including
+generic School labels). Keep the source rating, reported distance,
+assignment and grade span linked to that school, without inferring
+attendance eligibility; malformed rows remain unverified raw facts.

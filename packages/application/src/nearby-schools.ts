@@ -56,7 +56,7 @@ function triggerRating(criteria:SourcedRankingInput["criteria"]){
   const explicit=[...schoolText.matchAll(/\b(10|[0-9](?:\.\d+)?)\s*(?:\/\s*10|\+\s*(?:rating|rated))/gi)].map(m=>Number(m[1]));
   return Math.max(SCHOOL_LOOKUP_RATING,...explicit);
 }
-const nameLabels=new Set(["assignedelementaryschool","assignedmiddleschool","assignedhighschool","assignedschool","elementaryschool","middleschool","highschool","nearbyschool","nearbyelementary","nearbyelementaryschool","schoolname","schoolassignment"]);
+const nameLabels=new Set(["school","assignedelementaryschool","assignedmiddleschool","assignedhighschool","assignedschool","elementaryschool","middleschool","highschool","nearbyschool","nearbyelementary","nearbyelementaryschool","schoolname","schoolassignment"]);
 const ratingLabels=new Set(["schoolrating","greatschoolsrating","greatschools","elementaryschoolrating","middleschoolrating","highschoolrating"]);
 /** School evidence stays source-linked; never associate a free-standing rating
  * with one of several school names. Combined rows carry their own rating. */
@@ -78,6 +78,31 @@ function schoolLevels(labelText:string,value:string):SchoolLevel[]{
   return [];
 }
 type ListingSchool={name:string,levels:SchoolLevel[],grades?:string,rating:number|null,distanceMiles:number|null,reportedText:string,source:Observation["source"],ratingSource?:Observation["source"],ratingLabel?:string,assignmentReported?:boolean,ambiguousDetails?:boolean,detailEvidence?:Observation[]};
+/** Explicit delimiter-separated school rows are one source observation,
+ * not an arbitrary prose match. Reject ambiguous or multi-school records.
+ * A missing rating stays unknown rather than inventing a score. */
+function bulletSchoolEvidence(entry:Observation,value:string):ListingSchool|null{
+  const [name,...fields]=value.split("•").map(v=>v.trim());
+  if(!name||!fields.length||fields.some(v=>!v))return null;
+  const grades=fields.filter(f=>/^(?:(?:Public|Private|Charter)\s+|Grades?\s*:\s*)?(?:PK|TK|KG|K|0?[1-9]|1[0-2])\s*[-–]\s*(?:KG|K|0?[1-9]|1[0-2])$/i.test(f));
+  const ratings=fields.filter(f=>/^(?:10|[0-9](?:\.\d+)?)\s*\/\s*10$/.test(f));
+  const distances=fields.filter(f=>/^\d+(?:\.\d+)?\s*(?:mi|miles)$/i.test(f));
+  const assignments=fields.filter(f=>/^(?:Assigned|Nearby)$/i.test(f));
+  if(grades.length!==1||ratings.length>1||distances.length>1||assignments.length>1||
+    grades.length+ratings.length+distances.length+assignments.length!==fields.length)return null;
+  const span=gradeSpan(grades[0]!);
+  if(!span?.levels.length)return null;
+  const named=schoolLevels(entry.label,name);
+  if(named.length&&!named.some(l=>span.levels.includes(l)))return null;
+  // An explicitly elementary K–6 school is not a substitute for a middle
+  // school covering grades 6–8. K–8 schools can cover both groups.
+  const levels=named.includes("elementary")&&/^(?:PK|TK|KG|K)–0?6$/.test(span.grades)?["elementary" as const]:span.levels;
+  const rating=ratings.length?Number(ratings[0]!.split("/")[0]):null;
+  const distanceMiles=distances.length?Number.parseFloat(distances[0]!):null;
+  return {name,levels,grades:span.grades,rating,distanceMiles,reportedText:value,source:entry.source,
+    ...(rating!==null?{ratingSource:entry.source,ratingLabel:"Listing-reported rating"}:{}),
+    ...(/^assigned/.test(label(entry.label))||assignments.some(f=>/^assigned$/i.test(f))?{assignmentReported:true}:{})};
+}
 function listingSchoolEvidence(claims:readonly Observation[]):ListingSchool[]{
   const snapshots=new Map<string,Observation[]>();
   for(const o of claims){
@@ -90,7 +115,16 @@ function listingSchoolEvidence(claims:readonly Observation[]):ListingSchool[]{
     const ratingRows=obs.filter(o=>ratingLabels.has(label(o.label)));
     for(const entry of names){
       if(entry.qualifier!=="reported"||typeof entry.value!=="string")continue;
-      const value=entry.value.trim(),namedLevels=schoolLevels(entry.label,value);
+      const value=entry.value.trim();
+      if(value.includes("•")){
+        const school=bulletSchoolEvidence(entry,value);
+        if(school)evidence.push(school);
+        continue;
+      }
+      // A generic School label can be free-form. Without an explicit
+      // delimited structure, preserve it as context; do not link details.
+      if(label(entry.label)==="school")continue;
+      const namedLevels=schoolLevels(entry.label,value);
       // Only associate a separate school detail with a unique name in the
       // identical source snapshot. Conflicting/ambiguous rows stay raw.
       const details=names.length===1?obs.filter(o=>detailLabels.has(label(o.label))):[];

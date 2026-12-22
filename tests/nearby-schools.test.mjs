@@ -169,3 +169,29 @@ test("canonical comparison leads tool text and report with per-grade independent
  assert.deepEqual(read.structuredContent.schoolResearch.comparison,rows);
  assert.ok(saved.content[0].text.indexOf("## School comparison (K–12)")<saved.content[0].text.indexOf("Independent nearby-school lookup findings"));
 }));
+
+test("live-captured School bullet format preserves grade, rating and distance and suppresses only covered grade research",async()=>withClient(async(call)=>{
+ const bullet=(name,grades,rating,distance="0.4mi")=>({label:"School",value:name+" • Public "+grades+" • Assigned • "+distance+" • "+rating});
+ const rows=[
+  bullet("Fixture Elementary School","K-5","10/10","0.6mi"),
+  bullet("Fixture Academy TK-8","K-8","4/10","2.0mi"),
+  bullet("Fixture Elementary School","K-6","9/10"),
+  bullet("Fixture Academy TK-8","K-8","8/10"),
+  bullet("Fixture Elementary School","K-5","11/10"),
+  bullet("Fixture Elementary School","K-5","9/10","4.0mi"),
+  {...bullet("Fixture Elementary School","K-5","9/10"),value:"Fixture Elementary School • Public K-5 • Assigned • 0.4mi • 9/10 • Other School"},
+ ];
+ const input={criteria:[must,schoolCriterion],listings:rows.map((r,i)=>make(i,[r])),reviewedAt:time};
+ const s=await call("submit_discovered_homes",input);
+ const p=s.schoolResearch, row=i=>p.listingSchools.find(r=>r.address.includes((100+i)+" Fixture"));
+ assert.deepEqual(row(0).schools.map(s=>[s.name,s.grades,s.rating,s.distanceMiles,s.assignmentReported]),[["Fixture Elementary School","K–5",10,0.6,true]]);
+ assert.deepEqual(row(0).remainingLevels,["middle","high"]);
+ assert.deepEqual(row(1).schools[0].levels,["elementary","middle"]);
+ assert.deepEqual(row(1).remainingLevels,["elementary","middle","high"]);
+ assert.deepEqual(row(2).remainingLevels,["middle","high"]);
+ assert.deepEqual(row(3).remainingLevels,["high"]);
+ for(const i of [4,5,6])assert.deepEqual(row(i).remainingLevels,["elementary","middle","high"]);
+ const report=await call("get_home_comparison",{sessionId:s.workspace.sessionId,expectedRevision:1});
+ assert.match(report.markdown,/Fixture Elementary School · Assigned \(reported\) · Grades K–5 · 10\/10 · 0.6 mi \(reported\)/);
+ assert.deepEqual((await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1})).archive[0].arguments,input);
+}));

@@ -141,3 +141,9 @@ The compact display picks the first retained listing report and first
 provider-ranked independent finding per group, not a new school-quality rank.
 Missing ratings and distance remain unknown; CDE DFP is separate. Full report,
 widget and bounded conversational text derive from the same rows.
+
+Generic School labels also support single-school bullet-delimited records
+with explicit grade span, optional assignment, numeric miles and 1–10
+rating. Reject ambiguous fields or multiple schools; retain original value
+and source. A named elementary K–6 school does not establish middle-school
+coverage. Other generic school prose is retained as context only.

@@ -240,3 +240,10 @@ shared across first MCP text, revision-bound report and widget; normalize
 single-school split grade/distance observations within exact source snapshot.
 Explicit rating/distance and academic measures remain separate from enrollment,
 home criteria and ranking. No additional network calls. Host smoke test pending.
+
+#71 / PR #75 live-format regression (0.2.56): owner report revision 2
+retained 40 generic School rows with bullet-separated name, grades,
+assignment, miles and rating; all bypassed the earlier parser. Recognize
+this explicit format, preserve raw facts and suppress only covered grade
+lookups. Reject malformed/multiple-school rows. No provider or ranking
+change. Live conversational rendering remains host-controlled.
