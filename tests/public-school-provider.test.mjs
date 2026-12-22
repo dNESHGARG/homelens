@@ -61,3 +61,10 @@ test("California academic data joins only exact unambiguous school IDs and all-s
  assert.deepEqual(results.schools[0].academicPerformance.map(m=>m.pointsFromProficiency),[32,18]);
  assert.equal(results.schools[2].academicPerformance.length,1);
 });
+
+test("general nearby lookup omits explicitly named home-study and special-purpose programs",async()=>{
+ const named=(id,name)=>{const f=feature(id);f.attributes.SCH_NAME=name;return f;};
+ const provider=createPublicSchoolProvider(async()=>json({features:[named("home","Fixture Independent Home Study"),named("court","Fixture Juvenile Court School"),named("special","Fixture Special Education"),named("ordinary","Fixture Elementary")]}),()=>time);
+ const r=await provider({...task,propertyPoint:{kind:"saved-listing",source,latitude:37,longitude:-122}});
+ assert.equal(r.outcome,"found");assert.deepEqual(r.schools.map(s=>s.name),["Fixture Elementary"]);
+});

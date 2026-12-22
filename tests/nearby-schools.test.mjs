@@ -195,3 +195,24 @@ test("live-captured School bullet format preserves grade, rating and distance an
  assert.match(report.markdown,/Fixture Elementary School · Assigned \(reported\) · Grades K–5 · 10\/10 · 0.6 mi \(reported\)/);
  assert.deepEqual((await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1})).archive[0].arguments,input);
 }));
+
+test("compact Schools observations retain individually linked ratings and skip only highly rated grades",async()=>withClient(async(call)=>{
+ const rows=[
+  "Assigned Ortega Elementary 8/10 0.3 mi and Cabrillo Elementary 7/10 1.1 mi",
+  "Assigned Pleasant Hill Elementary 6/10 0.9 mi",
+  "Fixture Middle School 9/10 1.2 mi",
+  "Assigned Fixture Elementary 9/10 0.5 mi and unknown school",
+  "Assigned Fixture Elementary 11/10 0.5 mi",
+  "Assigned Fixture Elementary and Other Elementary 9/10 0.5 mi",
+ ];
+ const input={criteria:[must,schoolCriterion],listings:rows.map((value,i)=>make(i,[{label:"Schools",value}])),reviewedAt:time};
+ const s=await call("submit_discovered_homes",input),row=i=>s.schoolResearch.listingSchools.find(r=>r.address.includes((100+i)+" Fixture"));
+ assert.deepEqual(row(0).schools.map(x=>[x.name,x.rating,x.distanceMiles,x.assignmentReported??false]),[["Ortega Elementary",8,0.3,true],["Cabrillo Elementary",7,1.1,false]]);
+ assert.deepEqual(row(0).remainingLevels,["middle","high"]);
+ assert.deepEqual(row(1).remainingLevels,["elementary","middle","high"]);
+ assert.deepEqual(row(2).remainingLevels,["elementary","high"]);
+ for(const i of [3,4,5])assert.equal(row(i).schools.length,0);
+ const report=await call("get_home_comparison",{sessionId:s.workspace.sessionId,expectedRevision:1});
+ assert.match(report.markdown,/Ortega Elementary · Assigned \(reported\) · 8\/10 · 0.3 mi \(reported\)/);
+ assert.deepEqual((await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1})).archive[0].arguments,input);
+}));
