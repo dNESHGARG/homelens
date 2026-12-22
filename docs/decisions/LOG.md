@@ -322,3 +322,12 @@ this bounded format independently of listing publisher, preserve the raw
 source observation, and reject malformed or ambiguous records rather
 than guessing. Explicitly elementary K–6 does not suppress middle-school
 research. Keep listing rating distinct from independent academic measures.
+
+### Hosted release smoke gate (#2 / #9)
+Verify the approved deployed commit, not merely health or the plugin version.
+Use a read-only MCP client with the actual endpoint, checking initialize,
+runtime identity, tool discovery and static widget retrieval. Require an exact
+commit on remote endpoints. This is a transport/resource gate, not proof of
+ChatGPT rendering, host permission behavior, or live discovery quality.
+No deployment, provider calls, user data or CI change. Keep the interactive
+reviewer acceptance test separate.
