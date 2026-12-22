@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { VERSION } from "../apps/mcp-server/src/workspace-receipt.ts";
 import { startHomeWorkspace, getHomeWorkspace, refineHomeWorkspace } from "../packages/application/src/home-workspace.ts";
 
 const timestamp = "2026-12-17T19:00:00.000Z";
@@ -599,7 +600,7 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     assert.equal(byName.has("start_home_workspace"),false);
     assert.equal(byName.has("begin_home_workspace"),false);
     for (const name of ["show_home_workspace"]) {
-      assert.equal(byName.get(name)._meta?.ui?.resourceUri, "ui://homelens/search.html");
+      assert.equal(byName.get(name)._meta?.ui?.resourceUri, "ui://homelens/search-"+VERSION+".html");
     }
     const initialInput = original();
     initialInput.discoveryPasses = [{id:"broad-mcp",kind:"broad",sourceLabel:"Example",
