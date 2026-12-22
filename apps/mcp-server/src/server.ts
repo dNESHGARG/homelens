@@ -1,3 +1,5 @@
+import {MAP_BATCH_LIMIT,USGS_MAP_ORIGIN} from "../../../packages/application/src/map-results.ts";
+import {type MapLocator} from "./map-locator.ts";
 import type { SchoolEnrichment } from "./school-enrichment.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -140,18 +142,19 @@ function widgetRead(result: ReturnType<typeof getHomeWorkspace>) {
 }
 
 /** Create a separate stateless MCP instance for each incoming HTTP request. */
-export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
+export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator): McpServer {
   const server = new McpServer({ name: "homelens", version: VERSION }, { instructions: DEFAULT_DISCOVERY_CONTRACT });
 
+  const resourceMeta={ui:{prefersBorder:false,csp:{resourceDomains:[USGS_MAP_ORIGIN]}}};
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
-    _meta: { ui: { prefersBorder: false } }
+    _meta: resourceMeta
   },
     async () => {
       const html=readFileSync(widgetPath,"utf8");
       if(!html.includes('name="homelens-widget-version" content="'+VERSION+'"'))
         throw new Error("WIDGET_BUILD_MISMATCH: rebuild the HomeLens widget for "+VERSION);
-      return {contents:[{uri:WIDGET_URI,mimeType:RESOURCE_MIME_TYPE,text:html}]};
+      return {contents:[{uri:WIDGET_URI,mimeType:RESOURCE_MIME_TYPE,text:html,_meta:resourceMeta}]};
     });
 
   server.registerResource("saved-home-comparison",new ResourceTemplate(comparisonResourceTemplate,{list:undefined}),
@@ -243,6 +246,21 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
       if(saved.structuredContent.workspace.revision!==input.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace.");
       if(!schools)throw new Error("SCHOOL_PROVIDER_DISABLED: public school lookup is disabled in this runtime.");
       return withWorkspaceReceipt(await schools.run(saved,"requested"),true);
+    }catch(error){return workspaceError(input,error);}
+  });
+
+  server.registerTool("locate_saved_homes",{
+    title:"Locate saved properties on the map",
+    description:"Only on explicit map interaction or request. Locate up to ten saved canonical property IDs using reported points or an address-level estimate. No property discovery, ranking changes or workspace mutation. Never use approximate city centers as property pins.",
+    inputSchema:comparisonInputSchema.extend({propertyIds:z.array(z.string().min(1).max(300)).min(1).max(MAP_BATCH_LIMIT)}).strict(),
+    annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}
+  },async input=>{
+    try{
+      const saved=getHomeWorkspace({sessionId:input.sessionId}).structuredContent;
+      if(saved.workspace.revision!==input.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace.");
+      if(!maps)throw new Error("Map address lookup is disabled in this runtime.");
+      const locations=await maps.locate(saved,input.propertyIds);
+      return {content:[{type:"text" as const,text:"Saved property locations; address estimates are not verified property boundaries."}],structuredContent:{kind:"saved-map-locations",sessionId:input.sessionId,revision:input.expectedRevision,locations}};
     }catch(error){return workspaceError(input,error);}
   });
 
