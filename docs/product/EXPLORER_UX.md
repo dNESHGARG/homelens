@@ -77,3 +77,20 @@ another property search. Filters and favorites render only their cards,
 without a detached school result list. No new school/provider calls on
 expansion, no ranking or eligibility changes, and exact reports unchanged.
 Actual photos and basemap work remain separate (#82, #83).
+
+### Interactive inventory map (#83)
+Open the map from the property card or inventory map disclosure; it shows only
+properties in the current filtered view, including Favorites. Select a marker
+or its address to focus the same saved card. Fit, zoom, pan, and price labels
+are client-side. The map uses USGS National Map public-domain topographic tiles
+with attribution (https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map).
+No forced new search. Exact source-reported points take precedence; conflicting
+points are not displayed, and the optional Census address-range estimates are
+clearly labeled, never city centers. Explicit locate action processes at most
+ten saved IDs per request; session cache and a process-wide 100 lookup/day
+budget limit external requests. Map positions are display-only, not ranking or
+listing evidence. Address lookups may send public listing addresses to Census;
+tile requests convey the current geographic viewport to USGS. Disable Census
+with HOMELENS_PUBLIC_MAPS=off. Basemap failure retains pins and the host-mediated
+Google Maps address link (no inferred travel times). No external requests in
+offline preview; synthetic map fixture exercises selection with tiles blocked.
