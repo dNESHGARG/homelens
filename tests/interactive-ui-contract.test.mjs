@@ -130,7 +130,7 @@ test("explorer preserves all groups and evidence while minimizing technical surf
   assert.match(src,/attributedLocation\(property\.source,property\.dossier\?\.coordinates\)/);
   assert.match(src,/schematic, not a street map/);
   assert.match(src,/locationLookupUrl\(property\.address/);
-  assert.match(src,/property\?\.photo\?\.displayAuthorized === true/);
+  assert.match(src,/renderPropertyPhotos\(property,result.source.url\)/);
   assert.match(css,/#results\.ranked-explorer/);
 });
 
