@@ -24,7 +24,8 @@ function captureInput<T extends z.ZodType>(schema:T):StandardSchemaWithJSON<z.in
       return parsed.success?{value:{input:parsed.data,submitted:structuredClone(value)}}:
         {issues:parsed.error.issues.map(issue=>({message:issue.message,path:issue.path.map(String)}))};}}};
 }
-const WIDGET_URI = "ui://homelens/search.html";
+// A widget protocol change must never reuse the same host-cached asset URI.
+const WIDGET_URI = "ui://homelens/search-"+VERSION+".html";
 const widgetPath = fileURLToPath(new URL("../../../dist/chatgpt/index.html", import.meta.url));
 
 // Explicit evidence handoff: the caller supplies rights-cleared property observations.
@@ -146,13 +147,12 @@ export function createHomeLensServer(schools?:SchoolEnrichment): McpServer {
     mimeType: RESOURCE_MIME_TYPE,
     _meta: { ui: { prefersBorder: false } }
   },
-    async () => ({
-      contents: [{
-        uri: WIDGET_URI,
-        mimeType: RESOURCE_MIME_TYPE,
-        text: readFileSync(widgetPath, "utf8")
-      }]
-    }));
+    async () => {
+      const html=readFileSync(widgetPath,"utf8");
+      if(!html.includes('name="homelens-widget-version" content="'+VERSION+'"'))
+        throw new Error("WIDGET_BUILD_MISMATCH: rebuild the HomeLens widget for "+VERSION);
+      return {contents:[{uri:WIDGET_URI,mimeType:RESOURCE_MIME_TYPE,text:html}]};
+    });
 
   server.registerResource("saved-home-comparison",new ResourceTemplate(comparisonResourceTemplate,{list:undefined}),
     {title:"Complete HomeLens comparison",mimeType:"text/markdown",description:"Read-only current saved revision; requires the unlisted workspace session ID."},
