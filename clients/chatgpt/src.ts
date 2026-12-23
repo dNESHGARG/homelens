@@ -1,3 +1,4 @@
+import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
 import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
 import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
@@ -312,14 +313,17 @@ function evidenceDetails(sources: { provider: string; reference: string; observe
 async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
   if (!ranking || rankingBusy || !connected) return;
   rankingBusy = true;
+  syncFavoriteControls();
   const original = ranking;
   updateStatus("Updating the HomeLens workspace…");
+  $<HTMLSpanElement>("#refresh-status").textContent="Saving filters…";
   try {
     const updates = items.filter(item => original.criteria.find(previous => previous.id === item.id)?.importance !== item.importance);
     const tool = original.workspace
       ? { name: "refine_home_workspace", arguments: {
           sessionId: original.workspace.sessionId,
           expectedRevision: original.workspace.revision,
+          presentation:"widget",
           operations: updates.map(item => ({
             type: "set-importance", criterionId: item.id, importance: item.importance
           }))
@@ -334,15 +338,19 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
     const updated = (output as ToolResult).structuredContent;
     if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
       throw new Error("Unexpected ranking result");
-    ranking = updated;
-    syncDecisionCriteria(updated.criteria);
-    selectMode(updated.transactionIntent ?? "both");
-    showTab("exact");
+    if(original.workspace){
+      classifyWorkspaceRefresh(original.workspace,ranking?.workspace,updated);
+      if(!updated.workspace||updated.workspace.revision<=original.workspace.revision||
+        updates.some(item=>updated.criteria.find(c=>c.id===item.id)?.importance!==item.importance))
+        throw Error("Filter change not confirmed");
+    }
+    render(output as ToolResult);
+    $<HTMLSpanElement>("#refresh-status").textContent="Filters saved.";
     updateStatus("Priorities updated. Source observations are unchanged.");
   } catch {
     updateStatus("Could not update the ranking. Prior results were preserved. Refresh the workspace if it is stale.", true);
-    if (original.workspace) $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
     showTab("exact");
+    if (original.workspace) $<HTMLSpanElement>("#refresh-status").textContent = "Filter save not confirmed. Refresh before retrying.";
   } finally {
     rankingBusy = false;
     syncFavoriteControls();
@@ -373,6 +381,8 @@ function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
     top.append(element("strong", "criterion-title", title));
     const selector = element("select");
     selector.setAttribute("aria-label", title + " importance");
+    selector.dataset.rankedCriterion=criterion.id;
+    selector.disabled=rankingBusy||!connected;
     for (const [value, label] of [["must", "Must have"], ["prefer", "Good to have"], ["open", "Not needed"]]) {
       const option = element("option", "", label); option.value = value;
       option.selected = criterion.importance === value; selector.append(option);
@@ -577,12 +587,15 @@ function updateHeart(heart:HTMLButtonElement,selected:boolean):void{
  * scroll reset, ranking computation or provider call for optimistic feedback. */
 function syncFavoriteControls():void{
   syncPriceControls?.();
+  const refreshButton=document.querySelector<HTMLButtonElement>("#refresh-results");
+  if(refreshButton)refreshButton.disabled=rankingBusy||!connected||!ranking?.workspace;
+  document.querySelectorAll<HTMLSelectElement>("[data-ranked-criterion]").forEach(control=>control.disabled=rankingBusy||!connected);
   const ids=visibleFavoriteIds();
   document.querySelectorAll<HTMLButtonElement>(".property-favorite-button").forEach(heart=>updateHeart(heart,ids.has(heart.dataset.favoriteId??"")));
   const filter=document.querySelector<HTMLButtonElement>(".favorites-filter");
   if(filter)filter.textContent=activePropertyGroup==="favorites"?"Back to recommendations · "+ids.size+" saved":"♥ Favorites · "+ids.size;
   const status=document.querySelector<HTMLElement>(".favorite-status");
-  if(status)status.textContent=favoriteFeedback||"Favorites are saved for this search session only.";
+  if(status)status.textContent=favoriteFeedback;
   $<HTMLElement>("#results").dataset.workspaceRevision=String(ranking?.workspace?.revision??"");
 }
 async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
@@ -768,10 +781,10 @@ function renderRanking(): void {
     card.dataset.propertyId=identity(result);
     const media = element("div", "property-media");
     const photo=photoFor(result);
-    const renderPhotoFallback=(reason:"missing"|"blocked"|"failed")=>{
+    const renderPhotoFallback=(reason:"blocked"|"failed")=>{
       media.replaceChildren();media.classList.add("property-media-compact");
       const placeholder=element("div","property-photo-placeholder");
-      placeholder.append(element("p","helper",reason==="failed"?"Saved photo could not load here.":reason==="blocked"?"Saved photo host is not enabled for this widget.":"No photo supplied for this card."));
+      placeholder.append(element("p","helper",reason==="failed"?"Saved photo could not load here.":"Saved photo host is not enabled for this widget."));
       const openSource=element("a","","View listing photos");openSource.href=photo?.sourceUrl??result.source.url;
       openSource.target="_blank";openSource.rel="noopener noreferrer";placeholder.append(openSource);
       media.append(placeholder);
@@ -785,8 +798,8 @@ function renderRanking(): void {
       const attribution=element("a","photo-attribution","Photo: "+photo.attribution);
       attribution.href=photo.sourceUrl;attribution.target="_blank";attribution.rel="noopener noreferrer";
       media.append(img,attribution);
-    }else renderPhotoFallback(blocked?"blocked":"missing");
-    card.append(media);
+    }else if(blocked)renderPhotoFallback("blocked");
+    if(photo)card.append(media);
     const content = element("div", "property-card-content");
     const technical = element("div", "property-technical");
 
@@ -838,7 +851,8 @@ function renderRanking(): void {
     if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))technical.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
     
-    if (!result.opportunity || transactionKind==="unknown") content.append(element("p", "property-market", transactionLabel));
+    if (!result.opportunity) content.append(element("p", "property-market", transactionLabel));
+    else if(transactionKind==="unknown")technical.append(element("p","property-market",transactionLabel));
     if (result.dwelling?.scope==="proposed-or-land-only")
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
     const scopeDescription=result.dwelling&&dwellingDescription(result.dwelling);
@@ -905,9 +919,10 @@ function renderRanking(): void {
         anchor.append(title,element("span","helper",link.statuses.map(status=>statusLabels[status]??(label==="Additional status evidence"?status:"Availability unclear")).join(" · ")));
         grid.append(anchor);
       }
-      group.append(grid);content.append(group);
+      group.append(grid);
+      (label==="Additional status evidence"?technical:content).append(group);
     };
-    renderSourceLinks("Listing sources",links);
+    if(links.length>1)renderSourceLinks("Listing sources",links);
     const memberIds=new Set(result.canonicalProperty?.sourceRecordIds??[recordKey(result)]);
     const statusReports=ranking.results.filter(member=>memberIds.has(recordKey(member))).flatMap(member=>member.opportunity?.statusReports??[]);
     renderSourceLinks("Additional status evidence",additionalStatusSourceLinks(links,statusReports));
@@ -1105,7 +1120,7 @@ function renderRanking(): void {
         const link=element("a","","Source");link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
         row.append(" · ",link);observations.append(row);
       }
-      content.append(observations);
+      technical.append(observations);
     }
 
     // Classify monetary observations once; boolean HOA/fee presence flags
@@ -1190,7 +1205,7 @@ function renderRanking(): void {
     if (highlights.length) {
       const features=element("section","card-feature-section");
       features.append(element("h4","card-section-title","Reported features"));
-      for(const fact of highlights.slice(0,3)){
+      for(const fact of highlights.slice(0,2)){
         features.append(element("p", "property-highlights",
           typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
       }
@@ -1327,7 +1342,7 @@ function renderRanking(): void {
     const cardActions=element("div","consumer-card-actions");
 
     if(links.length===1){
-      const listing=element("a","consumer-listing-link","View listing");
+      const listing=element("a","consumer-listing-link","View listing & photos · "+links[0].publishers.join(" / "));
       bindListingLink(listing,links[0].url);cardActions.append(listing);
     }
     if(property){const mapLink=element("button","secondary location-link","Show on map");mapLink.type="button";mapLink.dataset.mapPropertyId=identity(result);mapLink.setAttribute("aria-expanded","false");mapLink.setAttribute("aria-controls","home-property-map");mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
@@ -1946,24 +1961,25 @@ function renderRanking(): void {
   const schoolResearch=ranking.schoolResearch;
   if(schoolResearch?.onDemand?.length&&ranking.workspace)schoolPanel.append(makeSchoolAction());
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
-  if(ranking.textPresentation?.inventoryCoverage)countNote.textContent+=" "+ranking.textPresentation.inventoryCoverage.summary;
+  if(ranking.workspace?.phase==="partial")countNote.textContent+=" Search may be incomplete.";
+  if(ranking.textPresentation?.inventoryCoverage)researchContents.prepend(element("p","helper",ranking.textPresentation.inventoryCoverage.summary));
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
   if(intent==="buy"&&ranking.workspace)filterBar.append(renderPurchasePriceRange(ranking));
-  if(schoolPanel.childElementCount)filterBar.append(schoolPanel);
+  if(schoolPanel.childElementCount)extraFilters.append(schoolPanel);
   if(ranking.favorites){
     const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteIds.size+" saved":"♥ Favorites · "+favoriteIds.size));fav.type="button";
     fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
+    fav.title="Favorites are saved for this search session only.";
     fav.addEventListener("click",()=>{activePropertyGroup=activePropertyGroup==="favorites"?"browse":"favorites";renderRanking();});filterBar.append(fav);
-    const status=element("p","favorite-status",favoriteFeedback||"Favorites are saved for this search session only.");status.setAttribute("role","status");filterBar.append(status);
+    const status=element("p","favorite-status",favoriteFeedback);status.setAttribute("role","status");filterBar.append(status);
   }
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
-  controls.append(...(recommended.length?[sortControls]:[]));
-  results.replaceChildren(heading, decisionNote, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
-    ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
-  // Refresh stays accessible without taking up the initial property viewport.
-  results.after(refresh);
+  controls.append(...(recommended.length?[sortControls]:[]),refresh);
+  results.replaceChildren(heading, decisionNote, controls, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
+    ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, research);
+  syncFavoriteControls();
   if(geography.open&&geography.isConnected){map.show();drawMap();}
   galleryRefreshes.forEach(refresh=>refresh());
 }
@@ -2072,31 +2088,27 @@ function showTab(tab: string): void {
 }
 async function refreshSavedResults(): Promise<void> {
   if (!ranking?.workspace || !connected || rankingBusy) return;
-  const sessionId = ranking.workspace.sessionId;
-  const button = $<HTMLButtonElement>("#refresh-results");
+  const requested = ranking.workspace;
   const feedback = $<HTMLSpanElement>("#refresh-status");
+  const positions=new Map(Array.from(document.querySelectorAll<HTMLElement>(".property-carousel")).map(c=>[c.getAttribute("aria-label"),c.scrollLeft]));
   rankingBusy = true;
   syncFavoriteControls();
-  button.disabled = true;
-  feedback.textContent = "Refreshing…";
+  feedback.textContent = "Refreshing saved results…";
   try {
     const result = await app.callServerTool({
-      name: "get_home_workspace", arguments: { sessionId, presentation:"widget" }
+      name: "get_home_workspace", arguments: { sessionId:requested.sessionId, presentation:"widget" }
     },{timeout:15000});
     const latest = (result as ToolResult).structuredContent;
-    if (result.isError || !latest || !("kind" in latest) ||
-        latest.kind !== "ranked-sourced-properties" || latest.workspace?.sessionId !== sessionId ||
-        ranking?.workspace?.sessionId !== sessionId) throw new Error("Unexpected workspace response");
+    if (result.isError || !latest || !("kind" in latest) || latest.kind!=="ranked-sourced-properties")
+      throw Error("Unexpected workspace response");
+    const outcome=classifyWorkspaceRefresh(requested,ranking?.workspace,latest);
     favoriteFeedback="";
-    if (latest.workspace.revision > ranking.workspace.revision) {
-      rankingBusy=false;
-      render(result as ToolResult);
-      feedback.textContent = "Results updated.";
-    } else feedback.textContent = "Up to date.";
+    render(result as ToolResult);
+    if(outcome==="reloaded")document.querySelectorAll<HTMLElement>(".property-carousel").forEach(c=>c.scrollLeft=positions.get(c.getAttribute("aria-label"))??0);
+    feedback.textContent = outcome==="updated"?"Updated to saved revision "+latest.workspace!.revision+".":"Reloaded saved revision "+latest.workspace!.revision+" · no newer changes.";
   } catch {
-    feedback.textContent = "Could not refresh. Previous results are unchanged.";
+    feedback.textContent = "Could not reload saved results. Previous results are unchanged.";
   } finally {
-    button.disabled = false;
     rankingBusy = false;
     syncFavoriteControls();
   }
@@ -2175,7 +2187,7 @@ function render(result: ToolResult): void {
     document.body.classList.add("consumer-ranking");
     ranking = response; comparison = undefined; assessedProperty = undefined;
     if(response.workspace) {
-      $<HTMLSpanElement>("#refresh-status").textContent=response.workspace.phase==="partial"?"Search may be incomplete.":"";
+      $<HTMLSpanElement>("#refresh-status").textContent="Saved revision "+response.workspace.revision;
     }
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
@@ -2192,6 +2204,7 @@ function render(result: ToolResult): void {
     return;
   }
   document.body.classList.remove("consumer-ranking");
+  $<HTMLElement>("#results").before($<HTMLElement>("#workspace-refresh"));
   ranking = undefined;
   if ("kind" in response && response.kind === "property-comparison") {
     comparison = response;

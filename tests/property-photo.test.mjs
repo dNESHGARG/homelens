@@ -16,7 +16,8 @@ test("photo uses representative first, or a resolved same-home member only",()=>
 });
 test("photo fallback distinguishes missing and failed data without repeated research prompts",()=>{
  const src=readFileSync(new URL("../clients/chatgpt/src.ts",import.meta.url),"utf8");
- assert.match(src,/No photo supplied for this card/);
+ assert.match(src,/if\(photo\)card.append\(media\)/);
+ assert.match(src,/View listing & photos/);
  assert.match(src,/Saved photo could not load here/);
  assert.doesNotMatch(src,/Find listing photo/);
  assert.match(src,/View listing photos/);

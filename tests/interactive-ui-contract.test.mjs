@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, decisionNote, controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -226,7 +226,7 @@ test("explicit property and batch school controls use the compact widget receipt
   assert.match(src,/Retry nearby schools/);
   assert.match(src,/schools.append\(makeSchoolAction\(identity\(result\)\)\)/);
   assert.match(src,/presentation:"widget",\.\.\.\(propertyId\?\{propertyId\}:\{\}\)/);
-  assert.match(src,/filterBar.append\(schoolPanel\)/);
+  assert.match(src,/extraFilters.append\(schoolPanel\)/);
   assert.match(src,/Research accessibility/);
   assert.match(src,/app\.sendMessage\(\{role:"user",content:\[\{type:"text",text:"Research accessibility features only/);
   assert.match(src,/do not claim compliance or perform another property search/);

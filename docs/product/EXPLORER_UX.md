@@ -251,3 +251,8 @@ HTTPS image origins; no wildcard, scraping, proxy or licensing bypass.
 
 ### Live handoff correction (0.2.90)
 The initial discovery receipt requests a single bounded semantic review of retained descriptions when qualitative assessments were omitted. Review results bind to the existing saved observation and criterion; retained summaries are not source quotations. Related descriptive leads are shown as “Related evidence · verify” even if the host does not assess. Image-less cards use a compact listing-source link rather than repeatedly launching photo research known to lack authorization; authorized supplied images still render from configured origins.
+
+### Compact browse and saved-state refresh (0.2.91)
+- Refresh and sort live above the gallery, beside filters. Refresh reloads current saved data without rediscovery, including when its revision equals the current one; show the saved revision and whether it changed.
+- No empty photo strip: the single listing action includes the publisher and opens the listing/photos. Multiple source records remain equal choices; authorized direct images still appear automatically.
+- Keep status, core measurements, fit summary, two notable reported features and listing/map actions on the card. Detailed related observations, school/accessibility, contradictory reports and raw sources stay in Details & sources; coverage diagnostics stay expandable. No change to evidence or ranking semantics.

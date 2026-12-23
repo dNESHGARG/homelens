@@ -873,3 +873,11 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .property-details-toggle{width:100%;margin-top:8px}
 .property-photo-placeholder .helper{margin:0}
 .property-photo-placeholder .secondary{min-height:36px}
+
+/* Browse controls stay above cards; all evidence is still available in Details. */
+.consumer-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.consumer-controls>.gallery-controls{margin:0;flex:1 1 auto}
+.consumer-ranking #workspace-refresh:not([hidden]){display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0}
+.consumer-ranking #refresh-status{font-size:11px;line-height:1.35;max-width:240px}
+.favorite-status:empty{display:none}
+.consumer-card-actions .consumer-listing-link{white-space:normal;overflow-wrap:anywhere}
