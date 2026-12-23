@@ -1,3 +1,4 @@
+import { buildCompactDiscoveryView } from "../../../packages/application/src/compact-discovery-view.ts";
 import {MAP_BATCH_LIMIT,USGS_MAP_ORIGIN} from "../../../packages/application/src/map-results.ts";
 import {type MapLocator} from "./map-locator.ts";
 import type { SchoolEnrichment } from "./school-enrichment.ts";
@@ -318,15 +319,16 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   registerAppTool(server, "show_home_workspace", {
     title: "Open the saved HomeLens workspace",
-    description: "Render the existing saved workspace automatically after an ordinary initial search with widget-preparation, once the bounded saved-description review is complete, or when the user explicitly requests reopening. Do not require a separate user command. No duplicate prose or report if the widget renders. Follow-up edits, comparisons, exports or audits do not create another widget; suggest Refresh on the existing one. Read-only; no new search.",
-    inputSchema: getWorkspaceInputSchema,
+    description: "Render the existing saved workspace automatically after an ordinary initial search with widget-preparation, once the bounded saved-description review is complete, or when the user explicitly requests reopening. Do not require a separate user command. Use its canonical compactView for the concise conversational property cards and one overview map; the widget remains available for exploration. For explicit widget-only reopen set presentation=widget-only. Follow-up edits, comparisons, exports or audits do not create another widget; suggest Refresh on the existing one. Read-only; no new search.",
+    inputSchema: getWorkspaceInputSchema.extend({presentation:z.enum(["compact","widget-only"]).optional()}).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => {try{
-    const s=showHomeWorkspace(input).structuredContent;
-    return {content:[{type:"text" as const,text:"Saved HomeLens workspace ready. Display the interactive cards; do not repeat them in chat. Add at most one short useful sentence of search context not already shown in the widget. If host rendering fails, say so and offer the saved results; no new search."}],
+    const s=showHomeWorkspace({sessionId:input.sessionId}).structuredContent;
+    const widgetOnly=input.presentation==="widget-only";
+    return {content:[{type:"text" as const,text:widgetOnly?"Saved HomeLens workspace ready. Open the existing widget only; do not repeat the shortlist or search again.":"Saved HomeLens workspace ready. Open the interactive widget automatically AND render a lightweight native conversational view using structuredContent.compactView in section order. Use compact information-rich property cards, grouping criterion labels by supported, unconfirmed, not met and conflicting; omit empty groups. Use one overview map from saved addresses or attributed points, omit conflicting/unlocatable locations, no new search. Show an exact genuine authorized photo already available for the property when supported by host, otherwise use a photo-free card with listing link, never a placeholder or substitute. Keep pending, sold, unclear and other non-recommended records clearly separate. Show contextual next steps and favorite status; offer explicit favorite/unfavorite chat actions using exact property ID and latest revision, never a fake button. Do not duplicate a full report, expose developer details, or create another widget. If widget rendering fails, still present the compact results and say it is unavailable."}],
       structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,
-        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended}};
+        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,...(widgetOnly?{}:{compactView:buildCompactDiscoveryView(s)})}};
   }catch(error){return workspaceError(input,error);}});
 
   registerAppTool(server, "evaluate_property_evidence", {
