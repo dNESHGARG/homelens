@@ -799,3 +799,13 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .consumer-filter-bar>.school-batch-controls{flex-basis:100%;margin:2px 0}
 .card-accessibility-section .secondary{width:100%;margin-top:8px}
 .card-accessibility-section .helper:empty{display:none}
+
+/* Exact price fields and accessible independently draggable bounds. */
+.price-range-panel{flex:1 0 100%}
+.price-range-body{display:grid;gap:12px;padding:12px}
+.price-range-inputs,.price-range-sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.price-range-field,.price-range-slider{display:grid;gap:6px;font-size:12px;min-width:0}
+.price-range-field input{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.price-range-slider input{width:100%;min-width:0;accent-color:var(--accent);margin:0;height:28px}
+.price-range-body .property-group-button{justify-self:stretch;min-height:var(--control-compact-height)}
+.price-range-body .helper{margin:0}

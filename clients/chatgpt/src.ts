@@ -1,3 +1,4 @@
+import {parsePriceBounds,priceBounds} from "./price-range.ts";
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
@@ -43,7 +44,7 @@ type RankingOutput = {
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
-  workspace?: { sessionId: string; revision: number; persistence: "process-local"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
+  workspace?: { sessionId: string; revision: number; persistence: "process-local"|"local-disk"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
   transactionIntent?: "buy" | "rent" | "both";
   sourceCorroboration?: {
     propertyAddress: string; propertySourceId: string; propertyPublisher: string;
@@ -396,6 +397,75 @@ function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
     "Edit filters (" + current.criteria.filter(c => c.importance !== "open").length + ")"));
   criteriaDisclosure.append(criteriaPanel);
   return criteriaDisclosure;
+}
+
+/** Two accessible range handles and exact dollar inputs; no tool calls on drag. */
+function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
+  const panel=element("details","on-demand-section price-range-panel");
+  const initial=priceBounds(current.criteria);
+  const money=(value:number)=>"$"+value.toLocaleString("en-US",{maximumFractionDigits:2});
+  const summary=initial.minimum!==null&&initial.maximum!==null?money(initial.minimum)+" – "+money(initial.maximum):
+    initial.minimum!==null?"From "+money(initial.minimum):initial.maximum!==null?"Up to "+money(initial.maximum):"Any price";
+  panel.append(element("summary","","Purchase price · "+summary));
+  const values=(current.propertyResults??current.results).flatMap(r=>r.askingPrice?.currency==="USD"&&r.askingPrice.status==="resolved"&&r.askingPrice.amount!==null?[r.askingPrice.amount]:[]);
+  const ceiling=Math.max(100000,Math.ceil(Math.max(initial.minimum??0,initial.maximum??0,...values)/100000)*100000);
+  const body=element("div","price-range-body");
+  const row=element("div","price-range-inputs");
+  function control(title:string,value:number|null,fallback:number){
+    const label=element("label","price-range-field",title);
+    const input=element("input");input.type="text";input.inputMode="decimal";input.placeholder="No limit";input.value=value===null?"":String(value);
+    label.append(input);row.append(label);
+    const range=element("input");range.type="range";range.min="0";range.max=String(ceiling);range.step="1";range.value=String(value??fallback);range.setAttribute("aria-label",title+" slider");
+    return {input,range};
+  }
+  const min=control("Minimum ($)",initial.minimum,0),max=control("Maximum ($)",initial.maximum,ceiling);
+  const sliders=element("div","price-range-sliders");
+  const minLabel=element("label","price-range-slider","Minimum");minLabel.append(min.range);
+  const maxLabel=element("label","price-range-slider","Maximum");maxLabel.append(max.range);
+  sliders.append(minLabel,maxLabel);
+  const status=element("p","helper","Leave a value blank for no limit. Applies to saved homes only.");status.setAttribute("role","status");
+  const apply=element("button","property-group-button","Apply price range");apply.type="button";
+  const update=()=>{
+    const bounds=parsePriceBounds(min.input.value,max.input.value);
+    const high=Math.max(ceiling,bounds?.minimum??0,bounds?.maximum??0);
+    min.range.max=max.range.max=String(high);
+    if(bounds){min.range.value=String(bounds.minimum??0);max.range.value=String(bounds.maximum??high);}
+    apply.disabled=!bounds||rankingBusy||!connected||!current.workspace||
+      (bounds.minimum===initial.minimum&&bounds.maximum===initial.maximum);
+    status.textContent=bounds?"Leave a value blank for no limit. Applies to saved homes only.":"Enter valid dollar amounts with minimum no greater than maximum.";
+  };
+  min.input.addEventListener("input",update);max.input.addEventListener("input",update);
+  min.range.addEventListener("input",()=>{min.input.value=String(Math.min(Number(min.range.value),Number(max.range.value)));update();});
+  max.range.addEventListener("input",()=>{max.input.value=String(Math.max(Number(max.range.value),Number(min.range.value)));update();});
+  apply.addEventListener("click",async()=>{
+    const bounds=parsePriceBounds(min.input.value,max.input.value),workspace=ranking?.workspace;
+    if(!bounds||!workspace||rankingBusy||!connected||workspace.sessionId!==current.workspace?.sessionId||ranking?.transactionIntent!=="buy")return;
+    rankingBusy=true;apply.disabled=true;status.textContent="Updating saved homes…";
+    try{
+      const result=await app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",operations:[{type:"set-purchase-price-range",...bounds}]}});
+      const latest=(result as ToolResult).structuredContent;
+      if(result.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Range update failed");
+      rankingBusy=false;
+      render(result as ToolResult);
+      document.querySelector<HTMLDetailsElement>(".price-range-panel")?.setAttribute("open","");
+    }catch{status.textContent="Could not save the range. Refresh saved results and retry.";apply.disabled=false;}
+    finally{rankingBusy=false;syncFavoriteControls();}
+  });
+  const more=element("button","secondary","Find more homes in saved range");more.type="button";
+  more.addEventListener("click",async()=>{
+    const workspace=ranking?.workspace;
+    if(!connected||rankingBusy||!workspace||workspace.sessionId!==current.workspace?.sessionId)return;
+    const bounds=parsePriceBounds(min.input.value,max.input.value);
+    if(!bounds||bounds.minimum!==initial.minimum||bounds.maximum!==initial.maximum){status.textContent="Apply your price range first, then find additional homes.";return;}
+    more.disabled=true;
+    try{
+      const rangeText=(bounds.minimum===null?"no minimum":"minimum $"+bounds.minimum)+(bounds.maximum===null?", no maximum":", maximum $"+bounds.maximum);
+      const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Find additional homes within my saved HomeLens purchase price range ("+rangeText+"), workspace "+workspace.sessionId+" revision "+workspace.revision+". Keep all existing properties, favorites, evidence and other criteria. Search only for additional candidates using normal bounded ChatGPT discovery; add them to this same workspace with refine_home_workspace ingest-discovery, never start a new workspace. Re-rank all saved properties under the active criteria. Do not open another widget."}]});
+      if(sent.isError)throw new Error("Message not accepted");
+      status.textContent="Additional search requested. Refresh saved results when it completes.";
+    }catch{status.textContent="Could not request additional homes. Ask in chat to find more within the saved range.";more.disabled=false;}
+  });
+  body.append(row,sliders,apply,more,status);panel.append(body);update();return panel;
 }
 
 function visibleFavoriteIds():Set<string>{
@@ -1002,7 +1072,7 @@ function renderRanking(): void {
           if(!connected||rankingBusy){feedback.textContent="Finish the current action or reconnect before requesting research.";return;}
           button.disabled=true;
           try{
-            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Research accessibility features only for the saved HomeLens property "+result.decision.property.address+" (source: "+result.source.url+"). Check step-free entry, single-level layout, wheelchair access, door widths, accessible bathrooms, elevators or ramps and accessible parking where attributable evidence exists. Preserve existing criteria and other saved homes, attach sourced evidence to the same workspace, distinguish unreported features from explicit absence, and do not claim compliance or perform another property search."}]});
+            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Research accessibility features only for the saved HomeLens property "+result.decision.property.address+" (canonical property ID: "+identity(result)+"; workspace "+ranking?.workspace?.sessionId+"; revision "+ranking?.workspace?.revision+"; source: "+result.source.url+"). Check step-free entry, single-level layout, wheelchair access, door widths, accessible bathrooms, elevators or ramps and accessible parking where attributable evidence exists. Preserve existing criteria and other saved homes, attach sourced evidence to the same workspace, distinguish unreported features from explicit absence, and do not claim compliance or perform another property search."}]});
             if(sent.isError)throw new Error("Message not accepted");
             feedback.textContent="Research requested in chat. Refresh saved results after it completes.";
           }catch{feedback.textContent="Could not send the request. Ask in chat to research accessibility for this property.";button.disabled=false;}
@@ -1707,6 +1777,7 @@ function renderRanking(): void {
   if(ranking.textPresentation?.inventoryCoverage)countNote.textContent+=" "+ranking.textPresentation.inventoryCoverage.summary;
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
+  if(intent==="buy"&&ranking.workspace)filterBar.append(renderPurchasePriceRange(ranking));
   if(schoolPanel.childElementCount)filterBar.append(schoolPanel);
   if(ranking.favorites){
     const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteIds.size+" saved":"♥ Favorites · "+favoriteIds.size));fav.type="button";

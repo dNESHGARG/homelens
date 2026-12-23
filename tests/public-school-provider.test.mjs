@@ -44,6 +44,7 @@ test("real MCP execution automatically enriches once then expands explicitly; re
   const expanded=await call("check_nearby_schools",{...id,expectedRevision:refined.structuredContent.workspace.revision});assert.equal(calls.length,7);assert.deepEqual(expanded.structuredContent.properties,s.properties);
   const skipped=await call("submit_discovered_homes",{...input,skipSchoolResearch:true});assert.equal(skipped.structuredContent.workspace.revision,1);assert.equal(calls.length,7);
   await call("submit_discovered_homes",{...input,criteria:[must]});assert.equal(calls.length,7);
+  const fast=await call("submit_discovered_homes",{...input,discoveryMode:"default",presentation:"compact"});assert.equal(fast.structuredContent.workspace.revision,1);assert.equal(calls.length,7);
  }finally{await client.close();await server.close();}
 });
 import {parseCaliforniaMetric,joinCaliforniaAcademics} from "../packages/providers/src/california-school-academics.ts";

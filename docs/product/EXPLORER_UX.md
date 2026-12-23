@@ -191,3 +191,8 @@ bounded to promising active homes. Failed address/provider lookups retain
 their evidence and expose Retry nearby schools once, without repeating bulk
 work; completed results are reused. A missing distance is not proof that a
 school does not exist. No school score is invented from proximity.
+
+### Purchase price range and additive research (0.2.77)
+Buy mode exposes a purchase price disclosure with synchronized minimum and maximum sliders and editable USD fields (including cents). Blank means unbounded; an invalid/inverted range cannot apply. A single atomic range operation updates mandatory purchase bounds and re-evaluates all saved observations; no new search/provider calls during dragging, typing, or applying. Optional price preferences and other criteria are retained. Recommendations and their selected sort use the new bounds; outside-range homes remain separately available as alternatives or all saved. Favorites are preserved. An explicit “Find more homes in saved range” action requests bounded ChatGPT discovery in the same session and appends via ingest-discovery. New discoveries are evaluated with the same active criteria; old inventory is never deleted.
+
+Ordinary school/accessibility context updates use canonical-ID source-attributed research attachments instead of a separate search or independent provider by default. The focused compact receipt confirms the save; refresh the existing widget to see the new evidence.

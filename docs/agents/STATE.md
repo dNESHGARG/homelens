@@ -356,3 +356,6 @@ distance/source failures. Census address assembly preserves locality and ZIP
 with exact-match validation (also shared by map). Parenthesized K–8 grade
 span classification corrected. Synthetic provider and MCP regressions added;
 live provider/host retest remains pending. No new discovery or paid API calls.
+
+### 0.2.77 range, additive inventory and contextual research (PR #90)
+Owner requested price minimum/maximum sliders and exact fields, preserving accumulated inventory across expanded searches. Buy-only range changes are atomic and provider-free; explicit find-more action requests same-session ingest-discovery. Targeted canonical-ID fact attachment + compact acknowledgement support native ChatGPT schools/accessibility follow-ups. Default compact discovery avoids automatic server school lookup, preserving explicit research/legacy and card/batch provider checks. Private local-only restart retention is opt-in, with no hosted data persistence or provider license override. Full local check (357 tests, including new process restart, additive price expansion, and provider-call regression) passed; widget build/package and live host acceptance tracked separately. Actual images and full end-to-end host latency remain open. No merge or deployment.

@@ -1,5 +1,5 @@
-/** Process-local storage boundary. A replacement adapter must preserve atomic CAS,
- * inactivity expiry, and snapshot isolation. No source data is written to disk. */
+/** Storage boundary. A replacement adapter must preserve atomic CAS,
+ * inactivity expiry, and snapshot isolation. The default memory adapter writes no source data to disk. */
 export interface Revisioned { revision: number }
 export interface WorkspaceRepository<T extends Revisioned> {
   create(id: string, value: T): void;

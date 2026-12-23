@@ -170,3 +170,15 @@ The widget's external map links also use an injectable `MapLinkProvider`;
 Google Maps links are not a Google Maps API integration. Route/tiles services
 are not implemented. Any new external provider requires its own licensing,
 timeouts, quotas and credentials review before enabling it.
+
+### Optional private local restart recovery
+
+The server defaults to process-local, six-hour inactivity-expiring sessions. For single-user development only, when you have permission to retain **all** submitted listing data and source observations locally, use a dedicated private directory:
+
+```bash
+mkdir -p .homelens-data/workspaces
+chmod 700 .homelens-data/workspaces
+HOMELENS_LOCAL_WORKSPACE_DIR=.homelens-data/workspaces npm run dev
+```
+
+Use the same directory and session ID after restarting. Canonical observations, criteria, favorites and revision survive local restarts; no duplicate ranked snapshot is stored. Entries expire after six hours of inactivity (pruned on access), with a maximum of 100. The files are private local JSON, not encrypted; delete the dedicated directory to remove them and do not share or commit it. This opt-in is rejected in hosted/public demo mode and does not recover previously lost process-local sessions. Run only one server process against a directory.

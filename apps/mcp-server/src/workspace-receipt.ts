@@ -3,13 +3,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { debugEntryLabel } from "../../../packages/application/src/chatgpt-debug.ts";
-import { getHomeWorkspace, getWorkspaceInputSchema, getHomeDiscoveryDebug, getHomeInputDebug, getDiscoveryDebugInputSchema } from "../../../packages/application/src/home-workspace.ts";
+import { workspacePersistence, getHomeWorkspace, getWorkspaceInputSchema, getHomeDiscoveryDebug, getHomeInputDebug, getDiscoveryDebugInputSchema } from "../../../packages/application/src/home-workspace.ts";
 
 export const VERSION: string = JSON.parse(readFileSync(new URL("../../../plugins/homelens/plugin.json",import.meta.url),"utf8")).version;
 const configuredCommit=process.env.HOMELENS_BUILD_COMMIT??process.env.RENDER_GIT_COMMIT;
 export const runtimeReceipt = Object.freeze({
   version:VERSION, buildCommit:configuredCommit&&/^[0-9a-f]{40}$/i.test(configuredCommit)?configuredCommit:null,
-  instanceId:randomUUID(), persistence:"process-local" as const, comparisonFormatVersion:2
+  instanceId:randomUUID(), get persistence(){return workspacePersistence();}, comparisonFormatVersion:2
 });
 type WorkspaceResult = ReturnType<typeof getHomeWorkspace>;
 // The complete comparison is a revision-bound MCP resource, not a host-created

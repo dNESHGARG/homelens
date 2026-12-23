@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { VERSION } from "../apps/mcp-server/src/workspace-receipt.ts";
-import { startHomeWorkspace, getHomeWorkspace, refineHomeWorkspace } from "../packages/application/src/home-workspace.ts";
+import { submitDiscoveredHomes, startHomeWorkspace, getHomeWorkspace, refineHomeWorkspace } from "../packages/application/src/home-workspace.ts";
 
 const timestamp = "2026-12-17T19:00:00.000Z";
 const property = (id, squareFeet, bathrooms) => ({
@@ -835,4 +835,51 @@ test("widget transaction refinement omits duplicate report payload but preserves
     const report=await client.callTool({name:"get_home_comparison",arguments:{sessionId,expectedRevision:revision+1}});
     assert.ok(!report.isError);assert.equal(report.structuredContent.comparison.rows.length,initial.propertyResults.length);
   }finally{await client.close();await server.close();}
+});
+
+test("purchase bounds update atomically, retain homes and favorites, restore and reject inverted bounds",()=>{
+  const initial=startHomeWorkspace({...original(),transactionIntent:"buy"}).structuredContent;
+  const id=initial.propertyResults[0].canonicalProperty.id;
+  const favorite=revise(initial,[{type:"set-favorite",propertyId:id,favorite:true}]);
+  const ranged=revise(favorite,[{type:"set-purchase-price-range",minimum:900000,maximum:1749999.99}]);
+  assert.deepEqual(ranged.criteria.filter(c=>c.field==="askingPrice").map(c=>[c.comparison,c.threshold]),[["at-least",900000],["at-most",1749999.99]]);
+  assert.deepEqual(ranged.properties,favorite.properties);assert.deepEqual(ranged.favorites.propertyIds,[id]);
+  assert.throws(()=>revise(ranged,[{type:"set-purchase-price-range",minimum:200,maximum:100}]),/Minimum purchase price/);
+  assert.equal(getHomeWorkspace({sessionId:ranged.workspace.sessionId}).structuredContent.workspace.revision,ranged.workspace.revision);
+  const clear=revise(ranged,[{type:"set-purchase-price-range",minimum:null,maximum:null}]);
+  assert.equal(clear.criteria.filter(c=>c.field==="askingPrice"&&c.importance==="must").length,0);
+  const rent=revise(clear,[{type:"set-transaction",transactionIntent:"rent"}]);
+  assert.throws(()=>revise(rent,[{type:"set-purchase-price-range",minimum:100,maximum:200}]),/requires Buy mode/);
+});
+test("targeted lightweight school and accessibility research updates only the existing canonical property",()=>{
+  const initial=startHomeWorkspace(original()).structuredContent;
+  const target=initial.propertyResults[0],id=target.canonicalProperty.id;
+  const op={type:"attach-property-research",propertyId:id,source:{publisher:"Fixture research",url:"https://example.org/research",observedAt:timestamp},facts:[
+    {label:"Assigned elementary school",value:"Fixture Elementary"},
+    {label:"School rating",value:"9/10"},
+    {label:"Single-story layout",value:true}
+  ]};
+  const updated=revise(initial,[op]);
+  assert.equal(updated.properties.length,initial.properties.length);
+  const record=updated.properties.find(p=>p.source.recordId===target.decision.property.sourceId);
+  assert.ok(record.dossier.claims.some(c=>c.label==="Single-story layout"&&c.value===true));
+  assert.ok(record.dossier.claims.some(c=>c.label==="Assigned elementary school"));
+  assert.throws(()=>revise(updated,[{...op,propertyId:"not-a-saved-property"}]),/Unknown canonical/);
+  const repeated=revise(updated,[op]);
+  assert.deepEqual(repeated.properties,updated.properties);
+});
+
+test("expanded purchase range plus additive discovery re-ranks all saved inventory without losing favorites",()=>{
+  const listing=(id,amount)=>({address:id+" Fixture Lane",city:"Oakland",state:"CA",
+    source:{publisher:"Fixture",recordId:id,url:"https://example.org/"+id,observedAt:timestamp},
+    facts:[{label:"Status",value:"For sale"},{label:"Asking price",value:amount,units:"USD"},{label:"Beds",value:3},{label:"Baths",value:3}]});
+  const initial=submitDiscoveredHomes({criteria:[numeric("beds","bedrooms",3,"must"),{...numeric("budget","askingPrice",1750000,"must"),comparison:"at-most"}],transactionIntent:"buy",listings:[listing("one",700000),listing("two",400000),listing("three",1500000)],reviewedAt:timestamp}).structuredContent;
+  const one=initial.propertyResults.find(r=>r.decision.property.sourceId==="one").canonicalProperty.id;
+  const saved=revise(initial,[{type:"set-favorite",propertyId:one,favorite:true}]);
+  const expanded=revise(saved,[{type:"set-purchase-price-range",minimum:500000,maximum:2000000},{type:"ingest-discovery",listings:[listing("four",1900000),listing("one",700000),listing("five",2100000)]}]);
+  assert.equal(expanded.workspace.sessionId,initial.workspace.sessionId);
+  assert.equal(expanded.properties.length,5);
+  assert.deepEqual(expanded.favorites.propertyIds,[one]);
+  const ordered=expanded.decisionView.orders["lowest-price"].map(id=>expanded.propertyResults.find(r=>r.canonicalProperty.id===id).askingPrice.amount);
+  assert.deepEqual(ordered,[700000,1500000,1900000]);
 });

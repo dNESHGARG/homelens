@@ -2,7 +2,7 @@ import { buildSchoolResearchPlan, applySchoolResearch, schoolResearchOperation, 
 import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
 import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
 import { buildTextPresentation } from "./text-presentation.ts";
-import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch } from "./lightweight-discovery.ts";
+import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch, propertyResearchSchema, normalizePropertyResearch } from "./lightweight-discovery.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
@@ -14,7 +14,8 @@ import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
-import { createMemoryWorkspaceRepository } from "../../data/src/workspace-repository.ts";
+import { createLocalWorkspaceRepository } from "../../data/src/local-workspace-repository.ts";
+import { createMemoryWorkspaceRepository, type WorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
 import { enrichesAskingCurrency, isAskingPrice, reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
 import { randomUUID } from "node:crypto";
@@ -24,8 +25,8 @@ import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRan
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
- * A bounded, process-local workspace. This survives distinct MCP requests inside
- * one running server process, NOT server restarts or multi-replica deployment.
+ * A bounded, process-local workspace by default. Optional private local
+ * development retention survives a restart; hosted multi-replica persistence is not supported.
  * Session IDs are opaque and revision checks prevent silent stale overwrites.
  */
 type InvestigationAttempt = {
@@ -39,7 +40,17 @@ type Workspace = {
   phase: "collecting" | "ready" | "partial";
   discoveryLimitation?: string;
 };
-const sessions = createMemoryWorkspaceRepository<Workspace & { snapshot: ReturnType<typeof output> }>();
+type StoredWorkspace=Workspace & { snapshot: ReturnType<typeof output> };
+let persistence:"process-local"|"local-disk"="process-local";
+export const workspacePersistence=()=>persistence;
+let sessions:WorkspaceRepository<StoredWorkspace> = createMemoryWorkspaceRepository<StoredWorkspace>();
+/** Called once at local server startup, only with explicit retention opt-in. */
+export function configureLocalWorkspaceRetention(directory:string){
+  const repository=createLocalWorkspaceRepository<StoredWorkspace,Workspace>(directory,
+    ({snapshot:_,...state})=>state,
+    (id,state)=>({...state,snapshot:output(id,state)}));
+  persistence="local-disk";sessions=repository;
+}
 type DossierClaim = z.infer<typeof dossierClaimSchema>;
 function enrichesFeatureWording(older:DossierClaim,newer:DossierClaim):boolean {
   return older.category==="feature" && newer.category==="feature" &&
@@ -291,7 +302,7 @@ function output(id: string, workspace: Workspace) {
       "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,
-      workspace: { sessionId: id, revision: workspace.revision, persistence: "process-local" as const, phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
+      workspace: { sessionId: id, revision: workspace.revision, persistence: workspacePersistence(), phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
       favorites,
       textPresentation,
@@ -428,6 +439,11 @@ const setNumericThreshold = z.object({
   userText: z.string().trim().min(1).max(150),
   target: z.string().trim().min(1).max(150)
 }).strict();
+const purchasePriceRange = z.object({
+  type:z.literal("set-purchase-price-range"),
+  minimum:z.number().finite().nonnegative().nullable(),
+  maximum:z.number().finite().nonnegative().nullable()
+}).strict().refine(op=>op.minimum===null||op.maximum===null||op.minimum<=op.maximum,"Minimum purchase price must not exceed maximum");
 const restoreOriginalCriteria = z.object({type: z.literal("restore-original-criteria")}).strict();
 const remove = z.object({ type: z.literal("remove"), criterionId: z.string().min(1) }).strict();
 const setTransaction = z.object({ type: z.literal("set-transaction"), transactionIntent: z.enum(["buy", "rent", "both"]) }).strict();
@@ -470,8 +486,8 @@ export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
-  presentation:z.enum(["favorite-receipt","widget"]).optional(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, restoreOriginalCriteria, remove, setTransaction, attachClaim, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
+  presentation:z.enum(["favorite-receipt","widget","compact"]).optional(),
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, purchasePriceRange, restoreOriginalCriteria, remove, setTransaction, attachClaim, propertyResearchSchema, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -531,7 +547,17 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   const schoolOperation=data.operations.find(op=>op.type==="record-nearby-school-research");
   if(schoolOperation&&data.operations.length!==1)throw new Error("SCHOOL_RESEARCH_SCOPE: submit school results as a separate atomic revision.");
   const schoolResearch=schoolOperation?applySchoolResearch(current.snapshot.structuredContent.schoolResearch,schoolOperation,selectWorkspaceInput(current.state),origin):current.schoolResearch;
-  const updated = reduceWorkspace(current, data.operations, new Date().toISOString());
+  const operations=data.operations.flatMap(op=>{
+    if(op.type!=="attach-property-research")return [op];
+    const candidate=current.snapshot.structuredContent.propertyResults.find(p=>decisionIdentity(p)===op.propertyId);
+    if(!candidate)throw new Error("Unknown canonical property for research");
+    const {provider,sourceId}=candidate.decision.property;
+    const existing=selectWorkspaceInput(current.state).properties.find(p=>p.source.publisher===provider&&p.source.recordId===sourceId)?.dossier?.claims??[];
+    const seen=new Set(existing.map(c=>c.observationId));
+    return normalizePropertyResearch(op).filter(c=>{if(seen.has(c.observationId))return false;seen.add(c.observationId);return true;})
+      .map(claim=>({type:"attach-evidence" as const,propertyPublisher:provider,propertySourceId:sourceId,claim}));
+  });
+  const updated = reduceWorkspace(current, operations, new Date().toISOString());
   const validPropertyIds=current.snapshot.structuredContent.propertyResults.map(decisionIdentity);
   for(const change of favoriteChanges)updated.favoritePropertyIds=setFavorite(updated.favoritePropertyIds,validPropertyIds,change.propertyId,change.favorite);
   updated.schoolResearch=schoolResearch;
@@ -553,7 +579,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
 
 /** Pure revision transition: validation and all operations succeed together or
  * no state is published. A caller supplies the observation-attempt clock. */
-function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWorkspaceInputSchema>["operations"], now: string): Workspace {
+function reduceWorkspace(current: Workspace, operations: Exclude<z.infer<typeof refineWorkspaceInputSchema>["operations"][number], {type:"attach-property-research"}>[], now: string): Workspace {
   const next = selectWorkspaceInput(current.state);
   let phase = current.phase;
   let discoveryLimitation = current.discoveryLimitation;
@@ -605,6 +631,21 @@ function reduceWorkspace(current: Workspace, operations: z.infer<typeof refineWo
       criterion.threshold = operation.threshold;
       criterion.userText = operation.userText;
       criterion.target = operation.target;
+    } else if (operation.type === "set-purchase-price-range") {
+      if(next.transactionIntent!=="buy")throw new Error("Purchase price range requires Buy mode");
+      // Explicit range edits replace existing mandatory purchase bounds only.
+      const previous=next.criteria.filter(c=>c.field==="askingPrice"&&c.importance==="must");
+      next.criteria=next.criteria.filter(c=>!(c.field==="askingPrice"&&c.importance==="must"));
+      for(const [comparison,threshold] of [["at-least",operation.minimum],["at-most",operation.maximum]] as const){
+        if(threshold===null)continue;
+        const existing=previous.find(c=>c.comparison===comparison);
+        const base="purchase-price-"+comparison;
+        let id=existing?.id??base;
+        for(let suffix=2;next.criteria.some(c=>c.id===id);suffix++)id=base+"-"+suffix;
+        const label="Purchase price "+(comparison==="at-least"?"at least":"at most")+" $"+threshold.toLocaleString("en-US",{maximumFractionDigits:2});
+        next.criteria.push({id,field:"askingPrice",comparison,threshold,importance:"must",userText:label,target:label});
+      }
+      if(!next.criteria.length&&previous.length)next.criteria.push({...previous[0]!,importance:"open"});
     } else if (operation.type === "restore-original-criteria") {
       // Restore only the original requirements; preserve every later observation,
       // investigation attempt, transaction selection and property.

@@ -457,3 +457,8 @@ guards. Census query now assembles street, city, state and reported ZIP rather
 than submitting a comma-suffixed street alone; retain strict exact-match
 validation. Parenthesized grade spans support K–8 coverage across both levels.
 No new providers, external search sweeps, or ratings invented.
+
+### Additive price range and targeted research (0.2.77, PR #90)
+- Adopt explicit atomic USD purchase min/max editing, separate from discovery. Reuse all saved observations including out-of-range homes; bounded additional discovery is user-triggered and additive. Preserve favorites and original criteria reset. Sort only eligible recommendations using the current canonical range.
+- Native ChatGPT targeted research attaches simple attributed facts by existing canonical property ID. Default/compact initial submission skips independent school provider calls; explicit research/legacy and user-triggered card/batch lookup remain available.
+- Default workspace remains process-local. Explicit optional local-only retention survives restarts while preserving the six-hour inactivity/100-entry bound. No mandatory database, no persistence of public-demo/hosted records. Operator must use a private dedicated directory and enable only when authorized for local storage of all submitted evidence. Do not commit its contents. No hosted cross-user durability claims.

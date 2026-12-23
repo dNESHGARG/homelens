@@ -36,6 +36,17 @@ const listingSchema=z.object({
   photo:suppliedSourcePropertySchema.shape.photo,
   coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().optional()
 }).strict();
+export const propertyResearchSchema=z.object({
+  type:z.literal("attach-property-research"),
+  propertyId:z.string().min(1).max(300),
+  source:listingSchema.shape.source,
+  facts:z.array(factSchema).min(1).max(20)
+}).strict();
+export function normalizePropertyResearch(raw:z.input<typeof propertyResearchSchema>){
+  const data=propertyResearchSchema.parse(raw);
+  const source=sourceSchema.parse({...data.source,recordId:data.source.recordId??"url:"+digest(data.source.url)});
+  return data.facts.map(f=>normalizeFact(f,source,0,false));
+}
 export const lightweightBatchSchema=z.object({
   listings:z.array(listingSchema).min(1).max(100),
   searchContext:z.object({observations:z.array(contextObservationSchema).max(24).optional(),questions:z.array(refinementQuestionSchema).max(5).optional(),geography:geographicScopeSchema.nullable().optional()}).strict().optional(),
