@@ -265,3 +265,6 @@ The initial discovery receipt requests a single bounded semantic review of retai
 
 ### Named must-have support (0.2.93)
 Keep the supported/required count in the status strip and display every active criterion by name on the primary card, including source-supported numeric must-haves. Must-haves precede preferences; unknown, conflicting and unmet states remain explicit. Open criteria are not displayed. No ranking change.
+
+### Quiet criterion rows (0.2.94)
+Use neutral criterion names with separate text status badges (Source-supported, Unconfirmed, Needs verification, Not met, Conflicting). No leading question marks, ticks, crosses or exclamation marks in criterion rows, including details. Preferences have a distinct heading, shortfalls remain readable and the support count stays unchanged.

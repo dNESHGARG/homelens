@@ -413,3 +413,6 @@ Owner requested a compact browse surface and no live testing. Combine market, fi
 
 ### 0.2.93 named must-have support (PR #94)
 Offline owner screenshot confirmed compact cards are visible, but supported numeric requirements were suppressed. Keep the support count and list every active criterion using canonical checklist order and source-supported status, with no changes to matching. Local 380 tests, typecheck, widget build and offline replay passed. Live save failure from owner local plugin session was not reproduced with recorded transport fixtures; deferred for integration triage. No live testing or deployment.
+
+### 0.2.94 quiet criterion rows (PR #94)
+Removed all leading criterion status glyphs and separated neutral requirement text from explicit, readable status badges; preferences grouped, shortfalls preserved. Expanded checklist is text-only. Local typecheck, 380 tests, widget build and offline replay passed. No MCP host/live search or deployment; visual validation remains pending.

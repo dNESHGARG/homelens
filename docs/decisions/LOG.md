@@ -503,3 +503,6 @@ Owner requested a more concise browse presentation inspired by the useful inform
 
 ### 0.2.93 — Name all supported must-haves (HL-039 / #94)
 Owner's offline preview showed a 1-of-1 support count without the named bedroom requirement. Retain the count and render every active criterion via the same canonical checklist grouping, including supported numeric criteria, with source-supported labels. No new data, ranking, MCP or live-search work.
+
+### 0.2.94 — Replace criterion glyphs with clear status text (HL-039 / #94)
+Owner rejected leading symbols for all criteria. Separate neutral requirement names from plain status badges, preserve full diagnostic evidence and shortfalls, group preferences, and use paired foreground/background badge colors for readability. Remove decorative criterion icons from the expanded checklist as well. No evidence or ranking changes.

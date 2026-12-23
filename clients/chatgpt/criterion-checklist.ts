@@ -3,13 +3,12 @@ type ChecklistStatus = "verified" | "unknown" | "conflicting" | "contradicted";
 export function checklistStatus(status: ChecklistStatus): {
   kind: "supported" | "unknown" | "conflicting" | "contradicted";
   label: string;
-  icon: string;
 } {
   switch (status) {
-    case "verified": return {kind:"supported", label:"Source-supported", icon:"✓"};
-    case "unknown": return {kind:"unknown", label:"To verify", icon:"?"};
-    case "conflicting": return {kind:"conflicting", label:"Conflicting", icon:"!"};
-    case "contradicted": return {kind:"contradicted", label:"Not met", icon:"×"};
+    case "verified": return {kind:"supported", label:"Source-supported"};
+    case "unknown": return {kind:"unknown", label:"Unconfirmed"};
+    case "conflicting": return {kind:"conflicting", label:"Conflicting"};
+    case "contradicted": return {kind:"contradicted", label:"Not met"};
   }
 }
 

@@ -1075,8 +1075,6 @@ function renderRanking(): void {
       for (const detail of group.items) {
         const presentation = checklistStatus(detail.status);
         const row = element("li", "property-checklist-row " + presentation.kind);
-        const icon = element("span", "property-checklist-icon", presentation.icon);
-        icon.setAttribute("aria-hidden", "true");
         const information = element("div", "property-checklist-information");
         information.append(element("span", "property-checklist-label",
           rankCriterionLabel(detail.criterion as RankCriterion)));
@@ -1084,7 +1082,7 @@ function renderRanking(): void {
         if (detail.reportStatus || detail.exactValueUnresolved) information.append(element("span", "property-checklist-note",
           detail.explanation));
         if(detail.caveat)information.append(element("span","property-checklist-note property-checklist-caveat",detail.caveat));
-        row.append(icon, information);
+        row.append(information);
         items.append(row);
       }
       checklist.append(items);
@@ -1099,20 +1097,30 @@ function renderRanking(): void {
       const b=budget[0];
       statusRow.append(element("span","consumer-budget-note",new Intl.NumberFormat("en-US",{style:"currency",currency:b.currency,maximumFractionDigits:2}).format(b.difference)+" below budget"+(b.currencyAssumed?" (USD assumed)":"")));
     }
-    const quickChecks = element("ul", "consumer-checks");
-    // Name every active criterion, including supported numeric must-haves.
-    // Keep the same must-have / preference order as the full evidence checklist.
-    for (const detail of checklistGroups(result.decision.criteria).flatMap(group=>group.items)) {
-      const criterion=ranking.criteria.find(c=>c.id===detail.criterion.id);
-      const presentation=checklistStatus(detail.status);
-      const label=rankCriterionLabel(criterion??detail.criterion as RankCriterion);
-      const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
-      const explanation=view?.presentation.explanations.find(item=>item.id===identity(result));
-      const related=explanation?.materialObservations?.some(o=>o.criterionId===detail.criterion.id)||explanation?.partialEvidence?.some(o=>o.criterionId===detail.criterion.id);
-      const suffix=detail.status==="verified" ? (detail.criterion.importance==="prefer"?" · preferred":" · Source-supported") :
-        detail.status==="unknown"?(related?" · Related evidence · verify":" · Not confirmed"):detail.status==="conflicting"?" · Conflicting details":" · Not met"+
-        (shortfall&&criterion?.field!=="askingPrice"?" ("+shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target)":"");
-      quickChecks.append(element("li","consumer-check "+presentation.kind,presentation.icon+" "+label+suffix));
+    const quickChecks = element("div", "consumer-checks");
+    // Keep criterion names neutral and status words in a separate, readable cell.
+    // Must-haves precede preferences; every active criterion remains visible.
+    for (const group of checklistGroups(result.decision.criteria)) {
+      if(group.label==="Preferences")quickChecks.append(element("h4","consumer-check-group-title",group.label));
+      const rows=element("ul","consumer-check-list");
+      rows.setAttribute("aria-label",group.label);
+      for (const detail of group.items) {
+        const criterion=ranking.criteria.find(c=>c.id===detail.criterion.id);
+        const presentation=checklistStatus(detail.status);
+        const label=rankCriterionLabel(criterion??detail.criterion as RankCriterion);
+        const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
+        const explanation=view?.presentation.explanations.find(item=>item.id===identity(result));
+        const related=explanation?.materialObservations?.some(o=>o.criterionId===detail.criterion.id)||explanation?.partialEvidence?.some(o=>o.criterionId===detail.criterion.id);
+        const status=detail.status==="unknown"&&related?"Needs verification":presentation.label;
+        const row=element("li","consumer-check-row");
+        row.append(element("span","consumer-check-label",label));
+        const statusCell=element("span","consumer-check-status-cell");
+        statusCell.append(element("span","consumer-check-status "+presentation.kind,status));
+        if(detail.status==="contradicted"&&shortfall&&criterion?.field!=="askingPrice")
+          statusCell.append(element("span","consumer-check-shortfall",shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target"));
+        row.append(statusCell);rows.append(row);
+      }
+      quickChecks.append(rows);
     }
     const overage=view?.consumer?.budgetOverages[identity(result)];
     if(overage)fit.append(element("p","consumer-check unknown",new Intl.NumberFormat("en-US",{style:"currency",currency:overage.currency,maximumFractionDigits:0}).format(overage.amount)+" over budget"));

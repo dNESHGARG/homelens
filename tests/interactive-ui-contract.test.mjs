@@ -94,7 +94,7 @@ test("evidence and fees use tested pure classifiers rather than repeated regexes
 });
 
 
-test("ranked cards render named read-only criterion checklist rows with text and icons", () => {
+test("ranked cards render named read-only criterion checklist rows with text", () => {
   assert.match(src,/checklistGroups\(result\.decision\.criteria\)/);
   assert.match(src,/checklistStatus\(detail\.status\)/);
   assert.match(src,/rankCriterionLabel\(detail\.criterion as RankCriterion\)/);
@@ -149,7 +149,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/body\.append\(\.\.\.supplementary,technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
   assert.match(src,/panel\.append\(cardMapDock,details\)/);
-  assert.match(src,/detail.status==="unknown"\?\(related\?" · Related evidence · verify":" · Not confirmed"\)/);
+  assert.match(src,/detail.status==="unknown"&&related\?"Needs verification":presentation.label/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
   assert.match(css,/consumer-ranking.*property-price/);
@@ -256,10 +256,13 @@ test("compact browse card combines status and fit, preserves scope and keeps act
 });
 
 test("compact card names supported numeric must-haves as well as unresolved and preferred criteria",()=>{
-  const rows=src.slice(src.indexOf('const quickChecks = element("ul", "consumer-checks")'),src.indexOf('const overage=view?.consumer?.budgetOverages'));
-  assert.ok(rows.includes("checklistGroups(result.decision.criteria).flatMap(group=>group.items)"));
+  const rows=src.slice(src.indexOf('const quickChecks = element("div", "consumer-checks")'),src.indexOf('const overage=view?.consumer?.budgetOverages'));
+  assert.ok(rows.includes("checklistGroups(result.decision.criteria)"));
   assert.ok(rows.includes("rankCriterionLabel(criterion??detail.criterion as RankCriterion)"));
-  assert.ok(rows.includes(" · Source-supported"));
+  assert.ok(rows.includes("presentation.label"));
+  assert.ok(rows.includes('element("span","consumer-check-label",label)'));
+  assert.ok(rows.includes('element("span","consumer-check-status "+presentation.kind,status)'));
+  assert.doesNotMatch(src,/presentation\.icon|property-checklist-icon/);
   assert.ok(rows.includes("quickChecks.append"));
   assert.doesNotMatch(rows,/continue;|\.filter\(/);
 });
