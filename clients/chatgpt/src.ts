@@ -1,4 +1,4 @@
-import {propertySourceLinks,marketStatusListingLink} from "./property-source-links.ts";
+import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
 import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
@@ -854,26 +854,10 @@ function renderRanking(): void {
         o.status === "off-market" ? "Off market" :
         o.status === "conflicting" ? "Conflicting listing-status reports" :
         "Availability not established";
-      const statusLink=marketStatusListingLink(links,o.publisher,o.sourceUrl);
-      const info=element(statusLink?"a":"p","property-opportunity"+
+      content.append(element("p","property-opportunity"+
         (o.status==="conflicting"?" opportunity-conflicting":
           o.status==="sold"||o.status==="off-market"||o.status==="pending"?" opportunity-stale":""),
-        description+(o.publisher?" · "+o.publisher:""));
-      if(statusLink&&info instanceof HTMLAnchorElement){
-        info.classList.add("property-opportunity-link");
-        info.href=statusLink.url;info.target="_blank";info.rel="noopener noreferrer";
-        info.setAttribute("aria-label",description+" · Open listing on "+statusLink.publishers.join(" / "));
-        info.title="Open listing on "+statusLink.publishers.join(" / ");
-        const statusFeedback=element("p","helper");statusFeedback.hidden=true;statusFeedback.setAttribute("role","status");
-        let nativeFallback=false;
-        info.addEventListener("click",async event=>{
-          if(!connected||nativeFallback||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-          event.preventDefault();event.stopPropagation();
-          try{const response=await app.openLink({url:statusLink.url});if(response.isError)throw Error("Link unavailable");}
-          catch{nativeFallback=true;statusFeedback.hidden=false;statusFeedback.textContent="Could not open listing through ChatGPT. Tap the listing label again to open the link directly.";}
-        });
-        content.append(info,statusFeedback);
-      }else content.append(info);
+        description));
       if (o.sourceUrl) {
         const ref = element("a", "", "Listing source");
         ref.href = o.sourceUrl; ref.target = "_blank";
@@ -894,6 +878,39 @@ function renderRanking(): void {
         }
       }
     }
+    const sourceFeedback=element("p","helper");sourceFeedback.hidden=true;sourceFeedback.setAttribute("role","status");
+    const bindListingLink=(anchor:HTMLAnchorElement,url:string)=>{
+      anchor.href=url;anchor.target="_blank";anchor.rel="noopener noreferrer";
+      let nativeFallback=false;
+      anchor.addEventListener("click",async event=>{
+        if(!connected||nativeFallback||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+        event.preventDefault();event.stopPropagation();
+        try{const response=await app.openLink({url});if(response.isError)throw Error("Link unavailable");}
+        catch{nativeFallback=true;sourceFeedback.hidden=false;sourceFeedback.textContent="Could not open the link through ChatGPT. Tap again to open directly.";}
+      });
+    };
+    const statusLabels:Record<string,string>={"sale-reported":"For sale","rental-reported":"For rent","both-reported":"Sale or rent","active-reported":"Active · type unclear",pending:"Pending",sold:"Sold","off-market":"Off market",conflicting:"Conflicting",unknown:"Availability unclear"};
+    const renderSourceLinks=(label:string,items:typeof links)=>{
+      if(!items.length)return;
+      const group=element("div","property-source-links");
+      group.append(element("strong","",label));
+      const grid=element("div","property-source-grid");
+      for(const link of items){
+        const anchor=element("a","property-source-link");
+        const publisher=link.publishers.join(" / ");
+        bindListingLink(anchor,link.url);
+        anchor.setAttribute("aria-label","Open "+publisher+" · "+link.statuses.map(status=>statusLabels[status]??(label==="Additional status evidence"?status:"Availability unclear")).join(" · "));
+        const title=element("strong","property-source-title",publisher);
+        anchor.append(title,element("span","helper",link.statuses.map(status=>statusLabels[status]??(label==="Additional status evidence"?status:"Availability unclear")).join(" · ")));
+        grid.append(anchor);
+      }
+      group.append(grid);content.append(group);
+    };
+    renderSourceLinks("Listing sources",links);
+    const memberIds=new Set(result.canonicalProperty?.sourceRecordIds??[recordKey(result)]);
+    const statusReports=ranking.results.filter(member=>memberIds.has(recordKey(member))).flatMap(member=>member.opportunity?.statusReports??[]);
+    renderSourceLinks("Additional status evidence",additionalStatusSourceLinks(links,statusReports));
+    content.append(sourceFeedback);
     const why=view?.presentation?.explanations.find(item=>item.id===identity(result));
     if(why && why.group!=="recommended" && why.reasons.length){
       const reasonPanel=element("details","evidence-body");
@@ -1305,25 +1322,9 @@ function renderRanking(): void {
     details.append(body);
     const cardActions=element("div","consumer-card-actions");
 
-    const primaryLink=links.find(link=>link.primary);
-    if(primaryLink){
-      const listing=element("a","consumer-listing-link",links.length>1?"View on "+primaryLink.publishers.join(" / "):"View listing");
-      listing.href=primaryLink.url;listing.target="_blank";listing.rel="noopener noreferrer";cardActions.append(listing);
-    }
-    const alternateLinks=links.filter(link=>!link.primary);
-    let listingSources:HTMLElement|undefined;
-    if(alternateLinks.length){
-      const sourceLinks=element("div","property-source-links");
-      sourceLinks.append(element("strong","","Other listing sources · "+alternateLinks.length));
-      const linkGrid=element("div","property-source-grid");
-      const statusLabels:Record<string,string>={"sale-reported":"For sale","rental-reported":"For rent","both-reported":"Sale or rent","active-reported":"Active · type unclear",pending:"Pending",sold:"Sold","off-market":"Off market",conflicting:"Conflicting",unknown:"Availability unclear"};
-      for(const link of alternateLinks){
-        const anchor=element("a","property-source-link");
-        anchor.href=link.url;anchor.target="_blank";anchor.rel="noopener noreferrer";
-        anchor.append(element("strong","",link.publishers.join(" / ")),element("span","helper",link.statuses.map(status=>statusLabels[status]??"Availability unclear").join(" · ")));
-        linkGrid.append(anchor);
-      }
-      sourceLinks.append(linkGrid);listingSources=sourceLinks;
+    if(links.length===1){
+      const listing=element("a","consumer-listing-link","View listing");
+      bindListingLink(listing,links[0].url);cardActions.append(listing);
     }
     if(property){const mapLink=element("button","secondary location-link","Show on map");mapLink.type="button";mapLink.dataset.mapPropertyId=identity(result);mapLink.setAttribute("aria-expanded","false");mapLink.setAttribute("aria-controls","home-property-map");mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
     const priceNodes=Array.from(content.querySelectorAll(":scope > .property-price"));
@@ -1335,7 +1336,7 @@ function renderRanking(): void {
     const factsLine=content.querySelector(".consumer-facts");
     if(factsLine)head.after(factsLine);
     const cardMapDock=element("div","map-card-dock");
-    content.append(cardActions);if(listingSources)content.append(listingSources);content.append(cardMapDock,details);
+    content.append(cardActions,cardMapDock,details);
     card.append(content); list.append(card);
   }
   const cardById=new Map(Array.from(list.children).map(card=>[(card as HTMLElement).dataset.propertyId!,card as HTMLElement]));

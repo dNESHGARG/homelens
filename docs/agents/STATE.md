@@ -377,3 +377,6 @@ Owner clarified HomeLens must NEVER invoke connected third-party real-estate app
 
 ### 0.2.83 clickable listing status (PR #90)
 Owner requested tapping status/publisher ("For sale · Redfin") to open the listing. Use exact member listing URL by status source/publisher, primary fallback only if publisher is unknown; never synthesize URLs. Accessible anchor and host openLink, direct-anchor fallback if host rejects. Existing View listing remains. Local checks cover source selection; live host navigation pending. No merge/deploy.
+
+### 0.2.84 equal-access listing sources (PR #90)
+Show property status independently from publisher, and every distinct saved member listing directly beneath it as an equally styled clickable source with its reported status. Additional status evidence links are labeled separately rather than pretending to be listing records. Single-listing cards retain View listing; multi-listing cards offer the source choices without a default publisher. Existing saved identity and ranking unchanged; no new research, external provider invocation, merge or deploy.

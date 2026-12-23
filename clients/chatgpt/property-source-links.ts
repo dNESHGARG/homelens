@@ -24,11 +24,20 @@ export function propertySourceLinks(
   return [...links.values()];
 }
 
-/** Choose an existing listing URL, never synthesize one from the publisher.
- * Prefer the exact status source if it is a member listing, otherwise use
- * the matching publisher's listing. Only use the primary when no publisher is known. */
-export function marketStatusListingLink(links:readonly PropertySourceLink[],statusPublisher?:string|null,statusSourceUrl?:string|null):PropertySourceLink|undefined{
-  const publisher=statusPublisher?.trim().toLowerCase();
-  return links.find(link=>link.url===statusSourceUrl&&(!publisher||link.publishers.some(p=>p.trim().toLowerCase()===publisher)))??
-    (publisher?links.find(link=>link.publishers.some(p=>p.trim().toLowerCase()===publisher)):links.find(link=>link.primary));
+/** Status evidence may link somewhere other than a saved listing. Expose it
+ * separately, without promoting evidence pages to actionable listings. */
+export function additionalStatusSourceLinks(links:readonly PropertySourceLink[],reports:readonly {source:{publisher:string;url:string};value:string|number|boolean;qualifier:string}[]):PropertySourceLink[]{
+  const existing=new Set(links.map(link=>link.url));
+  const sources=new Map<string,PropertySourceLink>();
+  for(const report of reports){
+    const {publisher,url}=report.source;
+    if(existing.has(url))continue;
+    try{const parsed=new URL(url);if(parsed.protocol!=="https:"||parsed.username||parsed.password)continue;}catch{continue;}
+    const item=sources.get(url)??{url,publishers:[],statuses:[],primary:false};
+    if(!item.publishers.includes(publisher))item.publishers.push(publisher);
+    const status=(report.qualifier==="conflicting"?"Conflicting report: ":"Reported: ")+String(report.value);
+    if(!item.statuses.includes(status))item.statuses.push(status);
+    sources.set(url,item);
+  }
+  return [...sources.values()];
 }

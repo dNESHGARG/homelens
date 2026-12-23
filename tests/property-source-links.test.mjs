@@ -17,13 +17,12 @@ test("favorite follows uniquely retained source records, never a split",()=>{
  assert.deepEqual(remapFavoriteIds(["a","b"],before,after),["merged"]);
 });
 
-test("market status link uses the matching member listing rather than an unrelated evidence URL",async()=>{
- const {marketStatusListingLink}=await import("../clients/chatgpt/property-source-links.ts");
- const primary={url:"https://example.org/a",publishers:["A"],statuses:["sale-reported"],primary:true};
+test("all distinct listing URLs are retained while separate status evidence is safely identified",async()=>{
+ const {additionalStatusSourceLinks}=await import("../clients/chatgpt/property-source-links.ts");
+ const primary={url:"https://example.org/a",publishers:["A"],statuses:["conflicting"],primary:true};
  const other={url:"https://example.org/b",publishers:["B"],statuses:["pending"],primary:false};
- assert.equal(marketStatusListingLink([primary,other],"B",other.url),other);
- assert.equal(marketStatusListingLink([primary,other],"B","https://example.org/non-listing"),other);
- assert.equal(marketStatusListingLink([primary,other],"Unknown","https://example.org/non-listing"),undefined);
- assert.equal(marketStatusListingLink([primary,other],null,null),primary);
- assert.equal(marketStatusListingLink([],"B",other.url),undefined);
+ const observation=(publisher,url,value)=>({source:{publisher,url},value,qualifier:"reported"});
+ const reports=[observation("B",other.url,"pending"),observation("C","https://example.org/c","sold"),observation("C","https://example.org/c","sale-reported"),observation("Unsafe","http://example.org/d","sold")];
+ const evidence=additionalStatusSourceLinks([primary,other],reports);
+ assert.deepEqual(evidence,[{url:"https://example.org/c",publishers:["C"],statuses:["Reported: sold","Reported: sale-reported"],primary:false}]);
 });

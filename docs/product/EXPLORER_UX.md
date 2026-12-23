@@ -207,3 +207,11 @@ Apply displays a busy indicator and disables both thumbs, exact inputs and addit
 
 ### Combined inventory (0.2.81)
 One card per compatible property with primary listing and all additional distinct authorized listing URLs directly visible, labeled by publisher and reported market status. Native search and connected supplier discovery append to the same inventory; deduplication is presentation, never deletion of source observations. Where home/unit identity conflicts, retain separate cards rather than falsely merge. A favorite belongs to the retained property sources and follows a unique card merge.
+
+### Listing-source choice
+Show the aggregate card availability label separately from the list of
+source links. Present every distinct saved listing URL for the canonical
+card together with publisher and reported status on the card, without
+privileging a publisher in multi-source cards. Link additional status
+evidence separately; never invent a listing URL or treat a claim source
+as a saved listing. Navigation does not trigger research.
