@@ -18,3 +18,22 @@ export function priceBounds(criteria:{field:string;importance:string;comparison:
   const maxes=prices.filter(c=>c.comparison==="at-most").map(c=>c.threshold!);
   return {minimum:mins.length?Math.max(...mins):null,maximum:maxes.length?Math.min(...maxes):null};
 }
+
+export type PriceThumb="minimum"|"maximum";
+/** Shared-track selection. At coincident thumbs, movement to either side
+ * selects the corresponding bound rather than trapping one under the other. */
+export function closestPriceThumb(value:number,minimum:number,maximum:number):PriceThumb{
+  if(minimum===maximum)return value<minimum?"minimum":"maximum";
+  return Math.abs(value-minimum)<Math.abs(value-maximum)?"minimum":"maximum";
+}
+export function movePriceThumb(thumb:PriceThumb,value:number,minimum:number,maximum:number,ceiling:number):number{
+  const clamped=Math.min(ceiling,Math.max(0,value));
+  return thumb==="minimum"?Math.min(clamped,maximum):Math.max(clamped,minimum);
+}
+export function priceTrackValue(fraction:number,ceiling:number):number{
+  const normalized=Math.min(1,Math.max(0,fraction));
+  if(normalized===0)return 0;
+  if(normalized===1)return ceiling;
+  const step=ceiling>=100000?1000:100;
+  return Math.min(ceiling,Math.round(normalized*ceiling/step)*step);
+}

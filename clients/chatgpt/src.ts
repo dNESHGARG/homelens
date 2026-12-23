@@ -1,4 +1,4 @@
-import {parsePriceBounds,priceBounds} from "./price-range.ts";
+import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,type PriceThumb} from "./price-range.ts";
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
@@ -415,21 +415,84 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
     const label=element("label","price-range-field",title);
     const input=element("input");input.type="text";input.inputMode="decimal";input.placeholder="No limit";input.value=value===null?"":String(value);
     label.append(input);row.append(label);
-    const range=element("input");range.type="range";range.min="0";range.max=String(ceiling);range.step="1";range.value=String(value??fallback);range.setAttribute("aria-label",title+" slider");
+    const range=element("input");range.type="range";range.min="0";range.max=String(ceiling);range.step="0.01";range.value=String(value??fallback);range.setAttribute("aria-label",title+" slider");
     return {input,range};
   }
   const min=control("Minimum ($)",initial.minimum,0),max=control("Maximum ($)",initial.maximum,ceiling);
+  // A shared visible track with two native, independently keyboard-accessible
+  // ranges. Pointer capture on the shared control allows either coincident thumb
+  // to move outwards, including on touch devices.
   const sliders=element("div","price-range-sliders");
-  const minLabel=element("label","price-range-slider","Minimum");minLabel.append(min.range);
-  const maxLabel=element("label","price-range-slider","Maximum");maxLabel.append(max.range);
-  sliders.append(minLabel,maxLabel);
+  sliders.setAttribute("role","group");sliders.setAttribute("aria-label","Purchase price range");
+  const track=element("div","price-range-track");
+  const fill=element("div","price-range-fill");track.append(fill);
+  sliders.append(track,min.range,max.range);
+  const endpoints=element("div","price-range-endpoints");
+  endpoints.append(element("span","","$0"));
+  const upperLabel=element("span","","");endpoints.append(upperLabel);
+  let pointerId:number|undefined,activeThumb:PriceThumb|undefined,downX=0,coincident=false;
+  const targetFor=(thumb:PriceThumb)=>thumb==="minimum"?min:max;
+  const setActive=(thumb:PriceThumb,value:number)=>{
+    const target=targetFor(thumb);
+    target.input.value=String(movePriceThumb(thumb,value,Number(min.range.value),Number(max.range.value),Number(max.range.max)));
+    update();
+  };
+  const pointerPrice=(clientX:number)=>{
+    const rect=track.getBoundingClientRect();
+    return rect.width>0?priceTrackValue((clientX-rect.left)/rect.width,Number(max.range.max)):0;
+  };
+  sliders.addEventListener("pointerdown",event=>{
+    if(pointerId!==undefined||event.button!==0)return;
+    event.preventDefault();
+    pointerId=event.pointerId;downX=event.clientX;
+    const value=pointerPrice(event.clientX),low=Number(min.range.value),high=Number(max.range.value);
+    const rect=track.getBoundingClientRect(),ceiling=Number(max.range.max);
+    const lowX=rect.left+low/ceiling*rect.width,highX=rect.left+high/ceiling*rect.width;
+    coincident=Math.abs(lowX-highX)<1&&Math.abs(event.clientX-lowX)<=12;
+    activeThumb=coincident?undefined:closestPriceThumb(value,low,high);
+    sliders.setPointerCapture(event.pointerId);
+    if(activeThumb){
+      targetFor(activeThumb).range.focus({preventScroll:true});
+      if(Math.abs(event.clientX-(activeThumb==="minimum"?lowX:highX))>12)setActive(activeThumb,value);
+    }
+  });
+  sliders.addEventListener("pointermove",event=>{
+    if(event.pointerId!==pointerId)return;
+    if(!activeThumb&&coincident&&Math.abs(event.clientX-downX)>2){
+      activeThumb=event.clientX<downX?"minimum":"maximum";
+      targetFor(activeThumb).range.focus({preventScroll:true});
+    }
+    if(activeThumb)setActive(activeThumb,pointerPrice(event.clientX));
+  });
+  const finishPointer=(event:PointerEvent)=>{
+    if(event.pointerId!==pointerId)return;
+    pointerId=undefined;activeThumb=undefined;coincident=false;
+  };
+  sliders.addEventListener("pointerup",finishPointer);sliders.addEventListener("pointercancel",finishPointer);
+  sliders.addEventListener("lostpointercapture",finishPointer);
+  for(const thumb of ["minimum","maximum"] as const){
+    const input=targetFor(thumb).range;
+    input.addEventListener("keydown",event=>{
+      const change=event.shiftKey?10000:1000;
+      const delta=event.key==="ArrowLeft"||event.key==="ArrowDown"?-change:event.key==="ArrowRight"||event.key==="ArrowUp"?change:0;
+      if(delta){event.preventDefault();setActive(thumb,Number(input.value)+delta);}
+    });
+  }
   const status=element("p","helper","Leave a value blank for no limit. Applies to saved homes only.");status.setAttribute("role","status");
   const apply=element("button","property-group-button","Apply price range");apply.type="button";
   const update=()=>{
     const bounds=parsePriceBounds(min.input.value,max.input.value);
     const high=Math.max(ceiling,bounds?.minimum??0,bounds?.maximum??0);
     min.range.max=max.range.max=String(high);
-    if(bounds){min.range.value=String(bounds.minimum??0);max.range.value=String(bounds.maximum??high);}
+    if(bounds){
+      min.range.value=String(bounds.minimum??0);max.range.value=String(bounds.maximum??high);
+      min.range.setAttribute("aria-valuetext",bounds.minimum===null?"No minimum":money(bounds.minimum));
+      max.range.setAttribute("aria-valuetext",bounds.maximum===null?"No maximum":money(bounds.maximum));
+      min.range.setAttribute("aria-valuemax",max.range.value);max.range.setAttribute("aria-valuemin",min.range.value);
+      fill.style.left=(Number(min.range.value)/high*100)+"%";
+      fill.style.right=(100-Number(max.range.value)/high*100)+"%";
+    }
+    upperLabel.textContent=money(high);
     apply.disabled=!bounds||rankingBusy||!connected||!current.workspace||
       (bounds.minimum===initial.minimum&&bounds.maximum===initial.maximum);
     status.textContent=bounds?"Leave a value blank for no limit. Applies to saved homes only.":"Enter valid dollar amounts with minimum no greater than maximum.";
@@ -465,7 +528,7 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
       status.textContent="Additional search requested. Refresh saved results when it completes.";
     }catch{status.textContent="Could not request additional homes. Ask in chat to find more within the saved range.";more.disabled=false;}
   });
-  body.append(row,sliders,apply,more,status);panel.append(body);update();return panel;
+  body.append(row,sliders,endpoints,apply,more,status);panel.append(body);update();return panel;
 }
 
 function visibleFavoriteIds():Set<string>{

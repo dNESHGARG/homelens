@@ -883,3 +883,22 @@ test("expanded purchase range plus additive discovery re-ranks all saved invento
   const ordered=expanded.decisionView.orders["lowest-price"].map(id=>expanded.propertyResults.find(r=>r.canonicalProperty.id===id).askingPrice.amount);
   assert.deepEqual(ordered,[700000,1500000,1900000]);
 });
+
+test("mixed follow-up research enriches saved homes and adds newly encountered candidates in one workspace",()=>{
+  const listing=(id,amount)=>({address:id+" Fixture Lane",city:"Oakland",state:"CA",
+    source:{publisher:"Fixture",recordId:id,url:"https://example.org/"+id,observedAt:timestamp},
+    facts:[{label:"Status",value:"For sale"},{label:"Asking price",value:amount,units:"USD"},{label:"Beds",value:3}]});
+  const initial=submitDiscoveredHomes({criteria:[numeric("beds","bedrooms",3,"must")],transactionIntent:"buy",listings:[listing("original",700000),listing("other",900000)],reviewedAt:timestamp}).structuredContent;
+  const id=initial.propertyResults.find(r=>r.decision.property.sourceId==="original").canonicalProperty.id;
+  const favorite=revise(initial,[{type:"set-favorite",propertyId:id,favorite:true}]);
+  const researched=revise(favorite,[{type:"attach-property-research",propertyId:id,source:{publisher:"Fixture research",url:"https://example.org/research",observedAt:timestamp},facts:[{label:"Step-free entrance",value:true}]},{type:"ingest-discovery",listings:[listing("new",800000)]}]);
+  assert.equal(researched.workspace.sessionId,initial.workspace.sessionId);
+  assert.equal(researched.properties.length,3);
+  assert.deepEqual(researched.criteria,initial.criteria);
+  assert.deepEqual(researched.favorites.propertyIds,[id]);
+  const original=researched.properties.find(p=>p.source.recordId==="original");
+  assert.ok(original.dossier.claims.some(c=>c.label==="Step-free entrance"));
+  assert.ok(initial.properties.find(p=>p.source.recordId==="original").dossier.claims.every(c=>original.dossier.claims.some(d=>d.observationId===c.observationId)));
+  assert.deepEqual(researched.properties.find(p=>p.source.recordId==="other"),initial.properties.find(p=>p.source.recordId==="other"));
+  assert.equal(researched.decisionView.counts.recommended,3);
+});
