@@ -324,7 +324,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => {try{
     const s=showHomeWorkspace(input).structuredContent;
-    return {content:[{type:"text" as const,text:"Saved HomeLens workspace ready. Display the interactive cards; do not repeat them in chat. If host rendering fails, say so and offer the saved results; no new search."}],
+    return {content:[{type:"text" as const,text:"Saved HomeLens workspace ready. Display the interactive cards; do not repeat them in chat. Add at most one short useful sentence of search context not already shown in the widget. If host rendering fails, say so and offer the saved results; no new search."}],
       structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,
         propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended}};
   }catch(error){return workspaceError(input,error);}});

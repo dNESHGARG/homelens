@@ -23,7 +23,7 @@ import { buildBrowseSections, type SortMode, type PrimaryGroup, type buildDecisi
 
 declare const __HOMELENS_WIDGET_VERSION__:string;
 // Developer-only local preview opt-in; exact debug reads remain server tools.
-const developerDiagnosticsEnabled = new URLSearchParams(window.location.search).get("debug")==="1";
+const developerDiagnosticsEnabled = new URLSearchParams(window.location.search).get("debug")==="1"||document.documentElement.dataset.previewDebug==="1";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
