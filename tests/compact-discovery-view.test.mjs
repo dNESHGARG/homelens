@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {submitDiscoveredHomes,getHomeWorkspace} from "../packages/application/src/home-workspace.ts";
+import {submitDiscoveredHomes,getHomeWorkspace,refineHomeWorkspace} from "../packages/application/src/home-workspace.ts";
 import {buildCompactDiscoveryView} from "../packages/application/src/compact-discovery-view.ts";
 const fixture=JSON.parse(readFileSync(new URL("./fixtures/map-search.json",import.meta.url),"utf8"));
 
@@ -26,6 +26,8 @@ test("compact presentation uses complete canonical ordering, not independent rec
   const cards=compact.sections.flatMap(section=>section.cards);
   assert.deepEqual(compact.sections.map(section=>[section.id,section.cards.map(c=>c.id)]),s.decisionView.browse.map(section=>[section.id,section.ids]));
   assert.equal(cards.length,5);
+  assert.deepEqual(cards.map(c=>c.number),[1,2,3,4,5]);
+  assert.ok(cards.every(c=>c.map?.pinLabel===String(c.number)));
   assert.equal(compact.recommended,s.decisionView.groups.recommended.length);
   assert.ok(compact.sections.find(s=>s.id==="pending"));
   assert.ok(compact.sections.find(s=>s.id==="sold"));
@@ -43,4 +45,26 @@ test("compact presentation uses complete canonical ordering, not independent rec
   assert.equal(cards.find(c=>c.address.startsWith("204 ")).price,"—");
   assert.ok(compact.prompts.some(p=>p.kind==="verify"));
   assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision,s.workspace.revision);
+});
+
+test("purchase view hides rental records but preserves them for explicit conversational rental refinement",()=>{
+  const input=structuredClone(fixture);
+  input.skipSchoolResearch=true;
+  input.criteria=input.criteria.slice(0,1);
+  input.listings=input.listings.slice(0,2);
+  const rental=input.listings[1];
+  rental.facts=[{label:"Beds",value:3},{label:"Listing status",value:"For rent"},{label:"Monthly rent",value:3500,units:"USD"}];
+  const result=submitDiscoveredHomes(input).structuredContent;
+  const s=getHomeWorkspace({sessionId:result.workspace.sessionId}).structuredContent;
+  assert.equal(s.properties.length,2);
+  const buy=buildCompactDiscoveryView(s);
+  assert.equal(buy.savedPropertyCount,2);
+  assert.equal(buy.propertyCount,1);
+  assert.ok(buy.sections.flatMap(x=>x.cards).every(c=>c.address!==rental.address));
+  const refined=refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[{type:"set-transaction",transactionIntent:"rent"}]}).structuredContent;
+  const rent=buildCompactDiscoveryView(refined);
+  assert.equal(rent.transaction,"rent");
+  assert.equal(rent.propertyCount,1);
+  assert.equal(rent.sections.flatMap(x=>x.cards)[0].address,rental.address);
+  assert.equal(refined.properties.length,2);
 });

@@ -919,3 +919,35 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .consumer-check-status.contradicted{color:#912c2c;background:#fbe7e6}
 .consumer-check-shortfall{color:var(--muted);font-size:11px}
 @media(forced-colors:active){.consumer-check-status{border:1px solid CanvasText}}
+
+/* Compact decision card: one line for each nonempty status, not one badge per criterion. */
+.property-number{display:inline-grid;place-items:center;flex:none;min-width:25px;height:25px;padding:0 5px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:700;color:var(--ink)}
+.consumer-check-summary{display:grid;gap:2px;min-width:0;padding:3px 0;font-size:12px;line-height:1.45}
+.consumer-check-summary-label{font-size:11px}
+.consumer-check-summary-label.supported{color:var(--hl-good)}
+.consumer-check-summary-label.unknown{color:var(--hl-unknown)}
+.consumer-check-summary-label.contradicted{color:var(--hl-bad)}
+.consumer-check-summary-label.conflicting{color:var(--hl-uncertain)}
+.consumer-check-summary-items{overflow-wrap:anywhere;color:var(--ink)}
+.favorite-address-row .property-address{flex:1;min-width:0}
+
+
+/* Conversational inline view; expanded mode retains the full workspace.
+   CSS visibility keeps the same card, filter, map and favorite state mounted. */
+.inline-criteria-summary{display:none}
+:root[data-workspace-density="compact"] .ranked-explorer .expanded-only{display:none}
+:root[data-workspace-density="compact"] .inline-criteria-summary:not([hidden]){
+  display:grid;gap:3px;margin:5px 0 8px;font-size:12px;line-height:1.5;color:var(--muted)
+}
+.criteria-summary-line{margin:0;overflow-wrap:anywhere}
+.criteria-summary-line strong{color:var(--ink);font-weight:600}
+:root[data-workspace-density="compact"] .consumer-controls{justify-content:flex-start;gap:6px;margin:3px 0 8px}
+:root[data-workspace-density="compact"] .consumer-controls>.gallery-controls{flex:0 1 auto;gap:6px;min-width:0}
+:root[data-workspace-density="compact"] .consumer-controls>.gallery-controls>label{font-size:12px;white-space:nowrap}
+:root[data-workspace-density="compact"] .consumer-controls .property-sort{max-width:100%;min-width:0}
+:root[data-workspace-density="compact"] .map-dock>.location-panel:not([open]){
+  margin:0 0 8px;padding:0;border:0;background:transparent
+}
+:root[data-workspace-density="compact"] .map-dock>.location-panel:not([open])>summary{
+  padding:5px 0;min-height:32px;font-size:12px
+}
