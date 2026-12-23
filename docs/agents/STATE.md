@@ -389,3 +389,12 @@ Owner observed the host requesting permission for a third-party property app des
 
 ### 0.2.87 compatible active-status reconciliation (PR #91)
 Live 0.2.86 input-debug report: seven source records with "Active" in revision 1 and same-source "Active for sale" plus "Transaction type: sale" in revision 2 were falsely conflicting. Both the evaluator and reconciliation guard now absorb generic active into specific reported active status; explicit same-snapshot transaction type may refine generic active. Preserve every original status and qualifier, explicit contradiction, terminal disagreement and ambiguous sale/rent; price and user intent never establish availability. Transaction type is recognized as a distinct market claim. Synthetic two-revision 11-record regression reproduces shape without real addresses. Visual bootstrap receipt does not assert host rendering success. Existing process-local hosted sessions may be lost on deploy; do not promise recovery.
+
+### 0.2.88 full-width carousel and photo handoff
+Owner requested one full-width property per horizontal swipe and photo fix.
+Selected details, school/accessibility and property map render below the
+carousel track, collapsed on swipe. Authorized photos can come from a
+resolved same-home source member; explicit scoped photo recovery uses
+attach-property-visuals. Native host image refs are not direct image URLs,
+and missing rights-cleared image data remains a distinct fallback. No new
+provider, wildcard CSP, search, merge or deploy. Live validation remains.

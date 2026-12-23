@@ -478,3 +478,13 @@ Use native discovery plus each suitable authorized exposed property supplier by 
 
 ### User-invoked supplier boundary (0.2.82)
 For the interview project, HomeLens never directly or indirectly invokes connected third-party real-estate apps. Users invoke them independently and can then use HomeLens to consolidate their permitted listing facts with native discovery. All received data receives identical filtering and synthesis; deduplicate property cards, preserve data, provenance, conflicts, and links. Native discovery remains functional without connected apps. This supersedes the autonomous multi-route default proposed in 0.2.81.
+
+### 0.2.88 — Full-width property carousel and authorized image recovery
+The owner requested one full-width card per swipe after the 0.2.87 screenshots
+showed tall narrow cards, an elongated map/details track, and source-only
+photo links. Move the selected property details/map outside the horizontal
+track and retain scoped selection. Prefer exact representative imagery,
+then an authorized resolved same-home member; specify direct photo handoff
+in the default contract, and expose explicit saved-source photo recovery.
+No guessed image, automatic extra discovery, broad CSP relaxation or
+provider request. Host image delivery still requires live validation.

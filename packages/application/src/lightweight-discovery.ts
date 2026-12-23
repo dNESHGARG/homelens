@@ -33,7 +33,7 @@ const listingSchema=z.object({
     content:z.string().min(1).max(32768),mediaType:z.enum(["text/plain","application/json","text/html"]),
     retentionAuthorized:z.literal(true)
   }).strict().optional().describe("Optional authorized original source content as received. Never reconstruct source content or send address-only placeholders."),
-  photo:suppliedSourcePropertySchema.shape.photo,
+  photo:suppliedSourcePropertySchema.shape.photo.describe("Transfer the exact authorized direct HTTPS property photo URL, source page, attribution and displayAuthorized:true when already available from this listing. A listing-page URL or host-only image ref is not a direct photo. Never guess or infer permission."),
   coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().optional()
 }).strict();
 export const propertyResearchSchema=z.object({

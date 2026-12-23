@@ -861,3 +861,15 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .map-card-dock .real-map-surface{border-radius:10px}
 .real-map-selection{border:0;background:transparent;margin:4px 0;padding:0}
 .real-map-selection button{margin:0}
+
+/* One home per swipe, regardless of host width. Expanded content is outside
+   the scroll track so its height never controls the neighbouring cards. */
+#results.ranked-explorer .consumer-section .property-carousel{gap:12px;padding:0 0 10px;scroll-padding:0;align-items:flex-start}
+#results.ranked-explorer .consumer-section .property-carousel .property-card{flex:0 0 100%;width:100%;max-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
+#results.ranked-explorer .consumer-section .property-media:not(.property-media-compact){aspect-ratio:16/9;max-height:420px}
+.property-panel-host,.selected-property-panel{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.selected-property-panel:has(.map-card-dock:empty):has(.evidence-details[hidden]){display:none}
+.selected-property-panel .evidence-details{margin:8px 0;padding:12px;border:1px solid var(--line);border-radius:14px}
+.property-details-toggle{width:100%;margin-top:8px}
+.property-photo-placeholder .helper{margin:0}
+.property-photo-placeholder .secondary{min-height:36px}

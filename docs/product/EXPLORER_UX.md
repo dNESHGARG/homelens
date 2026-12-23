@@ -225,3 +225,21 @@ zoom and expand controls, a fit-all action, and equivalent keyboard controls.
 Use the already filtered saved inventory, no new discovery or geocoding on
 navigation. Retain inline single-property map closure and external address
 links. Missing/unverified locations and unauthorized images are never invented.
+
+### Full-width property browsing and photo recovery (0.2.88)
+Each recommendation, alternative and historical gallery occupies the full
+available width with one property per snap, regardless of host screen width.
+The selected property's detail, school/accessibility and single-property map
+panels mount below the horizontal track; changing selection collapses the
+old details/map. Source, favorite and requirement controls remain available.
+No new discovery occurs during navigation.
+
+Display an explicitly authorized direct image from the representative
+listing, or a resolved same-home source member if the representative has
+none. Never use a possible duplicate or fabricated photo. The discovery
+contract names the actual lightweight photo field and distinguishes absent
+image evidence from failed image loading. An explicit Find listing photo
+action requests scoped native research for the exact saved source and
+attaches permitted visuals to the existing workspace; absent permission
+remains an honest listing link. The host CSP still requires allowed exact
+HTTPS image origins; no wildcard, scraping, proxy or licensing bypass.

@@ -132,7 +132,7 @@ test("explorer preserves all groups and evidence while minimizing technical surf
   assert.match(src,/openPropertyMap\(identity\(result\)\)/);
   assert.match(src,/app\.openLink\(\{url\}\)/);
   assert.match(src,/locationLookupUrl\(property\.address/);
-  assert.match(src,/property\?\.photo\?\.displayAuthorized === true/);
+  assert.match(src,/const photo=photoFor\(result\)/);
   assert.match(css,/#results\.ranked-explorer/);
 });
 
@@ -146,9 +146,9 @@ test("live explorer hides empty geography and inactive sort, removes empty-state
 test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/technical\.append\(checklist\)/);
   assert.match(src,/technical\.append\(line\)/);
-  assert.match(src,/body\.append\(technical, element/);
+  assert.match(src,/body\.append\(\.\.\.supplementary,technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
-  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
+  assert.match(src,/panel\.append\(cardMapDock,details\)/);
   assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
@@ -181,10 +181,12 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
 });
 
-test("card map nests inside its own property and inventory markers have a visible property preview",()=>{
-  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
-  assert.match(src,/mapDock:card\.querySelector<HTMLElement>\("\.map-card-dock"\)/);
-  assert.doesNotMatch(src,/section\.append\(scroller,cardMapDock\)/);
+test("selected property map and evidence mount outside the carousel track",()=>{
+  assert.match(src,/panel\.append\(cardMapDock,details\)/);
+  assert.match(src,/mapDock:propertyPanels\.get\(identity\(item\)\)!\.mapDock/);
+  assert.match(src,/section\.append\(scroller,panelHost\)/);
+  assert.match(src,/closePropertyMapOnSwipe\(activeId\)/);
+  assert.match(css,/\.property-card\{flex:0 0 100%;width:100%;max-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always\}/);
   assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);
   assert.match(src,/if\(inlineMapId\)\{preview.hidden=true;return;\}/);
   assert.match(src,/dock\.append\(geography\)/);
