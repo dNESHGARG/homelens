@@ -303,3 +303,20 @@ test("inline results keep an active criteria summary and hide only advanced work
   assert.match(src,/applyWorkspaceDensity\(app.getHostContext\(\),result.mode\)/);
   assert.match(src,/localFullControls=!localFullControls/);
 });
+
+test("first paint consumes the same-revision prepared widget snapshot when delivered, with legacy fallback",()=>{
+  assert.match(src,/result\._meta\?\.homeLensWidgetData/);
+  assert.match(src,/initial\.workspace\.revision===data\.workspace\.revision/);
+  assert.match(src,/render\(\{structuredContent:initial\}\)/);
+  assert.match(src,/if\(connected\)void loadSavedWidget\(\)/);
+});
+
+test("inline inventory map stays expanded-only and after-summary embed avoids duplicate prose",()=>{
+  assert.match(src,/element\("div","map-dock expanded-only"\)/);
+  assert.match(src,/dock.append\(geography\)/);
+  assert.match(src,/data.presentationContext==="after-summary"/);
+  assert.match(css,/body.after-conversational-summary \.consumer-checks/);
+  assert.match(css,/body.after-conversational-summary \.card-feature-section/);
+  assert.doesNotMatch(src,/detail\.criterion\.importance==="prefer"\?" \(preferred\)"/);
+  assert.match(css,/#summary span\{[^}]+line-height:1.5/);
+});

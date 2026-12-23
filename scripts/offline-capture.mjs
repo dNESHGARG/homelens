@@ -86,6 +86,7 @@ export async function replayCapture(path,{includeWidget=false,prefer=[],schoolRe
     if(widget){
       assert.equal(bootstrap.structuredContent.kind,"home-widget-bootstrap");
       assert.deepEqual(bootstrap.structuredContent.workspace,s.workspace);
+      assert.deepEqual(bootstrap._meta.homeLensWidgetData,widget.structuredContent,"Initial widget snapshot diverged from saved read");
       assert.deepEqual(widget.structuredContent.textPresentation.inventoryCoverage,s.textPresentation.inventoryCoverage,"Widget and canonical coverage diverged");
       for(const field of ["properties","propertyResults","results","criteria","favorites","schoolResearch","decisionView"])
         assert.deepEqual(widget.structuredContent[field],s[field],"Widget "+field+" diverged");

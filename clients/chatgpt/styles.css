@@ -497,8 +497,8 @@ body.consumer-ranking #expand-view{padding:6px 8px;font-size:11px}
 body.consumer-ranking .mode button{min-height:36px;padding:6px 10px}
 body.consumer-ranking .result-layout > section:first-child{padding:0}
 body.consumer-ranking .result-layout > section:first-child > .panel-header{display:none}
-body.consumer-ranking #summary{margin:0 0 4px;gap:0}
-body.consumer-ranking #summary span{background:transparent;padding:0;font-size:13px;color:var(--muted)}
+body.consumer-ranking #summary{margin:0 0 4px;gap:0;min-height:24px;overflow:visible}
+body.consumer-ranking #summary span{display:block;background:transparent;padding:2px 0;font-size:13px;line-height:1.5;min-height:24px;overflow:visible;overflow-wrap:anywhere;color:var(--muted)}
 body.consumer-ranking #summary span:not(:first-child){display:none}
 body.consumer-ranking .notice{padding:0;background:transparent;margin:10px 0 0;line-height:1.4;font-size:11px}
 body.consumer-ranking .explorer-count{font-size:21px;letter-spacing:-.035em;margin:5px 0 0}
@@ -945,9 +945,13 @@ select:disabled{cursor:not-allowed;opacity:.6}
 :root[data-workspace-density="compact"] .consumer-controls>.gallery-controls{flex:0 1 auto;gap:6px;min-width:0}
 :root[data-workspace-density="compact"] .consumer-controls>.gallery-controls>label{font-size:12px;white-space:nowrap}
 :root[data-workspace-density="compact"] .consumer-controls .property-sort{max-width:100%;min-width:0}
-:root[data-workspace-density="compact"] .map-dock>.location-panel:not([open]){
-  margin:0 0 8px;padding:0;border:0;background:transparent
-}
-:root[data-workspace-density="compact"] .map-dock>.location-panel:not([open])>summary{
-  padding:5px 0;min-height:32px;font-size:12px
-}
+/* The inventory map is expanded-only, not a duplicate of the native overview.
+   A selected property's map moves out of this dock and remains available. */
+:root[data-workspace-density="compact"] body.after-conversational-summary #summary,
+:root[data-workspace-density="compact"] body.after-conversational-summary .inline-criteria-summary:not([hidden]),
+:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-result-note,
+:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-fit.criteria-only,
+:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-checks,
+:root[data-workspace-density="compact"] body.after-conversational-summary .card-feature-section,
+:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-context,
+:root[data-workspace-density="compact"] body.after-conversational-summary .explorer-count-note{display:none}

@@ -37,7 +37,7 @@ test("compact presentation uses complete canonical ordering, not independent rec
   assert.equal(first.photo.url,"https://example.org/synthetic.jpg");
   assert.equal(first.map.latitude,37.5);
   assert.deepEqual(first.criteria.supported,["3 bedrooms","3 bathrooms"]);
-  assert.deepEqual(first.criteria.unconfirmed,["Rear garden (preferred)"]);
+  assert.deepEqual(first.criteria.unconfirmed,["Rear garden"]);
   assert.ok(cards.filter(c=>c.id!==first.id).every(c=>c.photo===undefined));
   const mismatch=cards.find(c=>c.address.startsWith("202 "));
   assert.deepEqual(mismatch.criteria.notMet,["3 bathrooms"]);

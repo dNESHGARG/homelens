@@ -30,7 +30,7 @@ export function buildCompactDiscoveryView(s:Snapshot){
     cards:section.ids.map(id=>{
       const p=properties.get(id)!, row=inventory.get(id)!;
       const criteria={supported:[] as string[],unconfirmed:[] as string[],notMet:[] as string[],conflicting:[] as string[]};
-      for(const c of p.criteria)if(c.importance!=="open")criteria[statuses[c.status]].push(c.label+(c.importance==="prefer"?" (preferred)":""));
+      for(const c of p.criteria)if(c.importance!=="open")criteria[statuses[c.status]].push(c.label);
       const members=p.sourceRecords.map(r=>records.get(sourceIdentity(r.source))).filter(r=>r!==undefined);
       const representative=records.get(sourceIdentity(p.source));
       // Only an exact representative or confirmed linked record can supply a photo.

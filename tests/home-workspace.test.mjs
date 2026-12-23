@@ -616,8 +616,9 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     const immediatelyAvailable = await client.callTool({name:"show_home_workspace",arguments:{sessionId,presentation:"widget-only"}});
     assert.equal(immediatelyAvailable.structuredContent.kind,"home-widget-bootstrap");
     assert.deepEqual(immediatelyAvailable.structuredContent.workspace,initial.workspace);
-    assert.ok(Buffer.byteLength(JSON.stringify(immediatelyAvailable))<2000);
+    assert.ok(Buffer.byteLength(JSON.stringify({content:immediatelyAvailable.content,structuredContent:immediatelyAvailable.structuredContent}))<2000);
     const widgetRead=await client.callTool({name:"get_home_workspace",arguments:{sessionId,presentation:"widget"}});
+    assert.deepEqual(immediatelyAvailable._meta.homeLensWidgetData,widgetRead.structuredContent);
     for(const field of ["properties","results","propertyResults","decisionView","favorites","schoolResearch","criteria"])
       assert.deepEqual(widgetRead.structuredContent[field],initial[field]);
     assert.deepEqual(widgetRead.structuredContent.textPresentation,{inventoryCoverage:initial.textPresentation.inventoryCoverage,properties:initial.textPresentation.properties.map(p=>({id:p.id,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))});
