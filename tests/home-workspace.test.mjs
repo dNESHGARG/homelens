@@ -620,7 +620,7 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     const widgetRead=await client.callTool({name:"get_home_workspace",arguments:{sessionId,presentation:"widget"}});
     for(const field of ["properties","results","propertyResults","decisionView","favorites","schoolResearch","criteria"])
       assert.deepEqual(widgetRead.structuredContent[field],initial[field]);
-    assert.deepEqual(widgetRead.structuredContent.textPresentation,{inventoryCoverage:initial.textPresentation.inventoryCoverage});
+    assert.deepEqual(widgetRead.structuredContent.textPresentation,{inventoryCoverage:initial.textPresentation.inventoryCoverage,properties:initial.textPresentation.properties.map(p=>({id:p.id,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))});
     assert.ok(Buffer.byteLength(JSON.stringify(widgetRead))<Buffer.byteLength(JSON.stringify(started)));
     const saved = await client.callTool({name:"refine_home_workspace",arguments:{
       sessionId, expectedRevision:revision, operations:[{

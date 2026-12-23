@@ -256,3 +256,9 @@ The initial discovery receipt requests a single bounded semantic review of retai
 - Refresh and sort live above the gallery, beside filters. Refresh reloads current saved data without rediscovery, including when its revision equals the current one; show the saved revision and whether it changed.
 - No empty photo strip: the single listing action includes the publisher and opens the listing/photos. Multiple source records remain equal choices; authorized direct images still appear automatically.
 - Keep status, core measurements, fit summary, two notable reported features and listing/map actions on the card. Detailed related observations, school/accessibility, contradictory reports and raw sources stay in Details & sources; coverage diagnostics stay expandable. No change to evidence or ranking semantics.
+
+### Compact property overview (0.2.92)
+- One full-width card per swipe, with address/favorite, asking amount and core facts, a single compact status/fit strip and short listing highlights.
+- The fit count replaces a redundant success pill on recommended homes; non-recommended eligibility and market status remain explicit. A below-budget amount is displayed only for an unambiguous canonical USD purchase-price difference on a reported sale; the USD assumption is retained when applicable.
+- Combined dwelling totals and separately reported main-residence counts stay visible as an attributed scope warning. Keep listing/photos, map and details together in a wrapping action row. Full evidence and map remain outside the scroll track.
+- No change to ranking or property sourcing; no new photo provider. Validate with local recorded fixtures only until release testing.

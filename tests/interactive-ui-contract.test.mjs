@@ -240,3 +240,17 @@ test("explicit property and batch school controls use the compact widget receipt
   assert.match(src,/if\(links.length===1\)\{/);
   assert.doesNotMatch(src,/marketStatusListingLink|Other listing sources/);
 });
+
+
+test("compact browse card combines status and fit, preserves scope and keeps actions together",()=>{
+  assert.match(src,/const statusRow=element\("div","consumer-status-row"\)/);
+  assert.match(src,/if\(!recommendedCard\|\|!result.decision.criteria.some/);
+  assert.match(src,/statusRow.append\(element\("p","property-opportunity"/);
+  assert.match(src,/statusRow.append\(element\("span","consumer-fit-count"/);
+  assert.match(src,/result.opportunity\?\.status==="sale-reported"&&budget\?\.length===1/);
+  assert.match(src,/consumer-scope-warning",scopeDescription/);
+  assert.match(src,/factsLine.after\(statusRow\)/);
+  assert.match(src,/cardActions.append\(detailsButton\);content.append\(cardActions\)/);
+  assert.match(css,/\.consumer-status-row\{display:flex;align-items:center;flex-wrap:wrap/);
+  assert.match(css,/\.consumer-card-actions\{flex-wrap:wrap\}/);
+});

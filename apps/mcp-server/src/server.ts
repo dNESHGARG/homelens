@@ -140,7 +140,7 @@ function widgetRead(result: ReturnType<typeof getHomeWorkspace>, photoOrigins:re
       decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
       investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
       acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
-      discoveryReceipt,discoveryAudit,visualHandoff:s.visualHandoff,photoDelivery:{allowedOrigins:photoOrigins},textPresentation:{inventoryCoverage:s.textPresentation.inventoryCoverage}}};
+      discoveryReceipt,discoveryAudit,visualHandoff:s.visualHandoff,photoDelivery:{allowedOrigins:photoOrigins},textPresentation:{inventoryCoverage:s.textPresentation.inventoryCoverage,properties:s.textPresentation.properties.map(p=>({id:p.id,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))}}};
 }
 
 /** Create a separate stateless MCP instance for each incoming HTTP request. */

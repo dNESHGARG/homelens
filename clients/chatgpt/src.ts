@@ -76,7 +76,7 @@ type RankingOutput = {
     }[]
   }[];
   searchContext?: SearchContext;
-  textPresentation?: {inventoryCoverage?:{summary:string};properties?:{id:string;cityDistance?:{miles:number;from:string;to:string;reference:string}|null;schoolIndices?:number[];observations?:{label:string;value:string|number|boolean;qualifier:string;units:string|null;source:{publisher:string;url:string}}[]}[]};
+  textPresentation?: {inventoryCoverage?:{summary:string};properties?:{id:string;budgetDifferences?:{criterionId:string;direction:"below"|"above"|"at";difference:number;currency:"USD";currencyAssumed:boolean}[];cityDistance?:{miles:number;from:string;to:string;reference:string}|null;schoolIndices?:number[];observations?:{label:string;value:string|number|boolean;qualifier:string;units:string|null;source:{publisher:string;url:string}}[]}[]};
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
@@ -847,11 +847,12 @@ function renderRanking(): void {
     const locality=[property?.city,property?.state].filter(Boolean).join(", ");
     head.append(addressRow);
     if(locality&&!result.decision.property.address.toLowerCase().includes(locality.toLowerCase()))head.append(element("p","card-locality",locality));
-    head.append(element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
+    const statusRow=element("div","consumer-status-row");
+    if(!recommendedCard||!result.decision.criteria.some(d=>d.criterion.importance==="must"))statusRow.append(element("span", "property-eligibility eligibility-" + (result.eligibility==="eligible"&&!recommendedCard?"needs-verification":result.eligibility), eligibility));
     if(result.canonicalProperty?.status==="unresolved" && possibleRecordIds.has(recordKey(result)))technical.append(element("span","helper","Possible duplicate · identity unresolved"));
     content.append(head);
     
-    if (!result.opportunity) content.append(element("p", "property-market", transactionLabel));
+    if (!result.opportunity) statusRow.append(element("p", "property-market", transactionLabel));
     else if(transactionKind==="unknown")technical.append(element("p","property-market",transactionLabel));
     if (result.dwelling?.scope==="proposed-or-land-only")
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
@@ -869,7 +870,7 @@ function renderRanking(): void {
         o.status === "off-market" ? "Off market" :
         o.status === "conflicting" ? "Conflicting listing-status reports" :
         "Availability not established";
-      content.append(element("p","property-opportunity"+
+      statusRow.append(element("p","property-opportunity"+
         (o.status==="conflicting"?" opportunity-conflicting":
           o.status==="sold"||o.status==="off-market"||o.status==="pending"?" opportunity-stale":""),
         description));
@@ -1062,7 +1063,7 @@ function renderRanking(): void {
           facts.garageSpaces != null ? facts.garageSpaces + " garage spaces" : null
         ].filter(Boolean);
         if(brief.length)content.append(element("p","property-facts consumer-facts",brief.join(" · ")));
-        if(scopeDescription) content.append(element("p","property-warning","Counts may include separate units. See layout details."));
+        if(scopeDescription) content.append(element("p","property-warning consumer-scope-warning",scopeDescription));
         if(ranking.criteria.some(c=>c.dwellingScope==="main-residence")) content.append(element("p","property-warning","Matching uses main-residence counts where requested; headline totals may differ."));
 
       }
@@ -1092,7 +1093,12 @@ function renderRanking(): void {
     const required = result.decision.criteria.filter(detail => detail.criterion.importance === "must");
     const matched = required.filter(detail => detail.status === "verified").length;
     const fit = element("div", "consumer-fit");
-    if(required.length) fit.append(element("strong","consumer-fit-count",matched+" of "+required.length+" must-haves met in listing"));
+    if(required.length) statusRow.append(element("span","consumer-fit-count"+(recommendedCard&&matched===required.length?" supported":""),matched+" of "+required.length+" must-haves supported"));
+    const budget=propertyPresentation?.budgetDifferences;
+    if(result.opportunity?.status==="sale-reported"&&budget?.length===1&&budget[0].direction==="below"){
+      const b=budget[0];
+      statusRow.append(element("span","consumer-budget-note",new Intl.NumberFormat("en-US",{style:"currency",currency:b.currency,maximumFractionDigits:2}).format(b.difference)+" below budget"+(b.currencyAssumed?" (USD assumed)":"")));
+    }
     const quickChecks = element("ul", "consumer-checks");
     for (const detail of result.decision.criteria) {
       if(detail.criterion.importance==="open") continue;
@@ -1204,12 +1210,13 @@ function renderRanking(): void {
     }
     if (highlights.length) {
       const features=element("section","card-feature-section");
-      features.append(element("h4","card-section-title","Reported features"));
+      features.append(element("h4","card-section-title","Listing highlights"));
+      const featureList=element("ul","consumer-highlight-list");
       for(const fact of highlights.slice(0,2)){
-        features.append(element("p", "property-highlights",
+        featureList.append(element("li", "property-highlights",
           typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
       }
-      content.append(features);
+      features.append(featureList);content.append(features);
     }
     const accessibilityClaims=claims.filter(claim=>/accessib|wheelchair|step[ -]?free|zero[ -]?step|no[ -]?step|single[ -]?(level|story|storey)|one[ -]?(level|story|storey)|grab[ -]?bars?|roll[ -]?in shower|wide[ -]?(doorway|door|hallway)|\b(elevator|lift|ramp)s?\b/i.test(claim.label+" "+claim.key+" "+String(claim.value)));
     const canResearchAccess=!!ranking.workspace&&!!result.opportunity?.actionable;
@@ -1353,7 +1360,7 @@ function renderRanking(): void {
       content.prepend(...priceNodes);
     }
     const factsLine=content.querySelector(".consumer-facts");
-    if(factsLine)head.after(factsLine);
+    if(factsLine){head.after(factsLine);factsLine.after(statusRow);}else head.after(statusRow);
     const cardMapDock=element("div","map-card-dock");
     const panel=element("div","selected-property-panel");
     panel.dataset.propertyId=identity(result);
@@ -1370,7 +1377,7 @@ function renderRanking(): void {
       if(!details.open){details.hidden=true;detailsButton.setAttribute("aria-expanded","false");detailsButton.textContent="Details & sources";}
     });
     propertyPanels.set(identity(result),{panel,mapDock:cardMapDock,details,button:detailsButton});
-    content.append(cardActions,detailsButton);
+    cardActions.append(detailsButton);content.append(cardActions);
     card.append(content); list.append(card);
   }
   const cardById=new Map(Array.from(list.children).map(card=>[(card as HTMLElement).dataset.propertyId!,card as HTMLElement]));

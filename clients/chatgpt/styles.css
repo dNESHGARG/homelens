@@ -881,3 +881,25 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .consumer-ranking #refresh-status{font-size:11px;line-height:1.35;max-width:240px}
 .favorite-status:empty{display:none}
 .consumer-card-actions .consumer-listing-link{white-space:normal;overflow-wrap:anywhere}
+
+/* Compact property overview: one status strip, short source highlights and
+   wrap-safe actions. Details and map still live outside the carousel. */
+.consumer-ranking .property-carousel .property-card-content{padding:12px 14px}
+.consumer-ranking .property-carousel .favorite-address-row{width:100%}
+.consumer-ranking .property-carousel .property-address{font-size:16px}
+.consumer-ranking .property-carousel .property-price{margin:0 0 4px;font-size:26px}
+.consumer-ranking .property-carousel .consumer-facts{padding:4px 0;margin:0;border:0}
+.consumer-status-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;margin:6px 0 0}
+.consumer-ranking .property-carousel .consumer-status-row .property-opportunity{margin:0;padding:3px 7px}
+.consumer-status-row .consumer-fit-count{font-size:12px;color:var(--muted)}
+.consumer-status-row .consumer-fit-count.supported,.consumer-budget-note{color:var(--hl-good)}
+.consumer-budget-note{font-size:12px;font-weight:650}
+.consumer-scope-warning{font-size:12px;line-height:1.4;padding:7px 9px;background:color-mix(in srgb,var(--hl-unknown) 8%,transparent);border-radius:8px}
+.consumer-ranking .property-carousel .consumer-fit{margin:8px 0 0;padding:7px 0 0}
+.consumer-ranking .property-carousel .consumer-checks{margin:0;gap:4px}
+.consumer-ranking .property-carousel .card-feature-section{margin:9px 0 0;padding-top:8px;gap:4px}
+.consumer-highlight-list{padding-inline-start:17px;margin:0;display:grid;gap:4px}
+.consumer-card-actions{flex-wrap:wrap}
+.consumer-card-actions .consumer-listing-link{flex:1 1 160px}
+.consumer-card-actions .location-link,.consumer-card-actions .property-details-toggle{flex:1 1 108px;min-width:0;max-width:none;width:auto;margin:0;white-space:normal;padding-inline:10px}
+@media(max-width:380px){.consumer-card-actions .consumer-listing-link{flex-basis:100%}}
