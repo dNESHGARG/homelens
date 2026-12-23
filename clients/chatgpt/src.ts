@@ -3,7 +3,7 @@ import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
 import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
 import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
-import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
+import {transactionKind,matchesTransaction,propertyNumbers} from "../../packages/application/src/presentation-inventory.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
 import {displayedFavoriteIds,persistFavorite,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
@@ -144,9 +144,6 @@ let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
 let syncPriceControls: (()=>void)|undefined;
-let pendingTransaction: SearchState["transaction"]|undefined;
-let renderedTransaction:SearchState["transaction"]|undefined;
-let transactionSyncing=false;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let mapWorkspaceId="";
 let mapExpanded=false;
@@ -222,70 +219,7 @@ function renderSummary(): void {
 }
 function selectMode(mode: "buy" | "rent" | "both"): void {
   search.transaction = mode;
-  document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
-    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
-  });
   renderSummary();
-}
-/** Keep the acknowledged cards mounted while the selected mode is saved.
- * The segment reflects the user's intent immediately; the status explicitly
- * identifies the last rendered view, so pending cards are never relabeled. */
-function showTransactionStatus():void{
-  const status=$<HTMLElement>("#transaction-status");
-  const label=(mode:SearchState["transaction"])=>mode==="buy"?"Buy":mode==="rent"?"Rent":"Both";
-  status.hidden=!pendingTransaction;
-  status.textContent=pendingTransaction?"Updating to "+label(pendingTransaction)+"… Showing the last confirmed "+label(renderedTransaction??ranking?.transactionIntent??"both")+" results.":"";
-}
-async function updateTransactionIntent(mode: SearchState["transaction"]): Promise<void> {
-  if(!ranking){selectMode(mode);return;}
-  if(!ranking.workspace){
-    ranking={...ranking,transactionIntent:mode};
-    selectMode(mode);showTab("exact");return;
-  }
-  if(!connected)return;
-  if(rankingBusy&&!transactionSyncing){updateStatus("Finish the current workspace action before changing search type.");return;}
-  if(!transactionSyncing&&(ranking.transactionIntent??"both")===mode)return;
-  pendingTransaction=mode;
-  selectMode(mode);
-  showTransactionStatus();
-  // Rapid taps replace the pending choice, never start parallel writes.
-  if(transactionSyncing)return;
-  transactionSyncing=true;rankingBusy=true;syncFavoriteControls();
-  const sessionId=ranking.workspace.sessionId;
-  try {
-    await drainTransactionChoices({
-      requested:()=>pendingTransaction,
-      acknowledged:()=>ranking?.transactionIntent??"both",
-      isCurrent:()=>ranking?.workspace?.sessionId===sessionId,
-      persist:async target=>{
-      if(ranking?.workspace?.sessionId!==sessionId)return;
-      const expectedRevision=ranking.workspace.revision;
-      const result=await app.callServerTool({name:"refine_home_workspace",arguments:{
-        sessionId,expectedRevision,presentation:"widget",operations:[{type:"set-transaction",transactionIntent:target}]
-      }},{timeout:15000});
-      if(ranking?.workspace?.sessionId!==sessionId)return;
-      const updated=(result as ToolResult).structuredContent;
-      if(result.isError||!updated||!("kind" in updated)||updated.kind!=="ranked-sourced-properties"||
-        updated.workspace?.sessionId!==sessionId||updated.workspace.revision!==expectedRevision+1||
-        updated.transactionIntent!==target||ranking.workspace.revision>updated.workspace.revision)
-        throw Error("Unexpected transaction response");
-      ranking=updated;syncDecisionCriteria(updated.criteria);
-      }
-    });
-    if(ranking?.workspace?.sessionId===sessionId){
-      updateStatus("Search type updated. Sourced properties and requirements were preserved.");
-      $<HTMLSpanElement>("#refresh-status").textContent="Search type updated.";
-    }
-  } catch {
-    if(ranking?.workspace?.sessionId===sessionId){
-      updateStatus("Could not confirm search type. Last acknowledged selection restored.",true);
-      $<HTMLSpanElement>("#refresh-status").textContent="Could not confirm search type. Refresh before retrying.";
-    }
-  } finally {
-    pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus();
-    if(ranking?.workspace?.sessionId===sessionId){selectMode(ranking.transactionIntent??"both");showTab("exact");}
-    syncFavoriteControls();
-  }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
 function syncDecisionCriteria(items: DecisionDetail["criterion"][]): void {
@@ -333,7 +267,7 @@ async function updateRankedCriteria(items: RankCriterion[]): Promise<void> {
         } }
       : { name: "rank_sourced_properties", arguments: {
           properties: original.properties, criteria: items, reviewedAt: original.reviewedAt,
-          transactionIntent: original.transactionIntent ?? "both"
+          transactionIntent: original.transactionIntent ?? "buy"
         } };
     if (!updates.length && original.workspace) return;
     const output = await app.callServerTool(tool);
@@ -596,7 +530,8 @@ function syncFavoriteControls():void{
   const ids=visibleFavoriteIds();
   document.querySelectorAll<HTMLButtonElement>(".property-favorite-button").forEach(heart=>updateHeart(heart,ids.has(heart.dataset.favoriteId??"")));
   const filter=document.querySelector<HTMLButtonElement>(".favorites-filter");
-  if(filter)filter.textContent=activePropertyGroup==="favorites"?"Back to recommendations · "+ids.size+" saved":"♥ Favorites · "+ids.size;
+  const favoriteCount=(ranking?.propertyResults??ranking?.results??[]).filter(r=>matchesTransaction(r,ranking?.transactionIntent??"buy")&&ids.has(r.canonicalProperty?.id??JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]))).length;
+  if(filter)filter.textContent=activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteCount+" saved":"♥ Favorites · "+favoriteCount;
   const status=document.querySelector<HTMLElement>(".favorite-status");
   if(status)status.textContent=favoriteFeedback;
   $<HTMLElement>("#results").dataset.workspaceRevision=String(ranking?.workspace?.revision??"");
@@ -650,7 +585,6 @@ async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
 
 function renderRanking(): void {
   if (!ranking) return;
-  if(pendingTransaction){showTransactionStatus();return;}
   const results = $<HTMLDivElement>("#results");
   const currentSession=ranking.workspace?.sessionId;
   const previousCards:CardViewState[]=[];
@@ -679,22 +613,13 @@ function renderRanking(): void {
   const transactionCounts = {sale: 0, rental: 0, both: 0, unknown: 0};
   const classifyResult = transactionKind;
   for (const result of canonicalCards) transactionCounts[classifyResult(result)]++;
-  // The segmented control filters presentation only. Every handed-off record
-  // remains in ranking.properties and its complete source dossier.
+  // Display the saved conversational intent; opposite transactions remain archived.
   const intent = ranking.transactionIntent ?? "buy";
-  renderedTransaction=intent;
-  const transactionVisible = canonicalCards.filter(result => {
-    if (intent === "both") return true;
-    const kind = classifyResult(result);
-    // Unknown transaction type is shown, visibly caveated, rather than
-    // silently disappearing from an otherwise sparse Buy/Rent result.
-    return kind === "both" || kind === "unknown" ||
-      (intent === "buy" ? kind === "sale" : kind === "rental");
-  });
+  const transactionVisible = canonicalCards.filter(result=>matchesTransaction(result,intent));
   const view = ranking.decisionView;
   const identity = (r:RankingOutput["results"][number]) =>
     r.canonicalProperty?.id??JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]);
-  const lookup = new Map(canonicalCards.map(r=>[identity(r),r]));
+  const lookup = new Map(transactionVisible.map(r=>[identity(r),r]));
   const fromIds=(ids:readonly string[])=>ids.map(id=>lookup.get(id)).filter((r):r is RankingOutput["results"][number]=>!!r);
   if (view && !view.availableModes.includes(activeSort)) activeSort="best-match";
   const recommended = view ? fromIds(view.orders[activeSort] ?? view.groups.recommended) :
@@ -711,21 +636,22 @@ function renderRanking(): void {
         .map(id=>({id,label:groupLabels[id],items:fromIds(view.groups[id]??[])})),
       {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
-      {id:"all",label:"All saved",items:canonicalCards}
+      {id:"all",label:"All saved",items:transactionVisible}
     ] : [
       {id:"recommended",label:"Matches",items:recommended},
       {id:"eligible",label:"All requirements supported",items:transactionVisible.filter(r=>r.eligibility==="eligible")},
       {id:"needs-verification",label:"Needs evidence",items:transactionVisible.filter(r=>r.eligibility==="needs-verification")},
       {id:"known-mismatch",label:"Falls short",items:transactionVisible.filter(r=>r.eligibility==="known-mismatch"||r.eligibility==="excluded")},
-      {id:"all",label:"All saved",items:canonicalCards}
+      {id:"all",label:"All saved",items:transactionVisible}
     ];
   // Use the canonical browse projection, including the non-recommended
   // remainder. Reapply only the chosen recommendation sort; old payloads
   // without browse metadata use the same pure projection and safe fallback.
   const favoriteIds=visibleFavoriteIds();
-  if(ranking.favorites)sections.push({id:"favorites",label:"Favorites",items:canonicalCards.filter(r=>favoriteIds.has(identity(r)))});
+  if(ranking.favorites)sections.push({id:"favorites",label:"Favorites",items:transactionVisible.filter(r=>favoriteIds.has(identity(r)))});
   const browsePlan=view?.browse??buildBrowseSections(view?.groups??{recommended:recommended.map(identity)},
     view?.consumer,canonicalCards.map(identity),recommended.map(identity));
+  const numbers=propertyNumbers(browsePlan.flatMap(section=>section.ids).filter(id=>lookup.has(id)));
   const browseSections=browsePlan.map(section=>({...section,items:["top","recommended-details"].includes(section.id)?recommended.filter(r=>section.ids.includes(identity(r))):fromIds(section.ids)}))
     .filter(section=>section.items.length);
   if(activePropertyGroup!=="browse" && !sections.some(s=>s.id===activePropertyGroup&&(s.items.length||s.id==="favorites")))activePropertyGroup="browse";
@@ -734,7 +660,7 @@ function renderRanking(): void {
     availableSection?[{...availableSection,description:""}]:[],r=>r.opportunity?.status);
   const visibleResults=gallerySections.flatMap(s=>s.items);
   const extraFilters=element("details","extra-filters");
-  extraFilters.append(element("summary","","All homes & filters · "+canonicalCards.length+" saved"));
+  extraFilters.append(element("summary","","Homes & filters · "+transactionVisible.length+" shown"));
   const extraGroups=element("div","property-groups");
   const browseButton=element("button","property-group-button","Recommendations");
   browseButton.type="button";
@@ -852,7 +778,10 @@ function renderRanking(): void {
     const eligibility = result.eligibility === "eligible" ? (recommendedCard?"Meets requirements":"Requirements supported · not recommended") :
       result.eligibility === "needs-verification" ? "Needs a closer look" :
       result.eligibility === "known-mismatch" ? "Falls short" : "Excluded";
-    const addressRow=element("div","favorite-address-row");addressRow.append(address);
+    const addressRow=element("div","favorite-address-row");
+    const number= numbers.get(identity(result));
+    if(number!==undefined)addressRow.append(element("span","property-number",String(number)));
+    addressRow.append(address);
     if(ranking.favorites&&ranking.workspace){
       const id=identity(result),selected=favoriteIds.has(id);
       const heart=element("button","property-favorite-button",selected?"♥":"♡");heart.type="button";heart.dataset.favoriteId=id;
@@ -1114,29 +1043,23 @@ function renderRanking(): void {
       statusRow.append(element("span","consumer-budget-note",new Intl.NumberFormat("en-US",{style:"currency",currency:b.currency,maximumFractionDigits:2}).format(b.difference)+" below budget"+(b.currencyAssumed?" (USD assumed)":"")));
     }
     const quickChecks = element("div", "consumer-checks");
-    // Keep criterion names neutral and status words in a separate, readable cell.
-    // Must-haves precede preferences; every active criterion remains visible.
-    for (const group of checklistGroups(result.decision.criteria)) {
-      if(group.label==="Preferences")quickChecks.append(element("h4","consumer-check-group-title",group.label));
-      const rows=element("ul","consumer-check-list");
-      rows.setAttribute("aria-label",group.label);
-      for (const detail of group.items) {
-        const criterion=ranking.criteria.find(c=>c.id===detail.criterion.id);
-        const presentation=checklistStatus(detail.status);
-        const label=rankCriterionLabel(criterion??detail.criterion as RankCriterion);
-        const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
-        const explanation=view?.presentation.explanations.find(item=>item.id===identity(result));
-        const related=explanation?.materialObservations?.some(o=>o.criterionId===detail.criterion.id)||explanation?.partialEvidence?.some(o=>o.criterionId===detail.criterion.id);
-        const status=detail.status==="unknown"&&related?"Needs verification":presentation.label;
-        const row=element("li","consumer-check-row");
-        row.append(element("span","consumer-check-label",label));
-        const statusCell=element("span","consumer-check-status-cell");
-        statusCell.append(element("span","consumer-check-status "+presentation.kind,status));
-        if(detail.status==="contradicted"&&shortfall&&criterion?.field!=="askingPrice")
-          statusCell.append(element("span","consumer-check-shortfall",shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target"));
-        row.append(statusCell);rows.append(row);
-      }
-      quickChecks.append(rows);
+    // Group statuses into short dot-separated rows; preserve every active criterion
+    // and its exact numeric shortfall in the overview, full detail in the disclosure.
+    const grouped=new Map<string,string[]>();
+    for(const detail of checklistGroups(result.decision.criteria).flatMap(group=>group.items)){
+      const criterion=ranking.criteria.find(c=>c.id===detail.criterion.id);
+      const presentation=checklistStatus(detail.status);
+      const label=rankCriterionLabel(criterion??detail.criterion as RankCriterion);
+      const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
+      const text=label+(detail.criterion.importance==="prefer"?" (preferred)":"")+
+        (detail.status==="contradicted"&&shortfall&&criterion?.field!=="askingPrice"?" ("+shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target)":"");
+      const group=grouped.get(presentation.kind)??[];group.push(text);grouped.set(presentation.kind,group);
+    }
+    for(const [kind,label] of [["supported","Supported"],["unknown","Unconfirmed"],["contradicted","Not met"],["conflicting","Conflicting"]]){
+      const items=grouped.get(kind);if(!items?.length)continue;
+      const row=element("div","consumer-check-summary");
+      row.append(element("strong","consumer-check-summary-label "+kind,label),element("span","consumer-check-summary-items",items.join(" · ")));
+      quickChecks.append(row);
     }
     const overage=view?.consumer?.budgetOverages[identity(result)];
     if(overage)fit.append(element("p","consumer-check unknown",new Intl.NumberFormat("en-US",{style:"currency",currency:overage.currency,maximumFractionDigits:0}).format(overage.amount)+" over budget"));
@@ -1840,7 +1763,7 @@ function renderRanking(): void {
       const property=mapRecords.get(id);
       const facts=cardLocations.get(id)?.card.querySelector(".consumer-facts")?.textContent??undefined;
       const photo=photoFor(r);
-      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:r.askingPrice?.status==="resolved"?new Intl.NumberFormat("en-US",{style:"currency",currency:r.askingPrice.currency!,notation:"compact",maximumFractionDigits:1}).format(r.askingPrice.amount!):"Home",facts,photo:photo&&allowedPhoto(photo)?photo:undefined}]:[];
+      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:String(numbers.get(id)??""),facts,photo:photo&&allowedPhoto(photo)?photo:undefined}]:[];
     });
     mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
     map.update(markers,focus);
@@ -2002,21 +1925,38 @@ function renderRanking(): void {
   if(schoolResearch?.onDemand?.length&&ranking.workspace)schoolPanel.append(makeSchoolAction());
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+" · Search coverage may be incomplete.");
   if(ranking.textPresentation?.inventoryCoverage)researchContents.prepend(element("p","helper",ranking.textPresentation.inventoryCoverage.summary));
-  const filterBar=element("div","consumer-filter-bar");
+  // One saved workspace, two presentation densities. Keep the advanced
+  // controls mounted so expanding never requires a refresh or another search.
+  const criteriaSummary=element("section","inline-criteria-summary");
+  criteriaSummary.setAttribute("aria-label","Active search criteria");
+  for(const [importance,label] of [["must","Must-haves"],["prefer","Preferences"]] as const){
+    const labels=ranking.criteria.filter(c=>c.importance===importance).map(rankCriterionLabel);
+    if(!labels.length)continue;
+    const line=element("p","criteria-summary-line");
+    line.append(element("strong","",label+": "),document.createTextNode(labels.join(" · ")));
+    criteriaSummary.append(line);
+  }
+  criteriaSummary.hidden=!criteriaSummary.childElementCount;
+  const filterBar=element("div","consumer-filter-bar expanded-only");
   filterBar.append(criteriaDisclosure,extraFilters);
   if(intent==="buy"&&ranking.workspace)filterBar.append(renderPurchasePriceRange(ranking));
-  if(schoolPanel.childElementCount)extraFilters.append(schoolPanel);
-  if(ranking.favorites){
-    const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteIds.size+" saved":"♥ Favorites · "+favoriteIds.size));fav.type="button";
-    fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
-    fav.title="Favorites are saved for this search session only.";
-    fav.addEventListener("click",()=>{activePropertyGroup=activePropertyGroup==="favorites"?"browse":"favorites";renderRanking();});filterBar.append(fav);
-    const status=element("p","favorite-status",favoriteFeedback);status.setAttribute("role","status");filterBar.append(status);
-  }
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]),refresh);
-  results.replaceChildren(heading, ...(activePropertyGroup==="browse"&&!recommended.length?[decisionNote]:[]), controls, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
+  if(activePropertyGroup!=="browse"&&activePropertyGroup!=="favorites"){
+    const back=element("button","property-group-button","Back to recommendations");back.type="button";
+    back.addEventListener("click",()=>{activePropertyGroup="browse";renderRanking();});
+    controls.append(back);
+  }
+  if(schoolPanel.childElementCount)extraFilters.append(schoolPanel);
+  if(ranking.favorites){
+    const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+transactionVisible.filter(r=>favoriteIds.has(identity(r))).length+" saved":"♥ Favorites · "+transactionVisible.filter(r=>favoriteIds.has(identity(r))).length));fav.type="button";
+    fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
+    fav.title="Favorites are saved for this search session only.";
+    fav.addEventListener("click",()=>{activePropertyGroup=activePropertyGroup==="favorites"?"browse":"favorites";renderRanking();});controls.append(fav);
+    const status=element("p","favorite-status",favoriteFeedback);status.setAttribute("role","status");controls.append(status);
+  }
+  results.replaceChildren(heading, criteriaSummary, ...(activePropertyGroup==="browse"&&!recommended.length?[decisionNote]:[]), controls, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
     ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, ...(developerDiagnosticsEnabled?[research]:[]));
   syncFavoriteControls();
   if(geography.open&&geography.isConnected){map.show();drawMap();}
@@ -2216,7 +2156,6 @@ function render(result: ToolResult): void {
     const incomingIdentity = response.workspace?.sessionId ??
       response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
     if (incomingIdentity !== activeWorkspaceIdentity) {
-      pendingTransaction=undefined;renderedTransaction=undefined;showTransactionStatus();
       activePropertyGroup = "browse";
       favoriteFeedback="";
       activeSort="best-match";
@@ -2232,7 +2171,7 @@ function render(result: ToolResult): void {
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
     syncDecisionCriteria(response.criteria);
-    selectMode(pendingTransaction??response.transactionIntent??"both");
+    selectMode(response.transactionIntent??"buy");
     const knownCities = [...new Set(response.properties.map(item => item.city.trim()).filter(Boolean))];
     city.value = knownCities.length === 1 ? knownCities[0] : "";
     renderSummary();
@@ -2275,9 +2214,6 @@ function render(result: ToolResult): void {
   throw new Error("Unsupported HomeLens widget response");
 }
 $<HTMLButtonElement>("#refresh-results").addEventListener("click", () => void refreshSavedResults());
-document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(button => {
-  button.addEventListener("click", () => void updateTransactionIntent(button.dataset.mode as "buy" | "rent" | "both"));
-});
 document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
   button.addEventListener("click", () => showTab(button.dataset.tab || "exact"));
 });
@@ -2302,6 +2238,19 @@ const app = new App({ name: "HomeLens", version: __HOMELENS_WIDGET_VERSION__ }, 
 /** Respect host-provided typography, colors, appearance, and display modes.
  * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
  */
+let localFullControls=false;
+let acknowledgedDisplayMode:"inline"|"fullscreen"|"pip"="inline";
+function applyWorkspaceDensity(context:ReturnType<typeof app.getHostContext>,mode=acknowledgedDisplayMode):void{
+  acknowledgedDisplayMode=mode;
+  const canExpand=Boolean(context?.availableDisplayModes?.includes("fullscreen"));
+  const expanded=mode==="fullscreen"||(!canExpand&&localFullControls);
+  document.documentElement.dataset.displayMode=mode;
+  document.documentElement.dataset.workspaceDensity=expanded?"full":"compact";
+  const button=$<HTMLButtonElement>("#expand-view");
+  button.hidden=false;
+  button.textContent=canExpand?(expanded?"Exit expanded view":"Expand view"):(expanded?"Compact view":"Full controls");
+  button.setAttribute("aria-expanded",String(expanded));
+}
 function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): void {
   if (!context) return;
   document.documentElement.dataset.host = "embedded";
@@ -2321,20 +2270,29 @@ function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): vo
       main.style.paddingLeft = "max(12px, " + inset.left + "px)";
     }
   }
-  const fullscreen = document.querySelector<HTMLButtonElement>("#expand-view");
-  if (fullscreen) {
-    fullscreen.hidden = !context.availableDisplayModes?.includes("fullscreen");
-    fullscreen.textContent = context.displayMode === "fullscreen" ? "Exit expanded view" : "Expand view";
-  }
-  document.documentElement.dataset.displayMode = context.displayMode || "inline";
+  applyWorkspaceDensity(context,context.displayMode??acknowledgedDisplayMode);
 }
 app.onhostcontextchanged = context => applyHostAppearance(context);
 $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   const context = app.getHostContext();
-  const desired = context?.displayMode === "fullscreen" ? "inline" : "fullscreen";
-  if (!context?.availableDisplayModes?.includes(desired)) return;
-  await app.requestDisplayMode({ mode: desired });
+  const desired = acknowledgedDisplayMode === "fullscreen" ? "inline" : "fullscreen";
+  if (!context?.availableDisplayModes?.includes("fullscreen")) {
+    localFullControls=!localFullControls;
+    applyWorkspaceDensity(context);
+    return;
+  }
+  if (!context.availableDisplayModes.includes(desired)) return;
+  const button=$<HTMLButtonElement>("#expand-view");
+  button.disabled=true;
+  try{
+    const result=await app.requestDisplayMode({ mode: desired });
+    applyWorkspaceDensity(app.getHostContext(),result.mode);
+  }catch{
+    // Fullscreen may be denied by the host; do not pretend it opened.
+    button.title="Could not change display mode. Try again.";
+  }finally{button.disabled=false;}
 });
+
 let pendingBootstrap:WidgetBootstrap|undefined;
 let loadSequence=0;
 let loadingTimer:ReturnType<typeof setTimeout>|undefined;

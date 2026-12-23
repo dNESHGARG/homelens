@@ -95,7 +95,7 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
         img.addEventListener("error",()=>img.remove());img.src=marker.photo.url;card.append(img);
       }
       const body=node("span","real-map-property-body");
-      body.append(node("strong","real-map-property-price",marker.label),node("span","real-map-property-address",marker.address));
+      body.append(node("strong","real-map-property-price",marker.pinLabel?marker.pinLabel+" · "+marker.label:marker.label),node("span","real-map-property-address",marker.address));
       if(marker.facts)body.append(node("span","real-map-property-facts",marker.facts));
       if(marker.kind==="address-estimate")body.append(node("span","real-map-property-facts","Approximate location"));
       if(marker.photo)body.append(node("span","real-map-property-facts","Photo: "+marker.photo.attribution));

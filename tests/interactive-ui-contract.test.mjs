@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, criteriaSummary, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -149,7 +149,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/body\.append\(\.\.\.supplementary,technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
   assert.match(src,/panel\.append\(cardMapDock,details\)/);
-  assert.match(src,/detail.status==="unknown"&&related\?"Needs verification":presentation.label/);
+  assert.match(src,/consumer-check-summary-label/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
   assert.match(css,/consumer-ranking.*property-price/);
@@ -164,7 +164,7 @@ test("consumer browse sections independently scroll while original inventory and
   assert.match(src,/view\?\.consumer\?\.budgetOverages/);
   assert.match(src,/Response received by HomeLens widget/);
   assert.match(src,/payloadText\.textContent=JSON\.stringify\(snapshot,null,2\)/);
-  assert.match(src,/All homes & filters/);
+  assert.match(src,/Homes & filters/);
   assert.match(src,/researchExpanded = false/);
   assert.match(src,/filter\(section=>section.items.length\)/);
 });
@@ -201,26 +201,24 @@ test("selected property map and evidence stay inside their owning carousel card"
   assert.doesNotMatch(src,/geography\.scrollIntoView/);
 });
 
-test("control size families, equal transaction segments and visible centered disclosure controls",()=>{
+test("control size families and visible centered disclosure controls",()=>{
   assert.match(css,/--control-height:44px/);
   assert.match(css,/--control-compact-height:36px/);
   assert.match(css,/button:not\(\[hidden\]\),\.consumer-card-actions a\{\s*display:inline-flex;align-items:center;justify-content:center/);
-  assert.match(css,/\.mode\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.doesNotMatch(html,/data-mode=/);
   assert.match(css,/details>summary\{\s*display:flex;align-items:center;justify-content:flex-start/);
   assert.match(css,/\[hidden\]\{display:none!important\}/);
   assert.match(css,/details\[open\]>summary::before/);
 });
 
 
-test("transaction switch preserves the acknowledged gallery instead of rendering a temporary layout",()=>{
-  assert.match(html,/id="transaction-status"[^>]+role="status"[^>]+hidden/);
-  assert.match(src,/pendingTransaction=mode;\s*selectMode\(mode\);\s*showTransactionStatus\(\);/);
-  assert.match(src,/if\(pendingTransaction\)\{showTransactionStatus\(\);return;\}/);
-  assert.match(src,/Showing the last confirmed/);
-  assert.doesNotMatch(src,/renderPendingTransaction|transaction-pending-list/);
-  assert.doesNotMatch(css,/transaction-pending-list/);
-  assert.match(src,/pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus\(\);/);
-  assert.match(src,/selectMode\(ranking.transactionIntent\?\?"both"\);showTab\("exact"\);/);
+test("transaction scope follows the saved conversational intent without permanent switch",()=>{
+  assert.doesNotMatch(html,/data-mode=|transaction-status/);
+  assert.doesNotMatch(src,/updateTransactionIntent|pendingTransaction/);
+  assert.match(src,/selectMode\(response\.transactionIntent\?\?"buy"\)/);
+  assert.match(src,/canonicalCards\.filter\(result=>matchesTransaction\(result,intent\)\)/);
+  assert.match(src,/const lookup = new Map\(transactionVisible\.map/);
+  assert.match(src,/items:transactionVisible\.filter\(r=>favoriteIds\.has/);
 });
 
 test("explicit property and batch school controls use the compact widget receipt and saved identity",()=>{
@@ -257,16 +255,22 @@ test("compact browse card combines status and fit, preserves scope and keeps act
   assert.match(css,/\.consumer-card-actions\{flex-wrap:wrap\}/);
 });
 
-test("compact card names supported numeric must-haves as well as unresolved and preferred criteria",()=>{
+test("compact card groups named checks and explicit numeric shortfalls",()=>{
   const rows=src.slice(src.indexOf('const quickChecks = element("div", "consumer-checks")'),src.indexOf('const overage=view?.consumer?.budgetOverages'));
   assert.ok(rows.includes("checklistGroups(result.decision.criteria)"));
   assert.ok(rows.includes("rankCriterionLabel(criterion??detail.criterion as RankCriterion)"));
-  assert.ok(rows.includes("presentation.label"));
-  assert.ok(rows.includes('element("span","consumer-check-label",label)'));
-  assert.ok(rows.includes('element("span","consumer-check-status "+presentation.kind,status)'));
+  assert.ok(rows.includes("items.join(\" · \")"));
+  assert.ok(rows.includes("shortfall.amount.toLocaleString"));
+  assert.ok(rows.includes('["supported","Supported"]'));
+  assert.ok(rows.includes('["unknown","Unconfirmed"]'));
+  assert.ok(rows.includes('["contradicted","Not met"]'));
+  assert.ok(rows.includes('["conflicting","Conflicting"]'));
   assert.doesNotMatch(src,/presentation\.icon|property-checklist-icon/);
-  assert.ok(rows.includes("quickChecks.append"));
-  assert.doesNotMatch(rows,/continue;|\.filter\(/);
+});
+test("same stable property numbers are used by the widget and mapped pins",()=>{
+  assert.match(src,/const numbers=propertyNumbers\(browsePlan\.flatMap/);
+  assert.match(src,/element\("span","property-number",String\(number\)\)/);
+  assert.match(src,/pinLabel:String\(numbers\.get\(id\)/);
 });
 
 test("developer diagnostics are detached from the default consumer layout",()=>{
@@ -285,4 +289,17 @@ test("saved revision restores active card and nested school disclosure, without 
   assert.match(src,/if\(schools&&state\.detailsOpen&&state\.schoolsOpen\)schools\.open=true/);
   assert.match(src,/openPropertyMap\(previousMap\.propertyId,false\)/);
   assert.match(src,/if\(locate&&!known\.has\(id\)\)void locateMap\(id\)/);
+});
+
+
+test("inline results keep an active criteria summary and hide only advanced workspace controls",()=>{
+  assert.match(html,/data-workspace-density="compact"/);
+  assert.match(src,/ranking.criteria.filter\(c=>c.importance===importance\).map\(rankCriterionLabel\)/);
+  assert.match(src,/labels.join\(" · "\)/);
+  assert.match(src,/consumer-filter-bar expanded-only/);
+  assert.match(css,/data-workspace-density="compact"[^\n]+expanded-only\{display:none\}/);
+  assert.match(css,/\.inline-criteria-summary\{display:none\}/);
+  assert.match(src,/controls.append\(fav\)/);
+  assert.match(src,/applyWorkspaceDensity\(app.getHostContext\(\),result.mode\)/);
+  assert.match(src,/localFullControls=!localFullControls/);
 });

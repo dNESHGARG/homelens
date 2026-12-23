@@ -1,3 +1,5 @@
+import {matchesTransaction,propertyNumbers} from "./presentation-inventory.ts";
+import {decisionIdentity} from "./decision-view.ts";
 import type { getHomeWorkspace } from "./home-workspace.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { consistentPoints,mapPointValid } from "./map-results.ts";
@@ -20,7 +22,10 @@ export function buildCompactDiscoveryView(s:Snapshot){
   const inventory=new Map(s.textPresentation.inventory.map(p=>[p.id,p]));
   const records=new Map(s.properties.map(p=>[sourceIdentity(p.source),p]));
   const favorites=new Set(s.favorites.propertyIds);
-  const sections=s.decisionView.browse.map(section=>({
+  const visible=new Set(s.propertyResults.filter(r=>matchesTransaction(r,s.transactionIntent??"buy")).map(decisionIdentity));
+  const browse=s.decisionView.browse.map(section=>({...section,ids:section.ids.filter(id=>visible.has(id))})).filter(section=>section.ids.length);
+  const numbers=propertyNumbers(browse.flatMap(section=>section.ids));
+  const sections=browse.map(section=>({
     id:section.id,label:section.id==="closer-look"&&section.ids.every(id=>{const r=inventory.get(id)!;return r.mustsSupported*2>r.mustsTotal;})?"Meet most requirements — verification needed":labels[section.id]??section.label,description:section.description,
     cards:section.ids.map(id=>{
       const p=properties.get(id)!, row=inventory.get(id)!;
@@ -41,13 +46,13 @@ export function buildCompactDiscoveryView(s:Snapshot){
         /garden|yard|patio|garage|parking|lot size|year built|description|view|outdoor/i.test(o.label)&&
         !/historical|status|price/i.test(o.label)).slice(0,3).map(o=>({label:o.label,value:concise(o.value),units:o.units,sourceUrl:o.source.url}));
       const schools=s.schoolResearch.comparison.find(r=>r.propertyId===id)?.groups.flatMap(g=>g.lines.filter(l=>l.sources.length).slice(0,2).map(l=>({level:g.level,text:concise(l.text,300),sources:l.sources})))??[];
-      return {id,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,
+      return {id,number:numbers.get(id)!,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,
         price:row.price,bedrooms:row.bedrooms,bathrooms:row.bathrooms,area:row.area,budgetDifferences:p.budgetDifferences,
         numericTradeoffs:s.decisionView.consumer.numericTradeoffs[id]??[],
         supportedMusts:row.mustsSupported,totalMusts:row.mustsTotal,criteria,
         dwellingScope:dwellingDescription(p.dwelling),possibleDuplicate:p.possibleDuplicate,
         source:{publisher:p.source.publisher,url:p.source.url},favorite:favorites.has(id),highlights,schools,
-        ...(authorized?{photo:authorized}:{}),map};
+        ...(authorized?{photo:authorized}:{}),map:map?{...map,pinLabel:String(numbers.get(id))}:null};
     })
   }));
   const cards=sections.flatMap(section=>section.cards);
@@ -60,7 +65,7 @@ export function buildCompactDiscoveryView(s:Snapshot){
     ...(s.criteria.some(c=>c.importance!=="open"&&/proximity|commute|distance/i.test(c.userText))?[{kind:"commute",label:"Compare locations and commutes"}]:[])
   ].slice(0,4);
   return {revision:s.workspace.revision,transaction:s.transactionIntent,criteria:s.criteria.filter(c=>c.importance!=="open").map(c=>({label:c.userText,importance:c.importance})),
-    sections,propertyCount:cards.length,recommended:s.decisionView.counts.recommended,
+    sections,propertyCount:cards.length,savedPropertyCount:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,
     map:{propertyCount:cards.length,unavailable:cards.filter(c=>!c.map).length},prompts,
     limitation:s.workspace.discoveryLimitation??null,coverage:"Search coverage may be incomplete."};
 }
