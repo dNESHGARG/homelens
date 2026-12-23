@@ -1,4 +1,3 @@
-import { buildCompactDiscoveryView } from "../../../packages/application/src/compact-discovery-view.ts";
 import {MAP_BATCH_LIMIT,USGS_MAP_ORIGIN} from "../../../packages/application/src/map-results.ts";
 import {type MapLocator} from "./map-locator.ts";
 import type { SchoolEnrichment } from "./school-enrichment.ts";
@@ -319,18 +318,18 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   registerAppTool(server, "show_home_workspace", {
     title: "Open the saved HomeLens workspace",
-    description: "Render the existing saved workspace as the FINAL presentation step after the initial search, bounded review and conversational compact results, or when the user explicitly requests reopening. Do not require a separate user command. Use the preparation receipt’s canonical compactView for the conversational cards and overview map before calling this tool with presentation=after-summary. Explicit widget-only reopen uses presentation=widget-only. Follow-up edits, comparisons, exports or audits do not create another widget; suggest Refresh on the existing one. Read-only; no new search.",
+    description: "Render the existing saved HomeLens workspace as the sole property presentation, after initial search and bounded review or when explicitly reopening. Do not require a separate user command. No native cards, independent ranking, photo or map searches, or duplicate report. Give only brief canonical counts and coverage caveat. If mounting fails, offer reopening or an explicitly requested saved text report. Follow-up edits, comparisons, exports or audits do not create another widget. Read-only; no new search.",
     inputSchema: getWorkspaceInputSchema.extend({presentation:z.enum(["compact","widget-only","after-summary"]).optional()}).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => {try{
     const saved=showHomeWorkspace({sessionId:input.sessionId});
     const s=saved.structuredContent;
-    const afterSummary=input.presentation==="after-summary";
-    const widgetOnly=input.presentation==="widget-only"||afterSummary;
-    return {content:[{type:"text" as const,text:widgetOnly?"Saved HomeLens workspace ready with the prepared saved snapshot. Open the existing widget only; do not repeat the shortlist or search again.":"Saved HomeLens workspace ready. Open the interactive widget automatically AND render a lightweight native conversational view using structuredContent.compactView in section order. Use compact information-rich property cards, grouping criterion labels by supported, unconfirmed, not met and conflicting; omit empty groups. Show each saved card number as a simple numeric label, and use the same numbers as map pin labels (not house icons or addresses); one overview map from saved addresses or attributed points, omit conflicting/unlocatable locations, no new search. Follow saved transaction intent; default purchase, rental only when explicitly requested. Show an exact genuine authorized photo already available for the property when supported by host, otherwise use a photo-free card with listing link, never a placeholder or substitute. Keep pending, sold, unclear and other non-recommended records clearly separate. Show contextual next steps and favorite status; offer explicit favorite/unfavorite chat actions using exact property ID and latest revision, never a fake button. Do not duplicate a full report, expose developer details, or create another widget. If widget rendering fails, still present the compact results and say it is unavailable."}],
-      structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,
-        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,...(afterSummary?{presentationContext:"after-summary" as const}:{}),...(widgetOnly?{}:{compactView:buildCompactDiscoveryView(s)})},
+    // Accept older host arguments, but every route has the same canonical
+    // widget-only response. Do not ship another model-facing card projection.
+    const propertyEntries=s.textPresentation.inventory.length,recommended=s.decisionView.counts.recommended;
+    return {content:[{type:"text" as const,text:"HomeLens saved "+propertyEntries+" property "+(propertyEntries===1?"entry":"entries")+"; "+recommended+" canonical "+(recommended===1?"recommendation":"recommendations")+". Search coverage may be incomplete. Present the HomeLens widget only; do not reconstruct property cards, reorder recommendations, create a second map, request image search, or repeat criteria. If the widget does not render, say so and offer reopening or an explicitly requested saved text report."}],
+      structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,propertyEntries,recommended},
       _meta:{homeLensWidgetData:widgetRead(saved,photoOrigins).structuredContent}};
   }catch(error){return workspaceError(input,error);}});
 

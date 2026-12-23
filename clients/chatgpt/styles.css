@@ -947,11 +947,3 @@ select:disabled{cursor:not-allowed;opacity:.6}
 :root[data-workspace-density="compact"] .consumer-controls .property-sort{max-width:100%;min-width:0}
 /* The inventory map is expanded-only, not a duplicate of the native overview.
    A selected property's map moves out of this dock and remains available. */
-:root[data-workspace-density="compact"] body.after-conversational-summary #summary,
-:root[data-workspace-density="compact"] body.after-conversational-summary .inline-criteria-summary:not([hidden]),
-:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-result-note,
-:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-fit.criteria-only,
-:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-checks,
-:root[data-workspace-density="compact"] body.after-conversational-summary .card-feature-section,
-:root[data-workspace-density="compact"] body.after-conversational-summary .consumer-context,
-:root[data-workspace-density="compact"] body.after-conversational-summary .explorer-count-note{display:none}

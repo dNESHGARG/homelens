@@ -311,12 +311,12 @@ test("first paint consumes the same-revision prepared widget snapshot when deliv
   assert.match(src,/if\(connected\)void loadSavedWidget\(\)/);
 });
 
-test("inline inventory map stays expanded-only and after-summary embed avoids duplicate prose",()=>{
+test("inline inventory map stays expanded-only and canonical widget keeps evidence rows",()=>{
   assert.match(src,/element\("div","map-dock expanded-only"\)/);
   assert.match(src,/dock.append\(geography\)/);
-  assert.match(src,/data.presentationContext==="after-summary"/);
-  assert.match(css,/body.after-conversational-summary \.consumer-checks/);
-  assert.match(css,/body.after-conversational-summary \.card-feature-section/);
+  assert.doesNotMatch(src,/data.presentationContext==="after-summary"/);
+  assert.doesNotMatch(css,/body.after-conversational-summary \.consumer-checks/);
+  assert.doesNotMatch(css,/body.after-conversational-summary \.card-feature-section/);
   assert.doesNotMatch(src,/detail\.criterion\.importance==="prefer"\?" \(preferred\)"/);
   assert.match(css,/#summary span\{[^}]+line-height:1.5/);
 });

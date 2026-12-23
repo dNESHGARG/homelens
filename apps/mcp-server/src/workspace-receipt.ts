@@ -1,4 +1,3 @@
-import { buildCompactDiscoveryView } from "../../../packages/application/src/compact-discovery-view.ts";
 import { reviewableObservation, sameAssessmentRecord } from "../../../packages/application/src/qualitative-assessment.ts";
 import { sourceIdentity } from "../../../packages/application/src/workspace-state.ts";
 import { schoolComparisonMarkdown, schoolResearchSummary } from "../../../packages/application/src/nearby-schools.ts";
@@ -83,11 +82,11 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   }).slice(0,12):[];
   if(presentation==="widget-preparation"){
     const taskInstruction=qualitativeReview.length?
-      "Before opening the widget, review ONLY structuredContent.qualitativeReview against the retained observations. Choose supports/refutes only for complete criteria; otherwise unknown. Never infer proximity from road access. Submit one refine_home_workspace assess-saved-observations batch with presentation=widget-preparation, sessionId and expectedRevision from this receipt; do not search or invent source wording. No recursive review. If review cannot be completed, use the saved compact view with unknowns unchanged. ":"";
+      "Before opening the widget, review ONLY structuredContent.qualitativeReview against the retained observations. Choose supports/refutes only for complete criteria; otherwise unknown. Never infer proximity from road access. Submit one refine_home_workspace assess-saved-observations batch with presentation=widget-preparation, sessionId and expectedRevision from this receipt; do not search or invent source wording. No recursive review. If review cannot be completed, leave unknowns unchanged. ":"";
     return {content:[{type:"text" as const,text:"HomeLens saved the workspace. "+taskInstruction+
-      "Once the saved description review is complete (or no review is needed), present the latest receipt’s compactView as a concise introductory result count, criteria once, conversational cards, one overview map and contextual actions FIRST. Then call show_home_workspace automatically with the saved sessionId and presentation=after-summary as the final presentation step in the same turn; do not open it while gathering or reviewing results. Do not ask the user to open it or perform another search. No duplicate report after the widget. Use canonical recommendation and availability labels/counts; never promote a record outside the canonical recommended section. If the host displays widgets ahead of text, preserve the conversational results anyway; if the widget fails, the results remain useful."}],
+      "Once the saved description review is complete (or no review is needed), call show_home_workspace automatically with the saved sessionId and presentation=widget-only as the final presentation step in the same turn. HomeLens renders the canonical cards, ranking, criteria, photos and map. Do not reconstruct a property list, reorder or reclassify homes, request image search, create a separate map, or duplicate the widget with native result cards. Give only a short contextual sentence using the final saved counts and an honest coverage caveat. If the widget fails, acknowledge it; offer reopening or an explicitly requested canonical text report without a new search."}],
       structuredContent:{kind:"home-widget-preparation" as const,workspace:s.workspace,
-        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,qualitativeReview,compactView:buildCompactDiscoveryView(s)}};
+        propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,qualitativeReview}};
   }
   const {report}=comparisonExport(s);
   const reviewInstruction=qualitativeReview.length?

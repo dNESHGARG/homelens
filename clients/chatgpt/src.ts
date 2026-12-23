@@ -120,7 +120,7 @@ type RankingOutput = {
   }[];
 };
 type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
-type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number;presentationContext?:"after-summary"};
+type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number};
 type ToolResult = { _meta?:{homeLensWidgetData?:unknown}; structuredContent?: FavoriteReceipt | WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -1064,7 +1064,6 @@ function renderRanking(): void {
     const overage=view?.consumer?.budgetOverages[identity(result)];
     if(overage)fit.append(element("p","consumer-check unknown",new Intl.NumberFormat("en-US",{style:"currency",currency:overage.currency,maximumFractionDigits:0}).format(overage.amount)+" over budget"));
     if(quickChecks.childElementCount)fit.append(quickChecks);
-    if(!overage)fit.classList.add("criteria-only");
     if(fit.childElementCount)content.append(fit);
     const partial=view?.presentation.explanations.find(item=>item.id===identity(result))?.materialObservations?.filter(o=>o.status!=="verified")??[];
     if(partial.length){
@@ -2336,7 +2335,6 @@ app.ontoolresult = value => {
   if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
     pendingBootstrap=data;
-    document.body.classList.toggle("after-conversational-summary",data.presentationContext==="after-summary");
     // New hosts can deliver the saved snapshot in the same tool result,
     // avoiding a second read during first paint. Older hosts may omit metadata.
     const initial=result._meta?.homeLensWidgetData as RankingOutput|undefined;
