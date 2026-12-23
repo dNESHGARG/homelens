@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, criteriaSummary, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"\?\[decisionNote\]:\[\]\), criteriaSummary, controls, filterBar, galleryHost, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\)/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -192,7 +192,7 @@ test("selected property map and evidence stay inside their owning carousel card"
   assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);
   assert.match(src,/if\(inlineMapId\)\{preview.hidden=true;return;\}/);
   assert.match(src,/dock\.append\(geography\)/);
-  assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(false\);return;\}/);
+  assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(overviewWasOpen\);return;\}/);
   assert.match(src,/open\?"Close map":"Show on map"/);
   assert.match(src,/mapDock\.append\(geography\)/);
   assert.match(src,/renderPropertyMap\(mapHost,usgsTopo,selectMap\)/);
@@ -311,8 +311,15 @@ test("first paint consumes the same-revision prepared widget snapshot when deliv
   assert.match(src,/if\(connected\)void loadSavedWidget\(\)/);
 });
 
-test("inline inventory map stays expanded-only and canonical widget keeps evidence rows",()=>{
-  assert.match(src,/element\("div","map-dock expanded-only"\)/);
+test("canonical inline overview keeps one map after galleries, scan-through rows, evidence and refinement",()=>{
+  assert.match(src,/element\("div","map-dock"\)/);
+  assert.doesNotMatch(src,/element\("div","map-dock expanded-only"\)/);
+  assert.match(src,/mapEstimates.clear\(\);mapExpanded=true/);
+  assert.match(src,/galleryHost, \.\.\.\(visibleResults.length\?\[mapDock\]:\[\]\)/);
+  assert.match(src,/compact-property-index/);
+  assert.match(src,/row.addEventListener\("click",\(\)=>\{focus\(cardIndex\)/);
+  assert.match(src,/Explore further/);
+  assert.match(src,/releaseInlineMap\(overviewWasOpen\)/);
   assert.match(src,/dock.append\(geography\)/);
   assert.doesNotMatch(src,/data.presentationContext==="after-summary"/);
   assert.doesNotMatch(css,/body.after-conversational-summary \.consumer-checks/);

@@ -945,5 +945,21 @@ select:disabled{cursor:not-allowed;opacity:.6}
 :root[data-workspace-density="compact"] .consumer-controls>.gallery-controls{flex:0 1 auto;gap:6px;min-width:0}
 :root[data-workspace-density="compact"] .consumer-controls>.gallery-controls>label{font-size:12px;white-space:nowrap}
 :root[data-workspace-density="compact"] .consumer-controls .property-sort{max-width:100%;min-width:0}
-/* The inventory map is expanded-only, not a duplicate of the native overview.
-   A selected property's map moves out of this dock and remains available. */
+/* One canonical overview map below the galleries in either density.
+   A selected property temporarily moves the same map into its owning card. */
+.compact-property-index{display:none}
+:root[data-workspace-density="compact"] .compact-property-index{
+  display:grid;margin:4px 0 12px;border:1px solid var(--line);border-radius:10px;
+  max-height:240px;overflow-y:auto
+}
+.compact-property-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  text-align:left;padding:9px 12px;min-height:44px;border:0;border-radius:0;
+  background:transparent;color:var(--ink);font-size:13px;white-space:normal
+}
+.compact-property-row+.compact-property-row{border-top:1px solid var(--line)}
+.compact-property-row:hover{background:var(--panel)}
+.compact-property-address{min-width:0;overflow-wrap:anywhere;flex:1}
+.compact-property-facts{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.compact-property-price{flex-shrink:0;font-size:13px;white-space:nowrap}
+@media(max-width:400px){.compact-property-row{gap:6px;padding:8px}.compact-property-price{font-size:12px}}
