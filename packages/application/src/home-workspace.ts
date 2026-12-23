@@ -490,7 +490,7 @@ export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
-  presentation:z.enum(["favorite-receipt","widget","compact"]).optional(),
+  presentation:z.enum(["favorite-receipt","widget","compact","widget-preparation"]).optional(),
   operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, purchasePriceRange, restoreOriginalCriteria, remove, setTransaction, attachClaim, assessSavedObservations, propertyResearchSchema, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();

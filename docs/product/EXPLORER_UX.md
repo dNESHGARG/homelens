@@ -268,3 +268,7 @@ Keep the supported/required count in the status strip and display every active c
 
 ### Quiet criterion rows (0.2.94)
 Use neutral criterion names with separate text status badges (Source-supported, Unconfirmed, Needs verification, Not met, Conflicting). No leading question marks, ticks, crosses or exclamation marks in criterion rows, including details. Preferences have a distinct heading, shortfalls remain readable and the support count stays unchanged.
+
+### Widget-first ordinary discovery (0.2.95)
+Ordinary initial searches save a small widget-preparation receipt, optionally review already saved descriptions once, then automatically open the existing widget at its latest revision in the same conversation turn. No user-issued show command or duplicate native property report is required. Explicit text/comprehensive/export workflows keep canonical text/report access. Host rendering failure is disclosed and saved results remain available without rediscovery.
+Keep consumer-visible filters, status, fit, source links, map, favorites, details and actual error feedback. Hide the developer diagnostics and runtime/revision details by default; local preview query ?debug=1 explicitly enables them. Consolidate coverage copy, suppress redundant heading copy for matches, and shorten the single-source listing/photo action without removing source attribution from its accessible label or details.

@@ -22,6 +22,8 @@ import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts
 import { buildBrowseSections, type SortMode, type PrimaryGroup, type buildDecisionView } from "../../packages/application/src/decision-view.ts";
 
 declare const __HOMELENS_WIDGET_VERSION__:string;
+// Developer-only local preview opt-in; exact debug reads remain server tools.
+const developerDiagnosticsEnabled = new URLSearchParams(window.location.search).get("debug")==="1";
 
 type Importance = "must" | "prefer" | "open";
 type Criterion = { id: string; title: string; target: string; importance: Importance; sourceSupport: "unknown" };
@@ -758,7 +760,7 @@ function renderRanking(): void {
   sortControls.append(sortLabel,sortSelect);
   const heading = element("strong", "explorer-count", activePropertyGroup==="browse" ? (recommended.length ? recommended.length + (recommended.length===1?" matching home":" matching homes") : "No exact matches yet") : availableSection?.label ?? "Saved homes");
   const fmtAsk=(price:ResolvedAsk)=>new Intl.NumberFormat("en-US",{style:"currency",currency:price.currency!,maximumFractionDigits:0}).format(price.amount!);
-  const decisionNote = element("p","consumer-result-note", activePropertyGroup==="browse" && !recommended.length ? "Explore alternatives or review all saved homes." : "Based on reported listing details.");
+  const decisionNote = element("p","consumer-result-note","Explore alternatives or review all saved homes.");
   decisionBrief.append(element("p","helper",view?.presentation?.headline ?? "Ranking is based on reported listing details."));
   const opportunityPolicy = element("p", "helper",view?.policy ??
     "Physical fit, preferences and source-reported opportunity determine order. Availability remains unconfirmed.");
@@ -1357,7 +1359,9 @@ function renderRanking(): void {
     const cardActions=element("div","consumer-card-actions");
 
     if(links.length===1){
-      const listing=element("a","consumer-listing-link","View listing & photos · "+links[0].publishers.join(" / "));
+      const listing=element("a","consumer-listing-link","View listing & photos");
+      listing.title=links[0].publishers.join(" / ");
+      listing.setAttribute("aria-label","View listing and photos on "+listing.title);
       bindListingLink(listing,links[0].url);cardActions.append(listing);
     }
     if(property){const mapLink=element("button","secondary location-link","Show on map");mapLink.type="button";mapLink.dataset.mapPropertyId=identity(result);mapLink.setAttribute("aria-expanded","false");mapLink.setAttribute("aria-controls","home-property-map");mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
@@ -1975,8 +1979,7 @@ function renderRanking(): void {
   const schoolPanel=element("section","school-batch-controls");
   const schoolResearch=ranking.schoolResearch;
   if(schoolResearch?.onDemand?.length&&ranking.workspace)schoolPanel.append(makeSchoolAction());
-  const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
-  if(ranking.workspace?.phase==="partial")countNote.textContent+=" Search may be incomplete.";
+  const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+" · Search coverage may be incomplete.");
   if(ranking.textPresentation?.inventoryCoverage)researchContents.prepend(element("p","helper",ranking.textPresentation.inventoryCoverage.summary));
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
@@ -1992,8 +1995,8 @@ function renderRanking(): void {
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]),refresh);
-  results.replaceChildren(heading, decisionNote, controls, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
-    ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, research);
+  results.replaceChildren(heading, ...(activePropertyGroup==="browse"&&!recommended.length?[decisionNote]:[]), controls, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
+    ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, ...(developerDiagnosticsEnabled?[research]:[]));
   syncFavoriteControls();
   if(geography.open&&geography.isConnected){map.show();drawMap();}
   galleryRefreshes.forEach(refresh=>refresh());
@@ -2120,7 +2123,7 @@ async function refreshSavedResults(): Promise<void> {
     favoriteFeedback="";
     render(result as ToolResult);
     if(outcome==="reloaded")document.querySelectorAll<HTMLElement>(".property-carousel").forEach(c=>c.scrollLeft=positions.get(c.getAttribute("aria-label"))??0);
-    feedback.textContent = outcome==="updated"?"Updated to saved revision "+latest.workspace!.revision+".":"Reloaded saved revision "+latest.workspace!.revision+" · no newer changes.";
+    feedback.textContent = outcome==="updated"?"Results updated.":"Results refreshed." + (developerDiagnosticsEnabled?" · Saved revision "+latest.workspace!.revision:"");
   } catch {
     feedback.textContent = "Could not reload saved results. Previous results are unchanged.";
   } finally {
@@ -2133,7 +2136,7 @@ function showSavedComparison(response:SavedComparison):void {
   document.body.classList.add("saved-comparison-mode");
   const panel=$<HTMLElement>("#saved-comparison");
   const heading=element("h2","","All saved homes");
-  const revision=element("p","helper","HomeLens "+response.runtimeReceipt.version+" · Saved revision "+response.workspace.revision);
+  const revision=element("p","helper",developerDiagnosticsEnabled?"HomeLens "+response.runtimeReceipt.version+" · Saved revision "+response.workspace.revision:"");
   const notes=response.comparison.notes.map(note=>element("p","helper",note));
   const table=element("table","saved-inventory-table");
   const head=element("thead",""),header=element("tr","");
@@ -2157,7 +2160,7 @@ function showSavedComparison(response:SavedComparison):void {
   const exportDetails=element("details","");exportDetails.append(element("summary","","Exact Markdown comparison"));
   const markdown=element("textarea","saved-inventory-markdown");markdown.value=response.markdown;markdown.readOnly=true;markdown.rows=8;
   exportDetails.append(markdown);
-  panel.replaceChildren(heading,revision,...notes,scroll);
+  panel.replaceChildren(heading,...(developerDiagnosticsEnabled?[revision]:[]),...notes,scroll);
   if(response.metadataOnly.length){
     const leads=element("details","");leads.append(element("summary","","Metadata-only leads ("+response.metadataOnly.length+")"));
     for(const lead of response.metadataOnly)leads.append(element("p","helper",lead.address+" — "+(lead.reason??"not fully acquired")));
@@ -2202,7 +2205,7 @@ function render(result: ToolResult): void {
     document.body.classList.add("consumer-ranking");
     ranking = response; comparison = undefined; assessedProperty = undefined;
     if(response.workspace) {
-      $<HTMLSpanElement>("#refresh-status").textContent="Saved revision "+response.workspace.revision;
+      $<HTMLSpanElement>("#refresh-status").textContent=developerDiagnosticsEnabled?"Saved revision "+response.workspace.revision:"";
     }
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
@@ -2361,7 +2364,7 @@ app.ontoolresult = value => {
   try{render(result);clearLoadingTimer();}
   catch{clearLoadingTimer();document.body.classList.remove("workspace-ready","saved-comparison-mode");loadingStatus("HomeLens could not display the results. Reopen the saved workspace in ChatGPT.");}
 };
-document.querySelector("#workspace-loading-help")?.append(" · Widget "+__HOMELENS_WIDGET_VERSION__);
+if(developerDiagnosticsEnabled)document.querySelector("#workspace-loading-help")?.append(" · Widget "+__HOMELENS_WIDGET_VERSION__);
 startLoadingTimer();
 renderCriteria();
 app.connect(undefined,{timeout:10000}).then(() => {

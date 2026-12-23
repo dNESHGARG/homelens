@@ -506,3 +506,6 @@ Owner's offline preview showed a 1-of-1 support count without the named bedroom 
 
 ### 0.2.94 — Replace criterion glyphs with clear status text (HL-039 / #94)
 Owner rejected leading symbols for all criteria. Separate neutral requirement names from plain status badges, preserve full diagnostic evidence and shortfalls, group preferences, and use paired foreground/background badge colors for readability. Remove decorative criterion icons from the expanded checklist as well. No evidence or ranking changes.
+
+### 0.2.95 — Widget-first consumer presentation (HL-039 / #94)
+Owner approved the quieter cards and requested automatic initial widget presentation, no duplicate pre-widget prose, hidden developer data and less redundant UI. Introduce widget-preparation for initial save and bounded assessment mutation: return only latest session/revision, counts and review tasks, not the native report. Automatically orchestrate the existing read-only show_home_workspace tool after review; do not register a second visual surface or show a provisional revision. Keep explicit text/export/research and exact debug APIs intact. Hide developer UI behind explicit local preview ?debug=1; show plain refresh feedback and concise coverage, listing action and source-verification disclosure. No change to discovery bounds, matching or source retention. No live host testing.

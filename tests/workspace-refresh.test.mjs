@@ -18,11 +18,11 @@ test("refresh and sort precede cards; same-revision read renders, errors preserv
  const src=readFileSync(new URL("../clients/chatgpt/src.ts",import.meta.url),"utf8");
  const refresh=src.slice(src.indexOf("async function refreshSavedResults()"),src.indexOf("function showSavedComparison"));
  assert.match(src,/controls.append\(\.\.\.\(recommended.length\?\[sortControls\]:\[\]\),refresh\)/);
- assert.match(src,/results.replaceChildren\(heading, decisionNote, controls, filterBar/);
+ assert.match(src,/results.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar/);
  assert.doesNotMatch(src,/results.after\(refresh\)/);
  assert.match(refresh,/name: "get_home_workspace", arguments: \{ sessionId:requested.sessionId, presentation:"widget" \}/);
  assert.match(refresh,/classifyWorkspaceRefresh[\s\S]*render\(result as ToolResult\)/);
- assert.match(refresh,/Reloaded saved revision/);
+ assert.match(refresh,/Results refreshed/);
  assert.doesNotMatch(refresh,/submit_discovered_homes|refine_home_workspace|sendMessage/);
  assert.match(src,/expectedRevision: original.workspace.revision,\s*presentation:"widget"/);
  assert.match(src,/Filter save not confirmed/);

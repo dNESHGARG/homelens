@@ -416,3 +416,6 @@ Offline owner screenshot confirmed compact cards are visible, but supported nume
 
 ### 0.2.94 quiet criterion rows (PR #94)
 Removed all leading criterion status glyphs and separated neutral requirement text from explicit, readable status badges; preferences grouped, shortfalls preserved. Expanded checklist is text-only. Local typecheck, 380 tests, widget build and offline replay passed. No MCP host/live search or deployment; visual validation remains pending.
+
+### 0.2.95 widget-first consumer presentation (PR #94)
+Owner requested automatic ordinary initial widget, no duplicate pre-widget prose, and no visible technical diagnostics. New widget-preparation receipt and review mutation preserve the canonical workspace, followed by the existing read-only show tool automatically in the same turn; no duplicate canonical report, no second property search. In-process test proves latest revision and exact archived inputs, existing full/report/debug reads. Default consumer UI hides diagnostics/revisions (local ?debug=1 opt-in), simplifies coverage/refresh and listing action copy. 382 tests, typecheck, build/package and recorded fixture replay pass. Host orchestration and rendering still need release validation; no live tests/deployment.

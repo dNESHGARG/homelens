@@ -11,7 +11,7 @@ test("enhanced HomeLens has editable criteria and evidence-aware result views", 
 });
 test("widget does not fabricate listings or hide missing evidence", () => {
   assert.match(html, /No fabricated pins/);
-  assert.match(html, /unknown, not a match/);
+  assert.match(html, /Unconfirmed criteria do not count as matches/);
   assert.match(src, /No properties have been retrieved/);
   assert.match(src, /app\.callServerTool/);
   assert.doesNotMatch(src, /preview_home_search/);
@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, decisionNote, controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -121,7 +121,7 @@ test("recommended cards and briefing use canonical decision projection with expl
   assert.match(src,/results\.dataset\.workspaceRevision/);
   assert.match(src,/listing records reviewed.*additional leads not evaluated/);
   assert.match(src,/Metadata only · not evaluated/);
-  assert.match(src,/Search may be incomplete/);
+  assert.match(src,/Search coverage may be incomplete/);
 });
 
 test("explorer preserves all groups and evidence while minimizing technical surface",()=>{
@@ -265,4 +265,12 @@ test("compact card names supported numeric must-haves as well as unresolved and 
   assert.doesNotMatch(src,/presentation\.icon|property-checklist-icon/);
   assert.ok(rows.includes("quickChecks.append"));
   assert.doesNotMatch(rows,/continue;|\.filter\(/);
+});
+
+test("developer diagnostics are detached from the default consumer layout",()=>{
+  assert.ok(src.includes('new URLSearchParams(window.location.search).get("debug")==="1"'));
+  assert.ok(src.includes("...(developerDiagnosticsEnabled?[research]:[])"));
+  assert.ok(src.includes('if(developerDiagnosticsEnabled)document.querySelector("#workspace-loading-help")'));
+  assert.ok(src.includes('developerDiagnosticsEnabled?"Saved revision "+response.workspace.revision:""'));
+  assert.ok(src.includes('const listing=element("a","consumer-listing-link","View listing & photos")'));
 });

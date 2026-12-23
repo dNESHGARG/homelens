@@ -33,5 +33,5 @@ test("workspace routing distinguishes initial search, silent edits and explicitl
   assert.match(server,/restore-original-criteria/);
   assert.match(server,/Never restart the search for a threshold, priority or restore request/);
   assert.match(skill,/Never call `submit_home_search` for these follow-ups/);
-  assert.match(skill,/Use `show_home_workspace` only when the user explicitly asks to reopen/);
+  assert.match(skill,/Use `show_home_workspace` automatically after ordinary initial discovery, or when the user explicitly asks to reopen/);
 });
