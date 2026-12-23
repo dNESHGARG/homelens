@@ -422,3 +422,6 @@ Owner requested automatic ordinary initial widget, no duplicate pre-widget prose
 
 ### 0.2.96 direct widget preview (PR #94)
 Owner clarified one brief useful context sentence plus the widget, not a separate duplicate report. Default preview opens actual widget immediately without QA tabs; --qa preserves the prior inspection dashboard, and ?debug=1 forwards debug opt-in. Shared simulator is read-only with no provider/host network. Tested direct start, message handling, sandbox, forbidden write and debug propagation; 382 checks and both offline replay modes pass. No live host validation/deployment.
+
+## HL-040 — card panel ownership and school refresh continuity (2026-12-23)
+Owner observed a blank initial hosted widget (tab refresh recovered it), school research closing the details on completion, and detached map/details panels. v0.2.97 moves panels inside their owning card and restores active property/disclosures by identity across saved revisions. Inactive cards collapse on swipe; map restoration does not locate again. Local typecheck, 387 tests, widget build, and two recorded fixture replays passed. No live search, hosted MCP call, deployment or merge. Host first-mount blank and repeated permission prompts remain unverified separately.

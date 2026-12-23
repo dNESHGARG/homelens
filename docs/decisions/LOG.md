@@ -512,3 +512,6 @@ Owner approved the quieter cards and requested automatic initial widget presenta
 
 ### 0.2.96 — Direct offline widget preview (HL-039 / #94)
 Owner clarified that short non-repetitive context alongside the widget is desirable and the browser QA tabbed dashboard is not the intended user view. Default offline preview launches the bundled widget immediately with a minimal read-only notice; --qa retains the full inspection dashboard. Both share the same restricted simulated host; no duplicate report in the direct wrapper. Explicit debug query is forwarded to the sandboxed widget. Allow one useful non-repetitive host-context sentence; actual ChatGPT widget rendering remains unvalidated. No live calls.
+
+### 0.2.97 — Property-owned panels and revision continuity (HL-040)
+Owner reported a detached map/details panel and school research closing the selected card on completion. Supersede the external-panel decision in 0.2.92: attach map and evidence within the card, close inactive panels on swipe, and snapshot active property identity plus disclosure state across same-workspace updates. Restore school and map UI without new external queries. No changes to ranking, data sourcing, or permissions. Initial blank widget recovered by ChatGPT tab refresh; cause not established.
