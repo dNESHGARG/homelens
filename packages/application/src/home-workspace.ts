@@ -4,7 +4,7 @@ import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatG
 import { buildTextPresentation } from "./text-presentation.ts";
 import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch, propertyResearchSchema, normalizePropertyResearch } from "./lightweight-discovery.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
-import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
+import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord, reviewableObservation } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
 import { projectFavorites, setFavorite, favoriteOperation, remapFavoriteIds } from "./favorites.ts";
 import { decisionIdentity } from "./decision-view.ts";
@@ -18,7 +18,7 @@ import { createLocalWorkspaceRepository } from "../../data/src/local-workspace-r
 import { createMemoryWorkspaceRepository, type WorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
 import { enrichesAskingCurrency, isAskingPrice, reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
 import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema, decisionCriterionSchema } from "./sourced-evidence.ts";
@@ -453,6 +453,10 @@ const attachClaim = z.object({
   propertyPublisher: z.string().trim().min(1),
   claim: dossierClaimSchema
 }).strict();
+const assessSavedObservations = z.object({
+  type:z.literal("assess-saved-observations"),
+  assessments:z.array(z.object({observationId:z.string().min(1).max(120),criterionId:z.string().min(1),polarity:z.enum(["supports","refutes","unknown"])}).strict()).min(1).max(120)
+}).strict();
 const attachVisuals = z.object({
   type: z.literal("attach-property-visuals"),
   propertySourceId: z.string().trim().min(1),
@@ -487,7 +491,7 @@ export const refineWorkspaceInputSchema = z.object({
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
   presentation:z.enum(["favorite-receipt","widget","compact"]).optional(),
-  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, purchasePriceRange, restoreOriginalCriteria, remove, setTransaction, attachClaim, propertyResearchSchema, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
+  operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, purchasePriceRange, restoreOriginalCriteria, remove, setTransaction, attachClaim, assessSavedObservations, propertyResearchSchema, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
 
@@ -548,6 +552,25 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   if(schoolOperation&&data.operations.length!==1)throw new Error("SCHOOL_RESEARCH_SCOPE: submit school results as a separate atomic revision.");
   const schoolResearch=schoolOperation?applySchoolResearch(current.snapshot.structuredContent.schoolResearch,schoolOperation,selectWorkspaceInput(current.state),origin):current.schoolResearch;
   const operations=data.operations.flatMap(op=>{
+    if(op.type==="assess-saved-observations"){
+      const saved=selectWorkspaceInput(current.state);
+      const seen=new Set<string>();
+      return op.assessments.flatMap(a=>{
+        const criterion=saved.criteria.find(c=>c.id===a.criterionId&&c.importance!=="open"&&(c.field==="qualitative"||c.field==="viewDescription"));
+        if(!criterion)throw new Error("Unknown or non-qualitative criterion for saved observation review");
+        const matches=saved.properties.flatMap(p=>(p.dossier?.claims??[]).filter(c=>c.observationId===a.observationId&&reviewableObservation(c)&&sameAssessmentRecord(c.source,p.source)).map(basis=>({p,basis})));
+        if(matches.length!==1)throw new Error("Missing, ambiguous or ineligible saved observation");
+        const {p,basis}=matches[0];
+        const assessment={criterionId:criterion.id,userText:criterion.userText,target:criterion.target,polarity:a.polarity};
+        const id="review:"+createHash("sha256").update(JSON.stringify([basis.observationId,assessment])).digest("hex");
+        if(seen.has(id)||(p.dossier?.claims??[]).some(c=>c.observationId===id))return [];
+        seen.add(id);
+        const claim=dossierClaimSchema.parse({key:"criterionAssessment",category:"feature",label:basis.label,value:basis.value,
+          qualifier:basis.qualifier,source:basis.source,sourceText:basis.sourceText,assessment,assessmentBasis:basis.observationId,
+          effectiveDate:basis.effectiveDate,listingEventId:basis.listingEventId,observationId:id});
+        return [{type:"attach-evidence" as const,propertyPublisher:p.source.publisher,propertySourceId:p.source.recordId,claim}];
+      });
+    }
     if(op.type!=="attach-property-research")return [op];
     const candidate=current.snapshot.structuredContent.propertyResults.find(p=>decisionIdentity(p)===op.propertyId);
     if(!candidate)throw new Error("Unknown canonical property for research");
@@ -582,7 +605,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
 
 /** Pure revision transition: validation and all operations succeed together or
  * no state is published. A caller supplies the observation-attempt clock. */
-function reduceWorkspace(current: Workspace, operations: Exclude<z.infer<typeof refineWorkspaceInputSchema>["operations"][number], {type:"attach-property-research"}>[], now: string): Workspace {
+function reduceWorkspace(current: Workspace, operations: Exclude<z.infer<typeof refineWorkspaceInputSchema>["operations"][number], {type:"attach-property-research"|"assess-saved-observations"}>[], now: string): Workspace {
   const next = selectWorkspaceInput(current.state);
   let phase = current.phase;
   let discoveryLimitation = current.discoveryLimitation;

@@ -1,7 +1,7 @@
 import { geographicPlace, regionReferenceUrl } from "../../data/src/place-reference.ts";
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
-import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
+import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord, assessmentEvidenceText } from "./qualitative-assessment.ts";
 import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathroom-counts.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
@@ -48,6 +48,7 @@ export const dossierClaimSchema = z.object({
   qualifier: z.enum(["reported", "historical", "conflicting", "unverified"]).default("reported"),
   units: z.string().trim().min(1).max(40).optional(),
   sourceText: z.string().trim().min(1).max(1600).describe("Actual original wording, e.g. a source amenity field; do not synthesize or quote inferred content.").optional(), // original attributed wording if actually available
+  assessmentBasis: z.string().min(1).max(120).optional().describe("ID of an existing retained reported observation, bound by the server; not a quotation."),
   assessment: z.object({
     criterionId: z.string().trim().min(1),
     userText: z.string().min(1),
@@ -57,10 +58,10 @@ export const dossierClaimSchema = z.object({
   effectiveDate: z.iso.date().optional(), // date explicitly reported by the source, not crawl time
   listingEventId: z.string().trim().min(1).max(120).optional() // explicit common listing event; never infer from address
 }).strict().superRefine((claim,ctx)=>{
-  if(claim.assessment && (claim.key!=="criterionAssessment" || claim.category!=="feature" || !claim.sourceText ||
-    claim.value!==claim.sourceText)){
+  if(claim.assessment && (claim.key!=="criterionAssessment" || claim.category!=="feature" || (!claim.assessmentBasis&&(!claim.sourceText || claim.value!==claim.sourceText)))){
     ctx.addIssue({code:"custom",message:"Criterion assessment requires key criterionAssessment, category feature, and identical original sourceText/value."});
   }
+  if(claim.assessmentBasis&&!claim.assessment)ctx.addIssue({code:"custom",message:"Assessment basis requires a criterion assessment."});
   if(claim.key==="criterionAssessment" && !claim.assessment)
     ctx.addIssue({code:"custom",message:"criterionAssessment requires exact criterion binding and polarity."});
 });
@@ -303,8 +304,10 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:re
     availability: "unknown",
     reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
+      const evidenceText=assessmentEvidenceText(c,input.dossier?.claims??[]);
+      if(!evidenceText)return [];
       return [{key:assessmentKey(c.assessment),label:c.label,value:c.assessment.polarity==="unknown"?"unknown":c.assessment.polarity==="supports",
-        qualifier:c.qualifier,sourceText:c.sourceText,sameRecordStructured:true,
+        qualifier:c.qualifier,sourceText:evidenceText,derivedFromObservationId:c.assessmentBasis,sameRecordStructured:true,
         source:{provider:c.source.publisher,recordId:c.source.recordId,observedAt:c.source.observedAt,url:c.source.url}}];
     })],
     ...(numericSourceConflicts(input).length ? {quality: {

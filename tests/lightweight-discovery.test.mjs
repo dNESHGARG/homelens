@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.89");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.90");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -710,7 +710,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.89 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.90 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -968,5 +968,45 @@ test("default MCP handoff binds qualitative evidence, preserves partials, photo 
   assert.equal(next.results.find(r=>r.source.recordId==="garden-1").decision.criteria.find(c=>c.criterion.id===garden.id).status,"verified");
   assert.equal(next.properties.length,listings.length);
   assert.throws(()=>normalizeLightweightBatch({listings:[{...listings[0],facts:[assessment("supports",undefined)]}]}),/Assessment requires/);
+ }finally{await client.close();await server.close();}
+});
+
+test("live-shaped descriptions without quotes trigger one saved-observation review, then bind assessments without new facts",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"saved-description-review",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r;};
+  const q=(id,target)=>({id,field:"qualitative",comparison:"requires-verification",userText:target,target,importance:"prefer"});
+  const description="Established gardens surround the house; large rear yard and highway access toward the city.";
+  const facts=[{label:"Beds",value:4},{label:"Listing status",value:"for sale"},{label:"description",value:description}];
+  const packet={criteria:[criteria[0],q("gardens","Established gardens"),q("front","Front garden"),q("proximity","Close to the city")],reviewedAt:time,
+    listings:[{...listing,facts},{...listing,address:"200 Synthetic Fixture Rd",source:{...source,url:source.url+"/second"},facts:[...facts,{label:"description",value:"No front garden",qualifier:"historical"}]}],presentation:"compact"};
+  const start=await call("submit_discovered_homes",packet),s=start.structuredContent;
+  assert.match(start.content[0].text,/ACTION REQUIRED BEFORE FINAL RECOMMENDATIONS/);
+  assert.equal(s.qualitativeReview.length,2);
+  const task=s.qualitativeReview.find(t=>t.address===listing.address);
+  assert.equal(task.observations.length,1);assert.equal(task.observations[0].value,description);
+  const observationId=task.observations[0].observationId;
+  const base={sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,presentation:"compact"};
+  const attempt=assessments=>client.callTool({name:"refine_home_workspace",arguments:{...base,operations:[{type:"assess-saved-observations",assessments}]}});
+  assert.equal((await attempt([{observationId:"invented",criterionId:"gardens",polarity:"supports"}])).isError,true);
+  assert.equal((await attempt([{observationId,criterionId:"beds",polarity:"supports"}])).isError,true);
+  const updated=await attempt([{observationId,criterionId:"gardens",polarity:"supports"},{observationId,criterionId:"front",polarity:"unknown"},{observationId,criterionId:"proximity",polarity:"unknown"}]);
+  assert.ok(!updated.isError,JSON.stringify(updated));
+  assert.equal(updated.structuredContent.workspace.revision,2);
+  assert.deepEqual(updated.structuredContent.qualitativeReview,[]);
+  assert.doesNotMatch(updated.content[0].text,/ACTION REQUIRED BEFORE FINAL RECOMMENDATIONS/);
+  const read=await call("get_home_workspace",{sessionId:s.workspace.sessionId});
+  const full=read.structuredContent,p=full.properties.find(p=>p.address===listing.address),r=full.results.find(r=>r.decision.property.address===listing.address);
+  assert.equal(full.properties.length,2);assert.deepEqual(full.criteria,packet.criteria);
+  const derived=p.dossier.claims.find(c=>c.assessment?.criterionId==="gardens");
+  assert.equal(derived.assessmentBasis,observationId);assert.equal(derived.value,description);assert.equal(derived.sourceText,undefined);
+  assert.equal(r.decision.criteria.find(d=>d.criterion.id==="gardens").status,"verified");
+  assert.equal(r.decision.criteria.find(d=>d.criterion.id==="front").status,"unknown");
+  assert.equal(r.decision.criteria.find(d=>d.criterion.id==="proximity").status,"unknown");
+  assert.match(r.decision.criteria.find(d=>d.criterion.id==="gardens").explanation,/Listing reports/);
+  const debug=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:2});
+  assert.equal(debug.structuredContent.archive.length,2);
+  assert.equal(debug.structuredContent.archive[0].arguments.listings[0].facts[2].value,description);
  }finally{await client.close();await server.close();}
 });

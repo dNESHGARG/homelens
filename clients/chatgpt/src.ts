@@ -771,23 +771,9 @@ function renderRanking(): void {
     const renderPhotoFallback=(reason:"missing"|"blocked"|"failed")=>{
       media.replaceChildren();media.classList.add("property-media-compact");
       const placeholder=element("div","property-photo-placeholder");
-      placeholder.append(element("p","helper",reason==="failed"?"Saved photo could not load here.":reason==="blocked"?"Saved photo host is not enabled for this widget.":"No authorized direct photo received."));
+      placeholder.append(element("p","helper",reason==="failed"?"Saved photo could not load here.":reason==="blocked"?"Saved photo host is not enabled for this widget.":"No photo supplied for this card."));
       const openSource=element("a","","View listing photos");openSource.href=photo?.sourceUrl??result.source.url;
       openSource.target="_blank";openSource.rel="noopener noreferrer";placeholder.append(openSource);
-      if(!photo&&property&&ranking?.workspace){
-        const button=element("button","secondary","Find listing photo");button.type="button";
-        const feedback=element("p","helper");feedback.setAttribute("role","status");
-        button.addEventListener("click",async()=>{
-          if(!connected||rankingBusy){feedback.textContent="Reconnect or finish the current action first.";return;}
-          button.disabled=true;
-          try{
-            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Find a genuine authorized direct listing photo only for the saved HomeLens source record "+property.source.publisher+" / "+property.source.recordId+" at "+property.source.url+" (workspace "+ranking?.workspace?.sessionId+", revision "+ranking?.workspace?.revision+"). Use only public web evidence and explicit display permission. If available, attach with attach-property-visuals using propertyPublisher, propertySourceId and photo {url,sourceUrl,attribution,displayAuthorized:true}. Never guess a URL or reuse unrelated imagery. If unavailable, report that. Do not perform another property search."}]});
-            if(sent.isError)throw Error("Message not accepted");
-            feedback.textContent="Photo research requested in chat. Refresh saved results when complete.";
-          }catch{feedback.textContent="Could not request photo research. Try again or ask in chat.";button.disabled=false;}
-        });
-        placeholder.append(button,feedback);
-      }
       media.append(placeholder);
     };
     const blocked=photo&&!allowedPhoto(photo);
@@ -1100,7 +1086,8 @@ function renderRanking(): void {
       const presentation=checklistStatus(detail.status);
       const label=rankCriterionLabel(detail.criterion as RankCriterion);
       const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
-      const related=view?.presentation.explanations.find(item=>item.id===identity(result))?.materialObservations?.some(o=>o.criterionId===detail.criterion.id);
+      const explanation=view?.presentation.explanations.find(item=>item.id===identity(result));
+      const related=explanation?.materialObservations?.some(o=>o.criterionId===detail.criterion.id)||explanation?.partialEvidence?.some(o=>o.criterionId===detail.criterion.id);
       const suffix=detail.status==="verified" ? (detail.criterion.importance==="prefer"?" · preferred":" · reported") :
         detail.status==="unknown"?(related?" · Related evidence · verify":" · Not confirmed"):detail.status==="conflicting"?" · Conflicting details":" · Not met"+
         (shortfall&&criterion?.field!=="askingPrice"?" ("+shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target)":"");
