@@ -500,3 +500,6 @@ Owner's hosted 0.2.90 screenshot shows related qualitative evidence present but 
 
 ### 0.2.92 — Compact property overview (HL-039 / #94)
 Owner requested a more concise browse presentation inspired by the useful information hierarchy in the native ChatGPT response, without live token-consuming tests. Consolidate market/eligibility, mandatory support and a canonical below-budget difference into one wrapping row; retain explicit non-recommendation labels and combined/main-residence scope warnings. Use two listing-reported highlight bullets and wrapping listing/map/details actions. The widget read carries only property IDs and canonical budget difference fields in addition to existing coverage, not the entire text presentation. Authorized image behavior, decision semantics, sources and gallery membership unchanged. No live discovery, hosted tests, provider changes, merge or deployment.
+
+### 0.2.93 — Name all supported must-haves (HL-039 / #94)
+Owner's offline preview showed a 1-of-1 support count without the named bedroom requirement. Retain the count and render every active criterion via the same canonical checklist grouping, including supported numeric criteria, with source-supported labels. No new data, ranking, MCP or live-search work.

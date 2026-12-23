@@ -254,3 +254,12 @@ test("compact browse card combines status and fit, preserves scope and keeps act
   assert.match(css,/\.consumer-status-row\{display:flex;align-items:center;flex-wrap:wrap/);
   assert.match(css,/\.consumer-card-actions\{flex-wrap:wrap\}/);
 });
+
+test("compact card names supported numeric must-haves as well as unresolved and preferred criteria",()=>{
+  const rows=src.slice(src.indexOf('const quickChecks = element("ul", "consumer-checks")'),src.indexOf('const overage=view?.consumer?.budgetOverages'));
+  assert.ok(rows.includes("checklistGroups(result.decision.criteria).flatMap(group=>group.items)"));
+  assert.ok(rows.includes("rankCriterionLabel(criterion??detail.criterion as RankCriterion)"));
+  assert.ok(rows.includes(" · Source-supported"));
+  assert.ok(rows.includes("quickChecks.append"));
+  assert.doesNotMatch(rows,/continue;|\.filter\(/);
+});

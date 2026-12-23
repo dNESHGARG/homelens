@@ -262,3 +262,6 @@ The initial discovery receipt requests a single bounded semantic review of retai
 - The fit count replaces a redundant success pill on recommended homes; non-recommended eligibility and market status remain explicit. A below-budget amount is displayed only for an unambiguous canonical USD purchase-price difference on a reported sale; the USD assumption is retained when applicable.
 - Combined dwelling totals and separately reported main-residence counts stay visible as an attributed scope warning. Keep listing/photos, map and details together in a wrapping action row. Full evidence and map remain outside the scroll track.
 - No change to ranking or property sourcing; no new photo provider. Validate with local recorded fixtures only until release testing.
+
+### Named must-have support (0.2.93)
+Keep the supported/required count in the status strip and display every active criterion by name on the primary card, including source-supported numeric must-haves. Must-haves precede preferences; unknown, conflicting and unmet states remain explicit. Open criteria are not displayed. No ranking change.

@@ -1100,16 +1100,16 @@ function renderRanking(): void {
       statusRow.append(element("span","consumer-budget-note",new Intl.NumberFormat("en-US",{style:"currency",currency:b.currency,maximumFractionDigits:2}).format(b.difference)+" below budget"+(b.currencyAssumed?" (USD assumed)":"")));
     }
     const quickChecks = element("ul", "consumer-checks");
-    for (const detail of result.decision.criteria) {
-      if(detail.criterion.importance==="open") continue;
+    // Name every active criterion, including supported numeric must-haves.
+    // Keep the same must-have / preference order as the full evidence checklist.
+    for (const detail of checklistGroups(result.decision.criteria).flatMap(group=>group.items)) {
       const criterion=ranking.criteria.find(c=>c.id===detail.criterion.id);
-      if(detail.status==="verified" && detail.criterion.importance==="must" && criterion?.comparison!=="requires-verification" && !detail.exactValueUnresolved) continue;
       const presentation=checklistStatus(detail.status);
-      const label=rankCriterionLabel(detail.criterion as RankCriterion);
+      const label=rankCriterionLabel(criterion??detail.criterion as RankCriterion);
       const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
       const explanation=view?.presentation.explanations.find(item=>item.id===identity(result));
       const related=explanation?.materialObservations?.some(o=>o.criterionId===detail.criterion.id)||explanation?.partialEvidence?.some(o=>o.criterionId===detail.criterion.id);
-      const suffix=detail.status==="verified" ? (detail.criterion.importance==="prefer"?" · preferred":" · reported") :
+      const suffix=detail.status==="verified" ? (detail.criterion.importance==="prefer"?" · preferred":" · Source-supported") :
         detail.status==="unknown"?(related?" · Related evidence · verify":" · Not confirmed"):detail.status==="conflicting"?" · Conflicting details":" · Not met"+
         (shortfall&&criterion?.field!=="askingPrice"?" ("+shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target)":"");
       quickChecks.append(element("li","consumer-check "+presentation.kind,presentation.icon+" "+label+suffix));
