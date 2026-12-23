@@ -324,6 +324,12 @@ test("canonical inline overview keeps one map after galleries, scan-through rows
   assert.match(src,/compact-property-index/);
   assert.match(src,/row.addEventListener\("click",\(\)=>\{focus\(cardIndex\)/);
   assert.match(src,/Explore further/);
+  assert.match(src,/explorePrompts\(ranking.criteria,transactionVisible,context\?\.geography\)/);
+  assert.match(src,/card.dataset.cardTone=propertyCardTone/);
+  assert.match(css,/data-card-tone="recommended"/);
+  assert.match(css,/data-card-tone="alternative"/);
+  assert.match(css,/data-card-tone="historical"/);
+  assert.match(css,/compact-property-row\[aria-pressed="true"\]/);
   assert.match(src,/releaseInlineMap\(overviewWasOpen\)/);
   assert.match(src,/dock.append\(geography\)/);
   assert.doesNotMatch(src,/data.presentationContext==="after-summary"/);

@@ -190,7 +190,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   server.registerTool("submit_discovered_homes", {
     title: "Save HomeLens search results",
-    description: "Built-in public web search only; never call or request permission for connected property apps. No app fallback; import already-produced user-invoked results only. INITIAL OR EXPLICITLY SEPARATE SEARCH ONLY. Follow-ups use refine_home_workspace; preserve inventory, favorites and criteria. Save one authorized attributed batch and exact criteria; ordinary search uses widget-preparation then automatically show_home_workspace. Report partial coverage; no gap-filling searches. Use available listing schools; independent school lookup only when explicit or in research mode.",
+    description: "Built-in public web search only; never call or request permission for connected property apps. Initial/separate search only; follow-ups use refine_home_workspace, preserving inventory and criteria. Save one authorized batch and exact criteria. For broad searches spread existing query slots across plausible subregions, soft 30-mile named-anchor radius; honor explicit scope. No extra batches. Ordinary search: widget-preparation then show_home_workspace. Report partial coverage. Independent school lookup only on request or in research mode. Import permitted user-invoked results.",
     inputSchema: captureInput(lightweightSearchInputSchema),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: !!schools },
   }, async input => {

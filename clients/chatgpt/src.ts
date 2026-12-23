@@ -1,3 +1,4 @@
+import {explorePrompts,propertyCardTone} from "./explore-prompts.ts";
 import {selectGalleryCard,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
@@ -724,6 +725,8 @@ function renderRanking(): void {
       item.source.recordId === result.decision.property.sourceId);
     const card = element("article", "property-card");
     card.dataset.propertyId=identity(result);
+    const canonicalSection=browsePlan.find(section=>section.ids.includes(identity(result)));
+    card.dataset.cardTone=propertyCardTone(canonicalSection?.id,result.opportunity?.status,recommended.some(r=>identity(r)===identity(result)));
     const media = element("div", "property-media");
     const photo=photoFor(result);
     const renderPhotoFallback=(reason:"blocked"|"failed")=>{
@@ -1354,6 +1357,7 @@ function renderRanking(): void {
       const id=cards[i]?.dataset.propertyId;if(!id||id===activeId)return;
       if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous)previous.setDetails(false);}
       activeId=id;scroller.dataset.activePropertyId=id;
+      section.querySelectorAll<HTMLButtonElement>(".compact-property-row").forEach(row=>row.setAttribute("aria-pressed",String(row.dataset.propertyId===id)));
     };
     const initialIndex=selectGalleryCard(cards.map(card=>card.dataset.propertyId!),scroller.getAttribute("aria-label")??"",previousCards);
     showPanel(initialIndex);
@@ -1390,7 +1394,7 @@ function renderRanking(): void {
       items.forEach(item=>{
         const id=identity(item),cardIndex=cards.findIndex(card=>card.dataset.propertyId===id);
         if(cardIndex<0)return;
-        const row=element("button","compact-property-row");row.type="button";
+        const row=element("button","compact-property-row");row.type="button";row.dataset.propertyId=id;row.setAttribute("aria-pressed",String(id===activeId));
         const address=element("span","compact-property-address",String(numbers.get(id)??"")+" · "+item.decision.property.address);
         const facts=cards[cardIndex].querySelector(".consumer-facts")?.textContent;
         if(facts)address.append(element("small","compact-property-facts",facts));
@@ -1914,15 +1918,12 @@ function renderRanking(): void {
     }
     contextPanel.append(refine);
   }
-  if(ranking.workspace&&!context?.questions.length&&visibleResults.length){
+  if(ranking.workspace){
     const refine=element("section","context-topic");
     refine.append(element("h3","consumer-section-title","Explore further"));
     const choices=element("div","context-choices");
     const feedback=element("p","helper");feedback.setAttribute("role","status");
-    for(const [label,request] of [
-      ["Compare saved homes","Compare the saved properties using HomeLens’s canonical comparison, including trade-offs and unconfirmed criteria. Do not perform another property search."],
-      ["Explore nearby schools","Research nearby schools for the saved properties using HomeLens’s school research flow. Keep the current criteria and saved properties; no new property search."]
-    ]){
+    for(const {label,request} of explorePrompts(ranking.criteria,transactionVisible,context?.geography)){
       const button=element("button","",label);button.type="button";button.disabled=!connected;
       button.addEventListener("click",async()=>{
         const workspace=ranking?.workspace;if(!workspace)return;

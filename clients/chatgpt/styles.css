@@ -963,3 +963,39 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .compact-property-facts{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 .compact-property-price{flex-shrink:0;font-size:13px;white-space:nowrap}
 @media(max-width:400px){.compact-property-row{gap:6px;padding:8px}.compact-property-price{font-size:12px}}
+
+
+/* Final decision-card polish: semantic borders follow canonical groups, not
+   ambiguous evidence. Neutral historical records never appear recommended. */
+#results.ranked-explorer .consumer-section .property-carousel{padding:3px 0 12px}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card{
+  --card-tone:var(--line);
+  border:1px solid color-mix(in srgb,var(--card-tone) 58%,var(--line));
+  border-radius:18px;
+  background:color-mix(in srgb,var(--card-tone) 2%,var(--bg));
+  box-shadow:0 3px 10px color-mix(in srgb,var(--ink) 7%,transparent);
+}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="recommended"]{--card-tone:var(--hl-good);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="alternative"]{--card-tone:var(--hl-unknown);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="uncertain"]{--card-tone:var(--hl-market);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="stretch"]{--card-tone:var(--hl-uncertain);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="historical"]{--card-tone:var(--muted)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card.map-selected{outline:2px solid var(--ink);outline-offset:-3px}
+.consumer-ranking .property-carousel .property-card-content{padding:17px 18px}
+.consumer-ranking .property-carousel .consumer-fit{padding-top:11px;margin-top:11px}
+.consumer-ranking .property-carousel .card-feature-section{padding-top:11px;margin-top:11px}
+.consumer-ranking .consumer-section-list{gap:24px;margin-top:14px}
+.consumer-ranking .consumer-section-description{margin:5px 0 10px}
+.consumer-ranking .compact-property-index .compact-property-row{
+  justify-content:space-between;text-align:left;padding:10px 12px;gap:12px;
+}
+.compact-property-index .compact-property-address{text-align:left}
+.compact-property-index .compact-property-price{text-align:right}
+.compact-property-index .compact-property-row[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--ink) 5%,var(--bg));
+  box-shadow:inset 3px 0 var(--ink);
+}
+.consumer-context .context-topic>.context-choices{margin-top:1px;gap:8px}
+.consumer-context .context-topic>.context-choices button{padding:9px 13px;text-align:left;min-height:42px}
+@media(max-width:480px){.consumer-ranking .property-carousel .property-card-content{padding:14px 13px}}
+@media(forced-colors:active){.consumer-ranking #results.ranked-explorer .property-carousel .property-card{border:1px solid CanvasText;box-shadow:none}}
