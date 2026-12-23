@@ -1,3 +1,4 @@
+import {selectGalleryCard,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
 import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
@@ -651,6 +652,19 @@ function renderRanking(): void {
   if (!ranking) return;
   if(pendingTransaction){showTransactionStatus();return;}
   const results = $<HTMLDivElement>("#results");
+  const currentSession=ranking.workspace?.sessionId;
+  const previousCards:CardViewState[]=[];
+  if(currentSession&&results.dataset.workspaceSessionId===currentSession&&results.dataset.activePropertyGroup===activePropertyGroup){
+    for(const scroller of Array.from(results.querySelectorAll<HTMLElement>(".property-carousel"))){
+      const propertyId=scroller.dataset.activePropertyId;
+      const card=Array.from(scroller.children).find(c=>(c as HTMLElement).dataset.propertyId===propertyId);
+      if(!propertyId||!card)continue;
+      previousCards.push({propertyId,gallery:scroller.getAttribute("aria-label")??"",
+        detailsOpen:!!card.querySelector("details.evidence-details[open]:not([hidden])"),
+        schoolsOpen:!!card.querySelector("details.card-school-details[open]"),
+        mapOpen:!!card.querySelector('[data-map-property-id][aria-expanded="true"]')});
+    }
+  }
   const canonicalCards=ranking.propertyResults??ranking.results;
   const possibleLinks=ranking.identityResolution?.possibleLinks??[];
   const possibleRecordIds=new Set(possibleLinks.flatMap(link=>link.sourceRecordIds));
@@ -767,9 +781,9 @@ function renderRanking(): void {
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
-  let openPropertyMap=(_id:string)=>{};
+  let openPropertyMap=(_id:string,_locate=true)=>{};
   let closePropertyMapOnSwipe=(_id:string)=>{};
-  const propertyPanels=new Map<string,{panel:HTMLElement;mapDock:HTMLElement;details:HTMLDetailsElement;button:HTMLButtonElement}>();
+  const propertyPanels=new Map<string,{panel:HTMLElement;mapDock:HTMLElement;details:HTMLDetailsElement;button:HTMLButtonElement;setDetails:(open:boolean)=>void}>();
   const allowedPhoto=(photo:NonNullable<RankProperty["photo"]>)=>!ranking?.photoDelivery||ranking.photoDelivery.allowedOrigins.includes(new URL(photo.url).origin);
   const photoFor=(result:RankingOutput["results"][number])=>selectAuthorizedPhoto(
     ranking!.properties.filter(p=>p.photo&&allowedPhoto(p.photo)),recordKey(result),result.canonicalProperty)??selectAuthorizedPhoto(
@@ -1375,27 +1389,27 @@ function renderRanking(): void {
     if(factsLine){head.after(factsLine);factsLine.after(statusRow);}else head.after(statusRow);
     const cardMapDock=element("div","map-card-dock");
     const panel=element("div","selected-property-panel");
-    panel.dataset.propertyId=identity(result);
+    panel.dataset.ownerPropertyId=identity(result);
     panel.append(cardMapDock,details);
     const detailsButton=element("button","secondary property-details-toggle","Details & sources");detailsButton.type="button";
     detailsButton.setAttribute("aria-expanded","false");
     details.hidden=true;
-    detailsButton.addEventListener("click",()=>{
-      details.hidden=!details.hidden;details.open=!details.hidden;
-      detailsButton.setAttribute("aria-expanded",String(!details.hidden));
-      detailsButton.textContent=details.hidden?"Details & sources":"Close details";
-    });
-    details.addEventListener("toggle",()=>{
-      if(!details.open){details.hidden=true;detailsButton.setAttribute("aria-expanded","false");detailsButton.textContent="Details & sources";}
-    });
-    propertyPanels.set(identity(result),{panel,mapDock:cardMapDock,details,button:detailsButton});
-    cardActions.append(detailsButton);content.append(cardActions);
+    const setDetails=(open:boolean)=>{
+      details.hidden=!open;details.open=open;
+      detailsButton.setAttribute("aria-expanded",String(open));
+      detailsButton.textContent=open?"Close details":"Details & sources";
+    };
+    detailsButton.addEventListener("click",()=>setDetails(details.hidden));
+    details.addEventListener("toggle",()=>{if(!details.open)setDetails(false);});
+    propertyPanels.set(identity(result),{panel,mapDock:cardMapDock,details,button:detailsButton,setDetails});
+    cardActions.append(detailsButton);content.append(cardActions,panel);
     card.append(content); list.append(card);
   }
   const cardById=new Map(Array.from(list.children).map(card=>[(card as HTMLElement).dataset.propertyId!,card as HTMLElement]));
   const galleryHost=element("div","consumer-section-list");
   const cardLocations=new Map<string,{card:HTMLElement;scroller:HTMLElement;section:HTMLElement;mapDock:HTMLElement}>();
   const galleryRefreshes:(()=>void)[]=[];
+  const galleryRestores:(()=>void)[]=[];
   const renderGallery=(label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
     const section=element("section","consumer-section");
     const title=element("h3","consumer-section-title",label);
@@ -1408,15 +1422,25 @@ function renderRanking(): void {
       cardLocations.set(identity(item),{card,scroller,section,mapDock:propertyPanels.get(identity(item))!.mapDock});scroller.append(card);return [card];});
     const focus=(index:number)=>{const card=cards[index];if(card)scroller.scrollTo({
       left:scroller.scrollLeft+card.getBoundingClientRect().left-scroller.getBoundingClientRect().left,behavior:"smooth"});};
-    const panelHost=element("div","property-panel-host");
     let activeId:string|undefined;
     const index=()=>cards.reduce((best,card,i)=>Math.abs(card.getBoundingClientRect().left-scroller.getBoundingClientRect().left)<Math.abs(cards[best].getBoundingClientRect().left-scroller.getBoundingClientRect().left)?i:best,0);
     const showPanel=(i:number)=>{
       const id=cards[i]?.dataset.propertyId;if(!id||id===activeId)return;
-      if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous){previous.details.open=false;previous.details.hidden=true;previous.button.setAttribute("aria-expanded","false");previous.button.textContent="Details & sources";}}
-      activeId=id;const panel=propertyPanels.get(id);if(panel)panelHost.replaceChildren(panel.panel);
+      if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous)previous.setDetails(false);}
+      activeId=id;scroller.dataset.activePropertyId=id;
     };
-    showPanel(0);
+    const initialIndex=selectGalleryCard(cards.map(card=>card.dataset.propertyId!),scroller.getAttribute("aria-label")??"",previousCards);
+    showPanel(initialIndex);
+    galleryRestores.push(()=>{
+      const selected=cards[initialIndex];if(!selected)return;
+      scroller.scrollLeft=scroller.scrollLeft+selected.getBoundingClientRect().left-scroller.getBoundingClientRect().left;
+      const state=previousCards.find(p=>p.propertyId===selected.dataset.propertyId);
+      if(!state)return;
+      const panel=propertyPanels.get(state.propertyId);
+      if(state.detailsOpen)panel?.setDetails(true);
+      const schools=panel?.details.querySelector<HTMLDetailsElement>("details.card-school-details");
+      if(schools&&state.detailsOpen&&state.schoolsOpen)schools.open=true;
+    });
     if(cards.length>1){
       const actions=element("div","gallery-actions");
       const previous=element("button","gallery-arrow","‹");previous.type="button";previous.setAttribute("aria-label","Previous "+label+" property");
@@ -1430,7 +1454,7 @@ function renderRanking(): void {
     }
     section.append(header);
     if(description)section.append(element("p","consumer-section-description",description));
-    section.append(scroller,panelHost);
+    section.append(scroller);
     galleryHost.append(section);
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
@@ -1752,6 +1776,7 @@ function renderRanking(): void {
   results.classList.remove("empty");
   results.classList.add("ranked-explorer");
   results.dataset.workspaceRevision=String(ranking.workspace?.revision??"");
+  results.dataset.workspaceSessionId=currentSession??"";
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(visibleResults.length);
   const geography=element("details","location-panel");geography.id="home-property-map";
@@ -1874,15 +1899,15 @@ function renderRanking(): void {
   });
   geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
   closePropertyMapOnSwipe=id=>{if(inlineMapId===id)releaseInlineMap(false);};
-  openPropertyMap=id=>{
+  openPropertyMap=(id,locate=true)=>{
     if(inlineMapId===id){releaseInlineMap(false);return;}
     const dock=cardLocations.get(id)?.mapDock;
     if(!dock)return;
-    // Mount the exact selected property map below the carousel, outside its scroll track.
+    // Mount the exact selected map inside the owning full-width property card.
     inlineMapId=id;mapExpanded=false;dock.append(geography);
     syncMapButtons();
     selectMap(id);geography.open=true;map.show();drawMap(id);
-    if(!known.has(id))void locateMap(id);
+    if(locate&&!known.has(id))void locateMap(id);
   };
   drawMap();
   const contextPanel=element("section","consumer-context");
@@ -1950,6 +1975,7 @@ function renderRanking(): void {
       rankingBusy=true;syncFavoriteControls();
       document.querySelectorAll<HTMLButtonElement>("[data-school-action]").forEach(b=>b.disabled=true);
       feedback.textContent="Checking nearby schools… No new property search.";
+      if(propertyId){const schoolDetails=group.closest(".card-school-section")?.querySelector<HTMLDetailsElement>(".card-school-details");if(schoolDetails)schoolDetails.open=true;}
       try{
         if(!connected)throw new Error("Host not connected");
         const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",...(propertyId?{propertyId}:{})}});
@@ -1957,14 +1983,9 @@ function renderRanking(): void {
         if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
           latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
         if(latest.workspace.revision>workspace.revision){
-          // Rebind revision-scoped handlers while preserving carousel position.
-          const positions=new Map(Array.from(document.querySelectorAll<HTMLElement>(".property-carousel")).map(c=>[c.getAttribute("aria-label"),c.scrollLeft]));
+          // renderRanking restores the actual selected property and its open
+          // outer details and nested school disclosure across this revision.
           render(updated as ToolResult);
-          document.querySelectorAll<HTMLElement>(".property-carousel").forEach(c=>c.scrollLeft=positions.get(c.getAttribute("aria-label"))??0);
-          if(propertyId){
-            const card=Array.from(document.querySelectorAll<HTMLElement>("[data-property-id]")).find(c=>c.dataset.propertyId===propertyId);
-            card?.querySelector("details.card-school-details")?.setAttribute("open","");
-          }
         }else feedback.textContent="No additional eligible school research needed.";
       }catch{
         feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
@@ -1999,7 +2020,10 @@ function renderRanking(): void {
     ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, ...(developerDiagnosticsEnabled?[research]:[]));
   syncFavoriteControls();
   if(geography.open&&geography.isConnected){map.show();drawMap();}
+  galleryRestores.forEach(restore=>restore());
   galleryRefreshes.forEach(refresh=>refresh());
+  const previousMap=previousCards.find(p=>p.mapOpen);
+  if(previousMap&&cardLocations.get(previousMap.propertyId)?.scroller.dataset.activePropertyId===previousMap.propertyId)openPropertyMap(previousMap.propertyId,false);
 }
 
 function showTab(tab: string): void {
@@ -2108,7 +2132,6 @@ async function refreshSavedResults(): Promise<void> {
   if (!ranking?.workspace || !connected || rankingBusy) return;
   const requested = ranking.workspace;
   const feedback = $<HTMLSpanElement>("#refresh-status");
-  const positions=new Map(Array.from(document.querySelectorAll<HTMLElement>(".property-carousel")).map(c=>[c.getAttribute("aria-label"),c.scrollLeft]));
   rankingBusy = true;
   syncFavoriteControls();
   feedback.textContent = "Refreshing saved results…";
@@ -2122,7 +2145,6 @@ async function refreshSavedResults(): Promise<void> {
     const outcome=classifyWorkspaceRefresh(requested,ranking?.workspace,latest);
     favoriteFeedback="";
     render(result as ToolResult);
-    if(outcome==="reloaded")document.querySelectorAll<HTMLElement>(".property-carousel").forEach(c=>c.scrollLeft=positions.get(c.getAttribute("aria-label"))??0);
     feedback.textContent = outcome==="updated"?"Results updated.":"Results refreshed." + (developerDiagnosticsEnabled?" · Saved revision "+latest.workspace!.revision:"");
   } catch {
     feedback.textContent = "Could not reload saved results. Previous results are unchanged.";

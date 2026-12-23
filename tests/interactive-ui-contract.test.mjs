@@ -181,10 +181,12 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
 });
 
-test("selected property map and evidence mount outside the carousel track",()=>{
+test("selected property map and evidence stay inside their owning carousel card",()=>{
   assert.match(src,/panel\.append\(cardMapDock,details\)/);
   assert.match(src,/mapDock:propertyPanels\.get\(identity\(item\)\)!\.mapDock/);
-  assert.match(src,/section\.append\(scroller,panelHost\)/);
+  assert.match(src,/content\.append\(cardActions,panel\)/);
+  assert.match(src,/section\.append\(scroller\)/);
+  assert.doesNotMatch(src,/panelHost/);
   assert.match(src,/closePropertyMapOnSwipe\(activeId\)/);
   assert.match(css,/\.property-card\{flex:0 0 100%;width:100%;max-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always\}/);
   assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);
@@ -250,7 +252,7 @@ test("compact browse card combines status and fit, preserves scope and keeps act
   assert.match(src,/result.opportunity\?\.status==="sale-reported"&&budget\?\.length===1/);
   assert.match(src,/consumer-scope-warning",scopeDescription/);
   assert.match(src,/factsLine.after\(statusRow\)/);
-  assert.match(src,/cardActions.append\(detailsButton\);content.append\(cardActions\)/);
+  assert.match(src,/cardActions.append\(detailsButton\);content.append\(cardActions,panel\)/);
   assert.match(css,/\.consumer-status-row\{display:flex;align-items:center;flex-wrap:wrap/);
   assert.match(css,/\.consumer-card-actions\{flex-wrap:wrap\}/);
 });
@@ -273,4 +275,14 @@ test("developer diagnostics are detached from the default consumer layout",()=>{
   assert.ok(src.includes('if(developerDiagnosticsEnabled)document.querySelector("#workspace-loading-help")'));
   assert.ok(src.includes('developerDiagnosticsEnabled?"Saved revision "+response.workspace.revision:""'));
   assert.ok(src.includes('const listing=element("a","consumer-listing-link","View listing & photos")'));
+});
+
+test("saved revision restores active card and nested school disclosure, without new map research",()=>{
+  assert.match(src,/results\.dataset\.workspaceSessionId===currentSession/);
+  assert.match(src,/scroller\.dataset\.activePropertyId/);
+  assert.match(src,/schoolDetails\.open=true/);
+  assert.match(src,/if\(state\.detailsOpen\)panel\?\.setDetails\(true\)/);
+  assert.match(src,/if\(schools&&state\.detailsOpen&&state\.schoolsOpen\)schools\.open=true/);
+  assert.match(src,/openPropertyMap\(previousMap\.propertyId,false\)/);
+  assert.match(src,/if\(locate&&!known\.has\(id\)\)void locateMap\(id\)/);
 });
