@@ -43,6 +43,7 @@ type RankCriterion = DecisionDetail["criterion"] & { comparison: "at-least" | "a
 type RankProperty = { address: string; city: string; state: string; source: { url: string; publisher: string; recordId: string; observedAt: string }; bedrooms?: number; bathrooms?: number; squareFeet?: number; garageSpaces?: number; viewClaim?: string; dossier?: { summary?: string; claims: { key: string; label: string; value: string | number | boolean; originalValue?:string|number|boolean; originalUnits?:string; category: string; qualifier: string; sourceText?: string; assessment?: QualitativeAssessment; units?: string; effectiveDate?: string; listingEventId?: string; source: { url: string; publisher: string; recordId: string; observedAt: string } }[]; coordinates?: { latitude: number; longitude: number; source: { url: string; publisher: string; recordId: string; observedAt: string } } }; photo?: { url: string; sourceUrl: string; attribution: string; displayAuthorized: true } };
 type RankingOutput = {
   kind: "ranked-sourced-properties";
+  photoDelivery?:{allowedOrigins:string[]};
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
@@ -754,7 +755,9 @@ function renderRanking(): void {
   let openPropertyMap=(_id:string)=>{};
   let closePropertyMapOnSwipe=(_id:string)=>{};
   const propertyPanels=new Map<string,{panel:HTMLElement;mapDock:HTMLElement;details:HTMLDetailsElement;button:HTMLButtonElement}>();
+  const allowedPhoto=(photo:NonNullable<RankProperty["photo"]>)=>!ranking?.photoDelivery||ranking.photoDelivery.allowedOrigins.includes(new URL(photo.url).origin);
   const photoFor=(result:RankingOutput["results"][number])=>selectAuthorizedPhoto(
+    ranking!.properties.filter(p=>p.photo&&allowedPhoto(p.photo)),recordKey(result),result.canonicalProperty)??selectAuthorizedPhoto(
     ranking!.properties,recordKey(result),result.canonicalProperty);
 
   for (const result of visibleResults) {
@@ -765,10 +768,10 @@ function renderRanking(): void {
     card.dataset.propertyId=identity(result);
     const media = element("div", "property-media");
     const photo=photoFor(result);
-    const renderPhotoFallback=(failed:boolean)=>{
+    const renderPhotoFallback=(reason:"missing"|"blocked"|"failed")=>{
       media.replaceChildren();media.classList.add("property-media-compact");
       const placeholder=element("div","property-photo-placeholder");
-      placeholder.append(element("p","helper",failed?"Saved photo could not load here.":"No authorized direct photo received."));
+      placeholder.append(element("p","helper",reason==="failed"?"Saved photo could not load here.":reason==="blocked"?"Saved photo host is not enabled for this widget.":"No authorized direct photo received."));
       const openSource=element("a","","View listing photos");openSource.href=photo?.sourceUrl??result.source.url;
       openSource.target="_blank";openSource.rel="noopener noreferrer";placeholder.append(openSource);
       if(!photo&&property&&ranking?.workspace){
@@ -787,15 +790,16 @@ function renderRanking(): void {
       }
       media.append(placeholder);
     };
-    if(photo){
+    const blocked=photo&&!allowedPhoto(photo);
+    if(photo&&!blocked){
       const img=element("img","property-photo");
       img.src=photo.url;img.alt="Property photograph supplied for "+result.decision.property.address;
       img.loading="lazy";img.referrerPolicy="no-referrer";
-      img.addEventListener("error",()=>renderPhotoFallback(true),{once:true});
+      img.addEventListener("error",()=>renderPhotoFallback("failed"),{once:true});
       const attribution=element("a","photo-attribution","Photo: "+photo.attribution);
       attribution.href=photo.sourceUrl;attribution.target="_blank";attribution.rel="noopener noreferrer";
       media.append(img,attribution);
-    }else renderPhotoFallback(false);
+    }else renderPhotoFallback(blocked?"blocked":"missing");
     card.append(media);
     const content = element("div", "property-card-content");
     const technical = element("div", "property-technical");
@@ -1096,8 +1100,9 @@ function renderRanking(): void {
       const presentation=checklistStatus(detail.status);
       const label=rankCriterionLabel(detail.criterion as RankCriterion);
       const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
+      const related=view?.presentation.explanations.find(item=>item.id===identity(result))?.materialObservations?.some(o=>o.criterionId===detail.criterion.id);
       const suffix=detail.status==="verified" ? (detail.criterion.importance==="prefer"?" · preferred":" · reported") :
-        detail.status==="unknown"?" · Not confirmed":detail.status==="conflicting"?" · Conflicting details":" · Not met"+
+        detail.status==="unknown"?(related?" · Related evidence · verify":" · Not confirmed"):detail.status==="conflicting"?" · Conflicting details":" · Not met"+
         (shortfall&&criterion?.field!=="askingPrice"?" ("+shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target)":"");
       quickChecks.append(element("li","consumer-check "+presentation.kind,presentation.icon+" "+label+suffix));
     }
@@ -1789,7 +1794,7 @@ function renderRanking(): void {
       const property=mapRecords.get(id);
       const facts=cardLocations.get(id)?.card.querySelector(".consumer-facts")?.textContent??undefined;
       const photo=photoFor(r);
-      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:r.askingPrice?.status==="resolved"?new Intl.NumberFormat("en-US",{style:"currency",currency:r.askingPrice.currency!,notation:"compact",maximumFractionDigits:1}).format(r.askingPrice.amount!):"Home",facts,photo}]:[];
+      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:r.askingPrice?.status==="resolved"?new Intl.NumberFormat("en-US",{style:"currency",currency:r.askingPrice.currency!,notation:"compact",maximumFractionDigits:1}).format(r.askingPrice.amount!):"Home",facts,photo:photo&&allowedPhoto(photo)?photo:undefined}]:[];
     });
     mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
     map.update(markers,focus);

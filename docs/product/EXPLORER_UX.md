@@ -243,3 +243,8 @@ action requests scoped native research for the exact saved source and
 attaches permitted visuals to the existing workspace; absent permission
 remains an honest listing link. The host CSP still requires allowed exact
 HTTPS image origins; no wildcard, scraping, proxy or licensing bypass.
+
+### P0 evidence and image delivery (0.2.89)
+- When related qualitative evidence exists without full support, show “Related evidence · verify” instead of an unexplained unknown; retain the attributed wording below the checklist. Exact criterion-bound support may contribute to preferences. Historical and contradictory observations remain visible.
+- Prefer an authorized direct photo from a CSP-enabled source within the resolved home. If unavailable, show a compact source link and distinguish missing handoff, non-enabled host and load failure. The operator sets exact HTTPS origins through `HOMELENS_PHOTO_ORIGINS`; no wildcard, automatic allowlisting, proxy or guessed image. Photo count means supplied authorized URLs, not successful rendering.
+- Source-reported listing status and transaction must agree; conflicting, pending and terminal entries remain outside recommendations. Compact chat and widget use the same canonical decision.

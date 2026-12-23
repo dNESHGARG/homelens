@@ -70,6 +70,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   const {report}=comparisonExport(s);
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
     " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Favorites: "+s.favorites.propertyIds.length+" saved for this search session only. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
+  const visualInstruction="Authorized direct photos received for "+s.visualHandoff.authorizedPhotos+" of "+s.visualHandoff.retainedRecords+" saved source records; missing or unavailable images must use source links, never substitute imagery. Use only canonical recommendations; numeric fit does not override uncertain or terminal listing status.";
   const reportInstruction=presentation==="compact"?
     "Complete report saved: "+report.filename+" ("+report.propertyEntries+" property entries). For ordinary search, summarize the canonical shortlist and trade-offs, then offer the full saved report on request. Do not materialize another file, fetch the comparison, or repeat the entire inventory unless the user requests it. For explicit export/all-results requests use the exact revision-bound resource; never regenerate or claim a nonexistent file.":
     "Complete report: "+report.filename+" ("+report.propertyEntries+" property entries; resource "+report.uri+"). For each initial or refined search, provide the user a verified downloadable copy of the exact saved comparison when the host supports file creation or resource downloads. Use the attached resource or get_home_comparison with this session and revision; never regenerate or sample the report. If the host cannot deliver a file, display the complete canonical inventory table instead and say download is unavailable. Do not omit the report or claim a file was created without confirmation.";
@@ -96,7 +97,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
     inventoryCoverage:s.textPresentation.inventoryCoverage,
     propertyIndex:s.textPresentation.properties.map(p=>({id:p.id,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,sourceUrl:p.source.url})),
     schoolResearch:{automatic:s.schoolResearch.automatic,requested:s.schoolResearch.requested,remaining:s.schoolResearch.remaining,onDemandCount:s.schoolResearch.onDemand.length,radiusMiles:s.schoolResearch.radiusMiles},
-    inputArchiveReceipt:s.inputArchiveReceipt};
+    inputArchiveReceipt:s.inputArchiveReceipt,visualHandoff:s.visualHandoff};
   // Compact tasks are only target descriptors for user-triggered checks; source
   // evidence, exact-address coordinates, and full tasks remain in saved state.
   const compactTask=({propertyId,address,levels,coveredLevels}:typeof schoolPlan.automatic[number])=>({propertyId,address,levels,coveredLevels});
@@ -104,7 +105,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
     schoolResearch:{...consumerBase.schoolResearch,automatic:schoolPlan.automatic.map(compactTask),requested:schoolPlan.requested.map(compactTask)}}:
     presentation==="consumer"?{kind:"home-consumer-receipt" as const,...consumerBase,
       textPresentation:{text:s.textPresentation.text,inventoryCoverage:s.textPresentation.inventoryCoverage}}:structuredContent;
-  return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
+  return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+visualInstruction+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
       [...result.content,{type:"text" as const,text:receiptText},...debugBlocks],
     structuredContent:consumer};
 }

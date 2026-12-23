@@ -488,3 +488,6 @@ then an authorized resolved same-home member; specify direct photo handoff
 in the default contract, and expose explicit saved-source photo recovery.
 No guessed image, automatic extra discovery, broad CSP relaxation or
 provider request. Host image delivery still requires live validation.
+
+### 0.2.89 — P0 evidence and image handoff (HL-039 / #93)
+Default lightweight discovery and focused research may carry exact criterion-bound semantic assessments with authorized original wording. The existing generic evaluator determines support, refutation, unknown and conflicts; arbitrary descriptions remain observations, and partial or historical evidence cannot establish the whole criterion. Numeric criteria remain deterministic. Positive status aliases remain anchored; genuine contradictions across transaction types and terminal statuses stay excluded. Raw reported status plus interpreted status and same-snapshot transaction conflict are exposed for diagnostics. Compact receipts identify canonical recommendations and actual direct-photo handoff counts. Widget photo delivery uses operator-configured exact HTTPS CSP origins, selects a permitted same-home image where available, and distinguishes missing, blocked and load-failed images; no permission is inferred from a URL. No new provider or discovery is triggered by these changes.

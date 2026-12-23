@@ -149,7 +149,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/body\.append\(\.\.\.supplementary,technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
   assert.match(src,/panel\.append\(cardMapDock,details\)/);
-  assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
+  assert.match(src,/detail.status==="unknown"\?\(related\?" · Related evidence · verify":" · Not confirmed"\)/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
   assert.match(css,/consumer-ranking.*property-price/);

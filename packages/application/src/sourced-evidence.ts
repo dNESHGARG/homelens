@@ -490,7 +490,7 @@ export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourc
     (Date.parse(reviewedAt) - Date.parse(latest.source.observedAt)) / 86400000)) : null;
   return {
     status, actionable: permitted, diagnostic, transactionKind,
-    statusReports:classified.map(x=>({key:x.claim.key,value:x.claim.value,normalized:x.availability,qualifier:x.claim.qualifier,sourceText:x.claim.sourceText??null,source:x.claim.source,effectiveDate:x.claim.effectiveDate??null,listingEventId:x.claim.listingEventId??null})),
+    statusReports:classified.map(x=>({key:x.claim.key,value:x.claim.value,normalized:x.availability,interpreted:x.interpreted.value,transactionConflict:x.interpreted.conflict,qualifier:x.claim.qualifier,sourceText:x.claim.sourceText??null,source:x.claim.source,effectiveDate:x.claim.effectiveDate??null,listingEventId:x.claim.listingEventId??null})),
     unrecognizedStatusKeys:unknownKeys.map(c=>c.key),
     statusRank: permitted ? (ageDays !== null && ageDays <= 7 ? 0 : 1) :
       status === "pending" ? 2 : status === "unknown" || status === "conflicting" ? 3 :

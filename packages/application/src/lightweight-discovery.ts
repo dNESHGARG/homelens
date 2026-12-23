@@ -15,10 +15,13 @@ const factSchema=z.object({
   value:z.union([z.string().min(1).max(1600),z.number().finite(),z.boolean()]),
   units:z.string().trim().min(1).max(40).optional(),
   sourceText:z.string().min(1).max(1600).optional().describe("Actual original wording only if available and authorized; never manufacture a quotation."),
+  assessment:dossierClaimSchema.shape.assessment,
   qualifier:z.enum(["reported","historical","conflicting","unverified"]).default("reported"),
   effectiveDate:dossierClaimSchema.shape.effectiveDate.describe("Source-stated effective date only, not retrieval date."),
   listingEventId:dossierClaimSchema.shape.listingEventId.describe("Explicit source listing-event ID only; never infer.")
-}).strict();
+}).strict().superRefine((fact,ctx)=>{
+  if(fact.assessment&&!fact.sourceText?.trim())ctx.addIssue({code:"custom",path:["sourceText"],message:"Assessment requires actual authorized source wording."});
+});
 const listingSchema=z.object({
   address:suppliedSourcePropertySchema.shape.address,
   city:suppliedSourcePropertySchema.shape.city,
@@ -28,7 +31,7 @@ const listingSchema=z.object({
     recordId:sourceSchema.shape.recordId.optional().describe("Actual publisher ID if available; otherwise HomeLens assigns a local URL identity."),
     observedAt:sourceSchema.shape.observedAt
   }).strict(),
-  facts:z.array(factSchema).max(80).default([]).describe("Every available attributable fact, including partial/contradictory facts. No criterion assessment, category or observation IDs required."),
+  facts:z.array(factSchema).max(80).default([]).describe("Every available attributable fact, including partial/contradictory facts. Optional exact qualitative criterion assessment with authorized original sourceText; no category or observation IDs required."),
   excerpt:z.object({
     content:z.string().min(1).max(32768),mediaType:z.enum(["text/plain","application/json","text/html"]),
     retentionAuthorized:z.literal(true)
@@ -86,7 +89,9 @@ const areaKeys=new Set(["listingArea","squareFeet","combinedArea"]);
 function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:number,salePriceContext:boolean):Claim{
   const labelKey=semanticKey(fact.label);
   let key="sourceFact",category:Claim["category"]="other",value=fact.value,units=fact.units;
-  if(Object.hasOwn(physical,labelKey)){
+  if(fact.assessment){
+    key="criterionAssessment";category="feature";value=fact.sourceText!.trim();
+  }else if(Object.hasOwn(physical,labelKey)){
     key=physical[labelKey];category="physical";
     // Parse only exact nonnegative numeric text, not narrative, ranges or estimates.
     const area=areaKeys.has(key);
@@ -118,7 +123,8 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
   return dossierClaimSchema.parse({key,label:fact.label,value,originalValue:fact.value,
     ...(fact.units!==undefined?{originalUnits:fact.units}:{}),
     ...(units!==undefined?{units}:{}),category,qualifier:fact.qualifier,source,
-    ...(fact.sourceText!==undefined?{sourceText:fact.sourceText}:{}),
+    ...(fact.sourceText!==undefined?{sourceText:fact.sourceText.trim()}:{}),
+    ...(fact.assessment?{assessment:fact.assessment}:{}),
     ...(fact.effectiveDate!==undefined?{effectiveDate:fact.effectiveDate}:{}),
     ...(fact.listingEventId!==undefined?{listingEventId:fact.listingEventId}:{}),
     observationId:"ingest:"+digest([source,fact,occurrence])});
