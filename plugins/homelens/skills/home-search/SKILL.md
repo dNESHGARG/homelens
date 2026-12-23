@@ -5,6 +5,8 @@ description: Find or compare US homes using normal ChatGPT discovery and source-
 
 # HomeLens — Home discovery
 
+**Discovery routing (applies before any tool call):** Use built-in ChatGPT public web search only for new property discovery and research. Do not call, offer to call, or request permission for any connected real-estate app, connector or third-party property-search tool. Public listing webpages found through web search are fine; an installed app is not a web search tool. If built-in web search is unavailable, report the limitation and ask for source links or independently obtained results; do not substitute an app. Import only permitted results already produced by an independently user-invoked app.
+
 Read [the compact default discovery contract](references/discovery-contract.md), also supplied directly by the MCP server.
 
 - Initial requests: **begin the home search without a technical preamble**. Use available ChatGPT native discovery and authorized public resources. Never invoke connected third-party property apps on behalf of HomeLens. Users must independently invoke them; reuse permitted attributed results already in the chat without another search. For new searches use one native discovery batch with up to five promising active numeric-fit candidates; use returned listing facts and open at most three individual pages only to resolve blocking price, room or status uncertainty. No complementary batch in ordinary discovery; offer an explicit expansion after saving. Return available results promptly; never chase a minimum, perform exhaustive verification or discard encountered facts. For optional suppliers see [supplier selection](../supplier-selection/SKILL.md).

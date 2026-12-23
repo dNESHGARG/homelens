@@ -380,3 +380,21 @@ Owner requested tapping status/publisher ("For sale · Redfin") to open the list
 
 ### 0.2.84 equal-access listing sources (PR #90)
 Show property status independently from publisher, and every distinct saved member listing directly beneath it as an equally styled clickable source with its reported status. Additional status evidence links are labeled separately rather than pretending to be listing records. Single-listing cards retain View listing; multi-listing cards offer the source choices without a default publisher. Existing saved identity and ranking unchanged; no new research, external provider invocation, merge or deploy.
+
+### 0.2.85 map-first explorer (HL-038 / #83)
+PR #90 merged into develop at 0.2.84 with owner authorization. Follow-up: a unified map surface with horizontal property previews showing saved prices, facts and authorized thumbnails only; marker/rail selection synchronizes exact canonical IDs, and rail scrolling centers a selected pin. Fit/zoom/expand controls replace directional button clutter; direct gestures and keyboard equivalents retained. Inline map remains single-property, closes in-card. No new property search or provider routing; actual photo and tile loading and host touch behavior require live validation. Separate PR, no automatic merge/deploy.
+
+### 0.2.86 explicit web-only routing (PR #91)
+Owner observed the host requesting permission for a third-party property app despite 0.2.82 prohibition. Clarify before discovery in all contracts and model-visible MCP descriptions: built-in public web search only; no app invocation or permission request, no app fallback. Import already-produced user-invoked results only. HomeLens server does not call those apps; host-selected tool invocation cannot be programmatically prevented by these descriptions. Live host validation pending.
+
+### 0.2.87 compatible active-status reconciliation (PR #91)
+Live 0.2.86 input-debug report: seven source records with "Active" in revision 1 and same-source "Active for sale" plus "Transaction type: sale" in revision 2 were falsely conflicting. Both the evaluator and reconciliation guard now absorb generic active into specific reported active status; explicit same-snapshot transaction type may refine generic active. Preserve every original status and qualifier, explicit contradiction, terminal disagreement and ambiguous sale/rent; price and user intent never establish availability. Transaction type is recognized as a distinct market claim. Synthetic two-revision 11-record regression reproduces shape without real addresses. Visual bootstrap receipt does not assert host rendering success. Existing process-local hosted sessions may be lost on deploy; do not promise recovery.
+
+### 0.2.88 full-width carousel and photo handoff
+Owner requested one full-width property per horizontal swipe and photo fix.
+Selected details, school/accessibility and property map render below the
+carousel track, collapsed on swipe. Authorized photos can come from a
+resolved same-home source member; explicit scoped photo recovery uses
+attach-property-visuals. Native host image refs are not direct image URLs,
+and missing rights-cleared image data remains a distinct fallback. No new
+provider, wildcard CSP, search, merge or deploy. Live validation remains.

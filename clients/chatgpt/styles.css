@@ -839,3 +839,37 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .property-source-link .helper{margin:0}
 .property-source-title::after{content:" ↗";font-size:11px;line-height:1}
 .consumer-card-actions .location-link:only-child{flex:1;max-width:100%}
+
+/* Map and previews share one surface; no separate nested property cards. */
+.real-map-surface{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.real-map-viewport{border:0;border-radius:0;height:clamp(280px,48vh,460px);touch-action:none;cursor:grab}
+.real-map-viewport:active{cursor:grabbing}
+.real-map-viewport:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.real-map-controls{left:auto;right:8px;justify-content:flex-end}
+.real-map-controls .real-map-action{min-height:32px}
+.real-map-controls .real-map-action:not([aria-label^="Zoom "]){min-width:0}
+.real-map-legend{position:relative;gap:8px;padding:10px 0;scroll-snap-type:x mandatory;align-items:stretch;border-top:1px solid var(--line)}
+.real-map-legend[hidden]{display:none}
+.real-map-legend::before,.real-map-legend::after{content:"";flex:0 0 max(4px,calc((100% - min(76%,270px))/2 - 8px))}
+.real-map-legend .real-map-property{flex:0 0 min(76%,270px);min-height:84px;display:flex;flex-direction:row;align-items:center;gap:10px;scroll-snap-align:center;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:none;text-align:left;padding:10px;overflow:hidden}
+.real-map-property-body{display:grid;gap:3px;min-width:0;flex:1}
+.real-map-property-price{font-size:15px;font-weight:700}
+.real-map-property-address{font-size:12px;overflow-wrap:anywhere}
+.real-map-property-facts{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.real-map-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none}
+.real-map-property[aria-pressed="true"]{border-color:var(--accent)}
+.map-card-dock .real-map-surface{border-radius:10px}
+.real-map-selection{border:0;background:transparent;margin:4px 0;padding:0}
+.real-map-selection button{margin:0}
+
+/* One home per swipe, regardless of host width. Expanded content is outside
+   the scroll track so its height never controls the neighbouring cards. */
+#results.ranked-explorer .consumer-section .property-carousel{gap:12px;padding:0 0 10px;scroll-padding:0;align-items:flex-start}
+#results.ranked-explorer .consumer-section .property-carousel .property-card{flex:0 0 100%;width:100%;max-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
+#results.ranked-explorer .consumer-section .property-media:not(.property-media-compact){aspect-ratio:16/9;max-height:420px}
+.property-panel-host,.selected-property-panel{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.selected-property-panel:has(.map-card-dock:empty):has(.evidence-details[hidden]){display:none}
+.selected-property-panel .evidence-details{margin:8px 0;padding:12px;border:1px solid var(--line);border-radius:14px}
+.property-details-toggle{width:100%;margin-top:8px}
+.property-photo-placeholder .helper{margin:0}
+.property-photo-placeholder .secondary{min-height:36px}

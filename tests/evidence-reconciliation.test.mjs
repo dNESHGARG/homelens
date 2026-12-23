@@ -208,3 +208,28 @@ test("threshold agreement is independent of exact value; no invented exact area 
  b.dossier.claims.push(claim(b,"squareFeet",2400,"physical",{units:"sq m"}));s=submit([a,b]);assert.equal(area().status,"conflicting");
  b.dossier.claims.pop();b.dossier.claims.push(claim(b,"squareFeet",2400,"physical",{units:"sq ft",qualifier:"conflicting"}));s=submit([a,b]);assert.equal(area().status,"conflicting");
 });
+
+test("availability and explicit same-snapshot transaction semantics remain conservative",()=>{
+ const make=(i,status,extra=[])=>{const p=prop(i,status,null);p.address=(100+i)+" Synthetic Status Rd";p.dossier.claims.push(...extra.map(([key,value,qualifier="reported",different=false])=>claim(p,key,value,"market",{qualifier,...(different?{source:{...p.source,observedAt:"2026-12-17T19:00:00Z"}}:{})})));return p;};
+ const fixtures=[
+  make(1,"Active",[["listingStatus","Active for sale"]]),
+  make(2,"Active",[["transactionType","sale"]]),
+  make(3,"Active",[["transactionType","rental"]]),
+  make(4,"Active",[["transactionType","sale","reported",true]]),
+  make(5,"Active",[["listingStatus","Sold"]]),
+  make(6,"Active for sale",[["listingStatus","Active for rent"]]),
+  make(7,"For sale",[["listingStatus","Active for sale"]]),
+  make(8,"Active",[["transactionType","sale","unverified"]]),
+  make(9,"Active for sale",[["transactionType","rental"]]),
+  make(10,"Active",[["transactionType","sale"],["transactionType","rental"]]),
+  make(11,"Active",[["listingStatus","Active for sale","conflicting"]]),
+  make(12,"Active",[["transactionType","both"]])
+ ];
+ const s=submit(fixtures);
+ const expected=["sale-reported","sale-reported","rental-reported","active-reported","conflicting","conflicting","sale-reported","active-reported","conflicting","conflicting","conflicting","both-reported"];
+ for(let i=0;i<fixtures.length;i++)assert.equal(result(s,fixtures[i]).opportunity.status,expected[i],"fixture "+(i+1));
+ assert.equal(result(s,fixtures[2]).opportunity.actionable,false);
+ assert.equal(result(s,fixtures[3]).opportunity.actionable,false);
+ assert.equal(result(s,fixtures[11]).opportunity.actionable,true);
+ assert.deepEqual(s.properties,fixtures);
+});

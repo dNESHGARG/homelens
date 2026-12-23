@@ -102,6 +102,9 @@ test("direct MCP connection gets the same contract as packaged skill without sta
     assert.ok(defaultContract.length < 11000);
     assert.ok(tools.find(t=>t.name==="submit_home_search").description.length < 600);
     assert.ok(tools.find(t=>t.name==="submit_discovered_homes").description.length < 600);
+    for(const name of ["submit_discovered_homes","submit_home_search","get_homelens_research_contract","refine_home_workspace"]){
+      assert.match(tools.find(t=>t.name===name).description,/Built-in public web search only; never call or request permission for connected property apps/);
+    }
     const researchTool=tools.find(t=>t.name==="get_homelens_research_contract");
     assert.deepEqual(researchTool.annotations,{readOnlyHint:true,destructiveHint:false,openWorldHint:false});
     const researchContract=readFileSync(file("skills/home-search/references/research-discovery-contract.md"),"utf8").trim();
@@ -148,5 +151,8 @@ test("all discovery contracts forbid HomeLens-initiated connected property app c
     assert.match(instructions,/never invoke connected third-party property apps on behalf of HomeLens/i,path);
     assert.match(instructions,/user[s]? must independently (?:select\/)?invoke/i,path);
     assert.match(instructions,/permitted/i,path);
+    assert.match(instructions,/built-in ChatGPT public web search only/i,path);
+    assert.match(instructions,/do not substitute an app/i,path);
+    assert.match(instructions,/request permission for any connected real-estate app/i,path);
   }
 });

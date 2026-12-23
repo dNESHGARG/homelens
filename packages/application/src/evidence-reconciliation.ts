@@ -2,7 +2,7 @@ import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown, bathroomCountKey, bathroomCountValue } from "./bathroom-counts.ts";
 import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, compatibleMarketStatuses, interpretMarketObservation, type MarketValue } from "./claim-semantics.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 import type { ExtractionResult, ExtractedObservation } from "./evidence-extractor.ts";
 import type { resolvePropertyIdentity } from "./property-identity.ts";
@@ -13,7 +13,7 @@ type Source = ExtractedObservation["source"];
 type Value = string|number|boolean;
 type Qualifier = "reported"|"historical"|"conflicting"|"unverified";
 type Observation = {id:string;sourceRecordId:string;source:Source;key:string;value:Value;unit?:string;scope?:string;qualifier:Qualifier;
-  listingEventId?:string;effectiveDate?:string;statusDiagnostic?:"unrecognized-key"|"explicit-conflict";locator:{kind:"structured-field";field:string}|{kind:"claim";index:number}|{kind:"raw";evidenceId:string;locator:ExtractedObservation["locator"]}};
+  listingEventId?:string;effectiveDate?:string;interpretedStatus?:MarketValue|null;statusDiagnostic?:"unrecognized-key"|"explicit-conflict";locator:{kind:"structured-field";field:string}|{kind:"claim";index:number}|{kind:"raw";evidenceId:string;locator:ExtractedObservation["locator"]}};
 type Resolution = {status:"consistent-reported"|"unknown"|"conflicting";value:Value|null;reason:string;observationIds:string[];supersededIds:string[]};
 export type ThresholdReport = {value:number;source:Source};
 export type ReconciliationGuard = {thresholdReports?:Record<string,ThresholdReport[]>;marketBlock:"conflicting"|"unknown"|null;physicalFields:string[];priceBlocked:boolean;priceBlockStatus:"unknown"|"conflicting"|null;reasons:string[]};
@@ -22,8 +22,9 @@ const tuple=(...a:unknown[])=>JSON.stringify(a);
 const comparableDate=(o:Observation,reviewedAt:string)=>!!o.effectiveDate&&/^\d{4}-\d{2}-\d{2}$/.test(o.effectiveDate)&&
   Number.isFinite(Date.parse(o.effectiveDate))&&o.effectiveDate<=o.source.observedAt.slice(0,10)&&o.effectiveDate<=reviewedAt.slice(0,10);
 const active=(v:unknown)=>v==="sale-reported"||v==="rental-reported"||v==="both-reported";
+const anyActive=(v:unknown)=>active(v)||v==="active-reported";
 const terminal=(v:unknown)=>v==="sold"||v==="off-market";
-const statusNorm=(o:Observation)=>o.statusDiagnostic==="unrecognized-key"?null:marketValue(o.value);
+const statusNorm=(o:Observation)=>o.statusDiagnostic==="unrecognized-key"?null:o.interpretedStatus!==undefined?o.interpretedStatus:marketValue(o.value);
 const live=(o:Observation)=>o.qualifier==="reported"||o.qualifier==="conflicting";
 const base=(o:Observation[])=>({observationIds:o.map(v=>v.id),supersededIds:[] as string[]});
 const unresolved=(obs:Observation[],reason:string,status:"unknown"|"conflicting"="unknown"):Resolution=>({...base(obs),status,value:null,reason});
@@ -32,15 +33,15 @@ function statusResolution(obs:Observation[],eventId:string|undefined,reviewedAt:
   if(!current.length)return unresolved(obs,"no-current-status-report");
   if(current.some(o=>o.qualifier==="conflicting"||o.statusDiagnostic==="explicit-conflict"))return unresolved(obs,"explicit-conflicting-status","conflicting");
   const norm=statusNorm;
-  const recognized=current.filter(o=>norm(o)!==null&&norm(o)!=="unknown"&&norm(o)!=="active-reported");
-  const distinct=uniq(recognized.map(norm));
+  const recognized=current.filter(o=>norm(o)!==null&&norm(o)!=="unknown");
+  const distinct=compatibleMarketStatuses(recognized.map(norm));
   if(recognized.length!==current.length)return unresolved(obs,"unrecognized-or-transaction-unconfirmed-status",distinct.length>1?"conflicting":"unknown");
-  if(distinct.length===1)return {...base(obs),status:"consistent-reported",value:distinct[0],reason:"consistent-current-reports"};
+  if(distinct.length===1)return distinct[0]==="active-reported"?unresolved(obs,"transaction-unconfirmed-status"):{...base(obs),status:"consistent-reported",value:distinct[0],reason:"consistent-current-reports"};
   // Only a shared resolved event with complete reported date precision can
   // supersede. A terminal-to-active transition is not inferred to be a relist.
   if(!eventId||!current.every(o=>comparableDate(o,reviewedAt)))return unresolved(obs,"conflicting-status-without-comparable-event-and-dates","conflicting");
   const dates=uniq(current.map(o=>o.effectiveDate!)).sort();
-  const timeline=dates.map(d=>uniq(current.filter(o=>o.effectiveDate===d).map(norm)));
+  const timeline=dates.map(d=>compatibleMarketStatuses(current.filter(o=>o.effectiveDate===d).map(norm)));
   if(timeline.some(s=>s.length!==1))return unresolved(obs,"conflicting-status-on-same-effective-date","conflicting");
   const allowed=(a:unknown,b:unknown)=>a===b||
     (active(a)&&(b==="pending"||b==="sold"||b==="off-market"))||
@@ -125,8 +126,9 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
       let unit=(key==="askingPrice"?usAskingCurrency(claim):claim.units)?.trim().toUpperCase();
       if(key==="livingArea"||key==="combinedArea"||key==="listingArea")unit=unit&&/^(SQ FT|SQFT|FT2|FT²|SQUARE FEET)$/.test(unit)?"sqft":unit&&/^(SQ M|SQM|M2|M²|SQUARE METERS)$/.test(unit)?"sqm":unit;
       else if(physicalKeys.has(key))unit=unit===undefined||/^(COUNT|BEDS|BEDROOMS|BATHS|BATHROOMS|SPACES)$/.test(unit)?"count":unit;
-      add({key,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:bathroomCountKey(claim)?bathroomCountValue(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":key.startsWith("listing")?"listing-headline":"primary-dwelling":undefined,
-        qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":claimSemantic(claim)==="statusConflict"?"explicit-conflict":undefined,locator:{kind:"claim",index}});
+      const status=key==="listingStatus"&&isMarketStatusClaim(claim)?interpretMarketObservation(claim,p.dossier?.claims??[]):undefined;
+      add({key,interpretedStatus:status?.value,value:key==="askingPrice"||key==="monthlyRent"?reportedPriceAmount(claim.value,unit)??claim.value:bathroomCountKey(claim)?bathroomCountValue(claim.value)??claim.value:claim.value,unit,scope:physicalKeys.has(key)||key.startsWith("feature:")?key.startsWith("combined")?"combined-buildings":key.startsWith("listing")?"listing-headline":"primary-dwelling":undefined,
+        qualifier:claim.qualifier,source:claim.source,listingEventId:eventId,effectiveDate:claim.effectiveDate,statusDiagnostic:isUnknownMarketStatusKey(claim)?"unrecognized-key":(claimSemantic(claim)==="statusConflict"||status?.conflict)?"explicit-conflict":undefined,locator:{kind:"claim",index}});
     });
     for(const evidenceId of record.evidenceIds){
       const e=extractionById.get(evidenceId);if(!e)continue;
@@ -214,17 +216,17 @@ export function reconcileEvidence(input:SourcedRankingInput, extraction:Extracti
     const superseded=new Set(events.flatMap(e=>e.status.supersededIds));
     const statusCandidates=relevant.filter(o=>!superseded.has(o.id)&&o.qualifier!=="unverified");
     const knownCurrent=statusCandidates.filter(live);
-    const normalized=uniq(knownCurrent.map(statusNorm).filter(v=>v!==null&&v!=="unknown"&&v!=="active-reported"));
-    const activeReport=knownCurrent.some(o=>active(statusNorm(o)))||statuses.some(o=>live(o)&&active(statusNorm(o)));
+    const normalized=compatibleMarketStatuses(knownCurrent.map(statusNorm));
+    const activeReport=knownCurrent.some(o=>anyActive(statusNorm(o)))||statuses.some(o=>live(o)&&anyActive(statusNorm(o)));
     const ambiguousEvent=identity.listingConflicts.some(c=>c.reason!=="unresolved-property"&&c.sourceRecordIds.some(id=>ids.includes(id)))||
       group.diagnostics.includes("ambiguous-or-incomplete-listing-event");
     let marketBlock:"conflicting"|"unknown"|null=null;
     if(events.some(e=>!historicalEventIds.includes(e.listingEventId)&&e.status.status==="conflicting")||unassigned.status==="conflicting"||
       normalized.length>1||knownCurrent.some(o=>o.qualifier==="conflicting"||o.statusDiagnostic==="explicit-conflict")||
       (activeReport&&statusCandidates.some(o=>o.qualifier==="historical"&&terminal(statusNorm(o)))))marketBlock="conflicting";
-    else if(activeReport&&(ambiguousEvent||knownCurrent.some(o=>statusNorm(o)===null||statusNorm(o)==="unknown"||statusNorm(o)==="active-reported")))marketBlock="unknown";
+    else if(activeReport&&(ambiguousEvent||knownCurrent.some(o=>statusNorm(o)===null||statusNorm(o)==="unknown")))marketBlock="unknown";
     // A dated terminal supersession must veto a stale active legacy record.
-    if(!marketBlock&&activeReport&&normalized.length===1&&!active(normalized[0]))marketBlock="unknown";
+    if(!marketBlock&&activeReport&&normalized.length===1&&!anyActive(normalized[0]))marketBlock="unknown";
     if(marketBlock)mark(ids,"property-market-"+marketBlock,marketBlock);
     const physical=physicalResolution(obs);
     if(physical.conflictingFields.length)mark(ids,"attributed-physical-conflict",undefined,physical.conflictingFields);

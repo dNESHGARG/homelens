@@ -7,6 +7,7 @@ export function claimSemantic(claim:ClaimKey):string|null {
   if (claim.category==="market" || claim.category==="other") {
     if (["listingstatus","marketstatus"].includes(key) || (claim.category==="market" && key==="status")) return "listingStatus";
     if (["statusconflict","listingstatusconflict","marketstatusconflict"].includes(key)) return "statusConflict";
+    if (key==="transactiontype" || (key==="sourcefact" && semanticKey(claim.label??"")==="transactiontype")) return "transactionType";
   }
   // The host may use an explicit price label with a generic key or different
   // non-rental category. An exact label is evidence of semantics, not an
@@ -49,6 +50,37 @@ export function marketValue(value:unknown):MarketValue|null {
   if(/^(off market|not listed|removed|listing removed|withdrawn|expired)$/.test(v))return "off-market";
   if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale|coming soon)$/.test(v))return "unknown";
   return null;
+}
+/** Generic active is less specific than an explicit active transaction.
+ * Never collapse sale vs rent, active vs terminal, or explicit conflicts. */
+export function compatibleMarketStatuses(values:readonly (MarketValue|null)[]):MarketValue[]{
+  const unique=[...new Set(values.filter((v):v is MarketValue=>v!==null&&v!=="unknown"))];
+  return unique.some(v=>v==="sale-reported"||v==="rental-reported"||v==="both-reported")
+    ?unique.filter(v=>v!=="active-reported"):unique;
+}
+export function transactionValue(value:unknown):"sale"|"rental"|"both"|null {
+  if(typeof value!=="string")return null;
+  const v=value.trim().toLowerCase().replace(/\s+/g," ");
+  if(/^(sale|buy|purchase|for sale)$/.test(v))return "sale";
+  if(/^(rent|rental|lease|for rent|for lease)$/.test(v))return "rental";
+  if(/^(both|sale and rent|sale or rent|sale and rental|sale or rental)$/.test(v))return "both";
+  return null;
+}
+type MarketObservation=ClaimKey&{value:unknown;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string};effectiveDate?:string;listingEventId?:string};
+/** Explicit source-reported transaction type may refine a generic active
+ * status only in the same source snapshot/event. Price or user intent alone
+ * never confers availability. Preserve the actual reported scalar separately. */
+export function interpretMarketObservation(claim:MarketObservation,claims:readonly MarketObservation[]):{value:MarketValue|null;conflict:boolean}{
+  const value=marketValue(claim.value);
+  if(!["active-reported","sale-reported","rental-reported","both-reported"].includes(value??""))return {value,conflict:false};
+  const related=claims.filter(c=>claimSemantic(c)==="transactionType"&&["reported","conflicting"].includes(c.qualifier)&&
+    c.source.publisher===claim.source.publisher&&c.source.recordId===claim.source.recordId&&c.source.url===claim.source.url&&c.source.observedAt===claim.source.observedAt&&
+    c.listingEventId===claim.listingEventId&&c.effectiveDate===claim.effectiveDate);
+  const tx=[...new Set(related.map(c=>transactionValue(c.value)).filter(v=>v!==null))];
+  if(related.some(c=>c.qualifier==="conflicting")||tx.length>1)return {value,conflict:true};
+  if(tx.length!==1||related.some(c=>transactionValue(c.value)===null))return {value,conflict:false};
+  const typed=tx[0]==="sale"?"sale-reported":tx[0]==="rental"?"rental-reported":"both-reported";
+  return value==="active-reported"?{value:typed,conflict:false}:{value,conflict:value!==typed};
 }
 export const MARKET_STATUS_RESEARCH_ID="__homelens_market_status__";
 

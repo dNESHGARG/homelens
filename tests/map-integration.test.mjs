@@ -49,15 +49,16 @@ test("Web Mercator fitting, north-up coordinates and bounded USGS tile projectio
  assert.match(usgsTopo.url(v.zoom,tiles[0].x,tiles[0].y),/^https:\/\/basemap\.nationalmap\.gov\/arcgis\/rest\/services\/USGSTopo\/MapServer\/tile\/\d+\/\d+\/\d+$/);
 });
 
-test("marker and horizontal address buttons select the exact property; reset and expand remain interactive",async()=>{
+test("marker and property preview rail select the exact property; fit and expand remain interactive",async()=>{
  const {renderPropertyMap}=await import("../clients/chatgpt/property-map.ts");
  class FakeNode{
-  constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.handlers={};this.className="";this.isConnected=true;this.clientWidth=640;this.clientHeight=320;this.classList={add:(c)=>{this.className+=" "+c;},toggle:(c)=>{const set=new Set(this.className.split(" "));const on=!set.has(c);on?set.add(c):set.delete(c);this.className=[...set].join(" ");return on;}};}
+  constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.handlers={};this.className="";this.isConnected=true;this.clientWidth=640;this.clientHeight=320;this.offsetLeft=0;this.offsetWidth=240;this.scrollLeft=0;this.classList={add:(c)=>{this.className+=" "+c;},toggle:(c)=>{const set=new Set(this.className.split(" "));const on=!set.has(c);on?set.add(c):set.delete(c);this.className=[...set].join(" ");return on;}};}
   append(...nodes){this.children.push(...nodes);}
   replaceChildren(...nodes){this.children=nodes;}
   setAttribute(k,v){this.attributes[k]=v;}
   addEventListener(k,fn){this.handlers[k]=fn;}
   click(){this.handlers.click?.();}
+  scrollTo({left}){this.scrollLeft=left;}
  }
  const previous=globalThis.document;
  globalThis.document={createElement:tag=>new FakeNode(tag)};
@@ -66,16 +67,26 @@ test("marker and horizontal address buttons select the exact property; reset and
   const map=renderPropertyMap(host,usgsTopo,id=>selected.push(id));
   const records=[{...point,kind:"address-estimate",publisher:"fixture",id:"home-a",label:"$500,000",address:"100 Test Rd"},{...point,latitude:37.9,kind:"address-estimate",publisher:"fixture",id:"home-b",label:"$700,000",address:"200 Test Rd"}];
   map.update(records);map.show();
-  const [viewport,,,preview,legend]=host.children;
+  const [surface,,,preview]=host.children;
+  const [viewport,legend]=surface.children;
   const [,pins,controls]=viewport.children;
   assert.equal(preview,map.selectionHost);
   assert.equal(legend.children.length,2);
+  assert.equal(legend.children[0].children[0].children[0].textContent,"$500,000");
+  assert.equal(controls.children.length,4);
   pins.children[0].click();assert.deepEqual(selected,["home-a"]);
   assert.equal(legend.children[0].attributes["aria-pressed"],"true");
   legend.children[1].click();assert.deepEqual(selected,["home-a","home-b"]);
   assert.equal(legend.children[1].attributes["aria-pressed"],"true");
-  controls.children.find(n=>n.textContent==="Reset view").click();assert.equal(pins.children.length,2);
+  controls.children.find(n=>n.textContent==="Fit all").click();assert.equal(pins.children.length,2);
   controls.children.find(n=>n.textContent==="Expand map").click();assert.match(viewport.className,/expanded/);
   map.resetView();assert.equal(pins.children.length,2);
+  // A user-driven rail scroll selects and centers the nearest preview.
+  legend.children[0].offsetLeft=0;legend.children[1].offsetLeft=300;
+  legend.handlers.pointerdown();legend.scrollLeft=-200;legend.handlers.scroll();
+  await new Promise(resolve=>setTimeout(resolve,160));
+  assert.deepEqual(selected,["home-a","home-b","home-a"]);
+  assert.equal(legend.children[0].attributes["aria-pressed"],"true");
+  map.hide();assert.equal(legend.children.length,0);
  }finally{globalThis.document=previous;}
 });

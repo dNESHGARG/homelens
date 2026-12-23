@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "homelens",
-  "version": "0.2.84",
-  "description": "Find and compare US homes with transparent criteria, authorized discovery, source-backed evidence and an interactive HomeLens workspace.",
+  "version": "0.2.88",
+  "description": "Find and compare US homes with transparent criteria, built-in public web search only (never connected supplier app calls), source-backed evidence and an interactive HomeLens workspace.",
   "repository": "https://github.com/dNESHGARG/homelens",
   "license": "MIT",
   "keywords": [

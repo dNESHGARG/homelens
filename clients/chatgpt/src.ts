@@ -1,3 +1,4 @@
+import {selectAuthorizedPhoto} from "./property-photo.ts";
 import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
 import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
@@ -751,6 +752,11 @@ function renderRanking(): void {
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
   let openPropertyMap=(_id:string)=>{};
+  let closePropertyMapOnSwipe=(_id:string)=>{};
+  const propertyPanels=new Map<string,{panel:HTMLElement;mapDock:HTMLElement;details:HTMLDetailsElement;button:HTMLButtonElement}>();
+  const photoFor=(result:RankingOutput["results"][number])=>selectAuthorizedPhoto(
+    ranking!.properties,recordKey(result),result.canonicalProperty);
+
   for (const result of visibleResults) {
     const property = ranking.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
@@ -758,33 +764,38 @@ function renderRanking(): void {
     const card = element("article", "property-card");
     card.dataset.propertyId=identity(result);
     const media = element("div", "property-media");
-    if(!property?.photo?.displayAuthorized)media.classList.add("property-media-compact");
-    if (property?.photo?.displayAuthorized === true) {
-      const img = element("img", "property-photo");
-      img.src = property.photo.url;
-      img.alt = "Property photograph supplied for " + property.address;
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      img.addEventListener("error", () => {
-        img.remove();
-        media.querySelector(".photo-attribution")?.remove();
-        media.classList.add("property-media-compact");
-        const fallback=element("a","property-photo-placeholder","Listing photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
-      }, { once: true });
-      media.append(img);
-      const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
-      attribution.href = property.photo.sourceUrl; attribution.target = "_blank";
-      attribution.rel = "noopener noreferrer";
-      media.append(attribution);
-    } else {
-      const placeholder = element("div", "property-photo-placeholder");
-      // No stock substitutes; the listing source remains reachable.
-      const openSource = element("a", "", "Listing photos at source");
-      openSource.href = result.source.url; openSource.target = "_blank";
-      openSource.rel = "noopener noreferrer";
-      placeholder.append(openSource);
+    const photo=photoFor(result);
+    const renderPhotoFallback=(failed:boolean)=>{
+      media.replaceChildren();media.classList.add("property-media-compact");
+      const placeholder=element("div","property-photo-placeholder");
+      placeholder.append(element("p","helper",failed?"Saved photo could not load here.":"No authorized direct photo received."));
+      const openSource=element("a","","View listing photos");openSource.href=photo?.sourceUrl??result.source.url;
+      openSource.target="_blank";openSource.rel="noopener noreferrer";placeholder.append(openSource);
+      if(!photo&&property&&ranking?.workspace){
+        const button=element("button","secondary","Find listing photo");button.type="button";
+        const feedback=element("p","helper");feedback.setAttribute("role","status");
+        button.addEventListener("click",async()=>{
+          if(!connected||rankingBusy){feedback.textContent="Reconnect or finish the current action first.";return;}
+          button.disabled=true;
+          try{
+            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Find a genuine authorized direct listing photo only for the saved HomeLens source record "+property.source.publisher+" / "+property.source.recordId+" at "+property.source.url+" (workspace "+ranking?.workspace?.sessionId+", revision "+ranking?.workspace?.revision+"). Use only public web evidence and explicit display permission. If available, attach with attach-property-visuals using propertyPublisher, propertySourceId and photo {url,sourceUrl,attribution,displayAuthorized:true}. Never guess a URL or reuse unrelated imagery. If unavailable, report that. Do not perform another property search."}]});
+            if(sent.isError)throw Error("Message not accepted");
+            feedback.textContent="Photo research requested in chat. Refresh saved results when complete.";
+          }catch{feedback.textContent="Could not request photo research. Try again or ask in chat.";button.disabled=false;}
+        });
+        placeholder.append(button,feedback);
+      }
       media.append(placeholder);
-    }
+    };
+    if(photo){
+      const img=element("img","property-photo");
+      img.src=photo.url;img.alt="Property photograph supplied for "+result.decision.property.address;
+      img.loading="lazy";img.referrerPolicy="no-referrer";
+      img.addEventListener("error",()=>renderPhotoFallback(true),{once:true});
+      const attribution=element("a","photo-attribution","Photo: "+photo.attribution);
+      attribution.href=photo.sourceUrl;attribution.target="_blank";attribution.rel="noopener noreferrer";
+      media.append(img,attribution);
+    }else renderPhotoFallback(false);
     card.append(media);
     const content = element("div", "property-card-content");
     const technical = element("div", "property-technical");
@@ -1249,12 +1260,13 @@ function renderRanking(): void {
       content.append(loc);
     }
 
+    const supplementary=Array.from(content.querySelectorAll(":scope > .card-accessibility-section, :scope > .card-school-section, :scope > .card-location-section"));
     const details = element("details", "evidence-details");
     details.append(element("summary", "", "Details & sources"));
     const body = element("div", "evidence-body");
     // Keep the complete requirement ledger expandable, including supported
     // observations previously summarized but not individually listed.
-    body.append(technical, element("strong", "", "Requirement-by-requirement evidence"));
+    body.append(...supplementary,technical, element("strong", "", "Requirement-by-requirement evidence"));
     for (const detail of result.decision.criteria.filter(item =>
       item.criterion.importance !== "open")) {
       const title = rankCriterionLabel(detail.criterion as RankCriterion);
@@ -1336,7 +1348,22 @@ function renderRanking(): void {
     const factsLine=content.querySelector(".consumer-facts");
     if(factsLine)head.after(factsLine);
     const cardMapDock=element("div","map-card-dock");
-    content.append(cardActions,cardMapDock,details);
+    const panel=element("div","selected-property-panel");
+    panel.dataset.propertyId=identity(result);
+    panel.append(cardMapDock,details);
+    const detailsButton=element("button","secondary property-details-toggle","Details & sources");detailsButton.type="button";
+    detailsButton.setAttribute("aria-expanded","false");
+    details.hidden=true;
+    detailsButton.addEventListener("click",()=>{
+      details.hidden=!details.hidden;details.open=!details.hidden;
+      detailsButton.setAttribute("aria-expanded",String(!details.hidden));
+      detailsButton.textContent=details.hidden?"Details & sources":"Close details";
+    });
+    details.addEventListener("toggle",()=>{
+      if(!details.open){details.hidden=true;detailsButton.setAttribute("aria-expanded","false");detailsButton.textContent="Details & sources";}
+    });
+    propertyPanels.set(identity(result),{panel,mapDock:cardMapDock,details,button:detailsButton});
+    content.append(cardActions,detailsButton);
     card.append(content); list.append(card);
   }
   const cardById=new Map(Array.from(list.children).map(card=>[(card as HTMLElement).dataset.propertyId!,card as HTMLElement]));
@@ -1352,16 +1379,24 @@ function renderRanking(): void {
     const scroller=element("div","property-carousel");
     scroller.setAttribute("tabindex","0"); scroller.setAttribute("aria-label",label+" properties");
     const cards=items.flatMap(item=>{const card=cardById.get(identity(item));if(!card)return [];
-      cardLocations.set(identity(item),{card,scroller,section,mapDock:card.querySelector<HTMLElement>(".map-card-dock")!});scroller.append(card);return [card];});
+      cardLocations.set(identity(item),{card,scroller,section,mapDock:propertyPanels.get(identity(item))!.mapDock});scroller.append(card);return [card];});
     const focus=(index:number)=>{const card=cards[index];if(card)scroller.scrollTo({
       left:scroller.scrollLeft+card.getBoundingClientRect().left-scroller.getBoundingClientRect().left,behavior:"smooth"});};
+    const panelHost=element("div","property-panel-host");
+    let activeId:string|undefined;
+    const index=()=>cards.reduce((best,card,i)=>Math.abs(card.getBoundingClientRect().left-scroller.getBoundingClientRect().left)<Math.abs(cards[best].getBoundingClientRect().left-scroller.getBoundingClientRect().left)?i:best,0);
+    const showPanel=(i:number)=>{
+      const id=cards[i]?.dataset.propertyId;if(!id||id===activeId)return;
+      if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous){previous.details.open=false;previous.details.hidden=true;previous.button.setAttribute("aria-expanded","false");previous.button.textContent="Details & sources";}}
+      activeId=id;const panel=propertyPanels.get(id);if(panel)panelHost.replaceChildren(panel.panel);
+    };
+    showPanel(0);
     if(cards.length>1){
       const actions=element("div","gallery-actions");
       const previous=element("button","gallery-arrow","‹");previous.type="button";previous.setAttribute("aria-label","Previous "+label+" property");
       const next=element("button","gallery-arrow","›");next.type="button";next.setAttribute("aria-label","Next "+label+" property");
       const position=element("span","gallery-position","1 of "+cards.length);position.setAttribute("aria-live","polite");
-      const index=()=>cards.reduce((best,card,i)=>Math.abs(card.getBoundingClientRect().left-scroller.getBoundingClientRect().left)<Math.abs(cards[best].getBoundingClientRect().left-scroller.getBoundingClientRect().left)?i:best,0);
-      const refresh=()=>{const i=index(); position.textContent=(i+1)+" of "+cards.length;previous.disabled=i===0;next.disabled=i===cards.length-1;};
+      const refresh=()=>{const i=index();showPanel(i); position.textContent=(i+1)+" of "+cards.length;previous.disabled=i===0;next.disabled=i===cards.length-1;};
       previous.addEventListener("click",()=>focus(Math.max(0,index()-1)));
       next.addEventListener("click",()=>focus(Math.min(cards.length-1,index()+1)));
       scroller.addEventListener("scroll",refresh,{passive:true});galleryRefreshes.push(refresh);
@@ -1369,7 +1404,7 @@ function renderRanking(): void {
     }
     section.append(header);
     if(description)section.append(element("p","consumer-section-description",description));
-    section.append(scroller);
+    section.append(scroller,panelHost);
     galleryHost.append(section);
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
@@ -1732,19 +1767,18 @@ function renderRanking(): void {
     selectedMapId=id;external.hidden=!mapRecords.has(id);externalStatus.hidden=true;
     cardLocations.forEach((location,key)=>location.card.classList.toggle("map-selected",key===id));
     const result=visibleResults.find(r=>identity(r)===id);
-    const card=cardLocations.get(id)?.card;
     const property=mapRecords.get(id);
     if(!result||!property)return;
     const preview=map.selectionHost;
     if(inlineMapId){preview.hidden=true;return;}
-    const price=card?.querySelector(".property-price")?.textContent;
-    const facts=card?.querySelector(".consumer-facts")?.textContent;
-    const title=element("strong","map-preview-address",result.decision.property.address);
-    const place=[property.city,property.state].filter(Boolean).join(", ");
-    const link=element("button","secondary","View listing");link.type="button";
-    const feedback=element("p","helper");
-    link.addEventListener("click",async()=>{try{const response=await app.openLink({url:result.source.url});if(response.isError)throw Error("Link unavailable");}catch{feedback.textContent=result.source.url;}});
-    preview.replaceChildren(title,...(place?[element("p","helper",place)]:[]),...(price?[element("strong","map-preview-price",price)]:[]),...(facts?[element("p","",facts)]:[]),link,feedback);
+    const link=element("button","secondary","View property details");link.type="button";
+    link.addEventListener("click",()=>{
+      const location=cardLocations.get(id);if(!location)return;
+      location.scroller.scrollTo({left:location.card.offsetLeft-location.scroller.offsetLeft,behavior:"auto"});
+      location.card.scrollIntoView({block:"nearest",inline:"nearest"});
+    });
+    link.setAttribute("aria-label","View details for "+result.decision.property.address);
+    preview.replaceChildren(link);
     preview.hidden=false;
   }
   const map=renderPropertyMap(mapHost,usgsTopo,selectMap);
@@ -1752,7 +1786,10 @@ function renderRanking(): void {
     const markers:MapMarker[]=visibleResults.flatMap(r=>{
       const id=identity(r),location=known.get(id);
       if(inlineMapId&&id!==inlineMapId)return [];
-      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Home"}]:[];
+      const property=mapRecords.get(id);
+      const facts=cardLocations.get(id)?.card.querySelector(".consumer-facts")?.textContent??undefined;
+      const photo=photoFor(r);
+      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:r.askingPrice?.status==="resolved"?new Intl.NumberFormat("en-US",{style:"currency",currency:r.askingPrice.currency!,notation:"compact",maximumFractionDigits:1}).format(r.askingPrice.amount!):"Home",facts,photo}]:[];
     });
     mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
     map.update(markers,focus);
@@ -1810,12 +1847,12 @@ function renderRanking(): void {
     else map.hide();
   });
   geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
+  closePropertyMapOnSwipe=id=>{if(inlineMapId===id)releaseInlineMap(false);};
   openPropertyMap=id=>{
     if(inlineMapId===id){releaseInlineMap(false);return;}
     const dock=cardLocations.get(id)?.mapDock;
     if(!dock)return;
-    // Move the one map into the exact selected card, not a sibling panel.
-    // Its scope is just that property; the inventory map retains all visible homes.
+    // Mount the exact selected property map below the carousel, outside its scroll track.
     inlineMapId=id;mapExpanded=false;dock.append(geography);
     syncMapButtons();
     selectMap(id);geography.open=true;map.show();drawMap(id);
