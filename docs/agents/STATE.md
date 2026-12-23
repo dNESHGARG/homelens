@@ -383,3 +383,6 @@ Show property status independently from publisher, and every distinct saved memb
 
 ### 0.2.85 map-first explorer (HL-038 / #83)
 PR #90 merged into develop at 0.2.84 with owner authorization. Follow-up: a unified map surface with horizontal property previews showing saved prices, facts and authorized thumbnails only; marker/rail selection synchronizes exact canonical IDs, and rail scrolling centers a selected pin. Fit/zoom/expand controls replace directional button clutter; direct gestures and keyboard equivalents retained. Inline map remains single-property, closes in-card. No new property search or provider routing; actual photo and tile loading and host touch behavior require live validation. Separate PR, no automatic merge/deploy.
+
+### 0.2.86 explicit web-only routing (PR #91)
+Owner observed the host requesting permission for a third-party property app despite 0.2.82 prohibition. Clarify before discovery in all contracts and model-visible MCP descriptions: built-in public web search only; no app invocation or permission request, no app fallback. Import already-produced user-invoked results only. HomeLens server does not call those apps; host-selected tool invocation cannot be programmatically prevented by these descriptions. Live host validation pending.
