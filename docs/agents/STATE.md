@@ -337,10 +337,13 @@ an archived optional discoveryMode marker. Log aggregate input/output JSON
 byte sizes and evaluation/school/receipt timing only with HOMELENS_PERF_LOG=1.
 No provider calls added, no database, no misleading consent annotations.
 Local benchmark (synthetic in-memory MCP, 5 repetitions): 10/50/100 compact
-submit bytes 26,263/50,618/76,664 vs consumer 35,649/70,962/110,542;
-compact p95 28.4/180/172.5 ms. These exclude host discovery, approvals, TLS,
+submit bytes 21,965/42,808/68,854 vs consumer 35,649/70,962/110,542;
+compact median 16.5/85/191.1 ms. 348 tests passed, typecheck/build/package
+passed. These exclude host discovery, approvals, TLS,
 school providers and browser. Source claims, archive and exact report preserved.
 Actual ChatGPT token use and latency remain unmeasured; run fresh matched
 native ChatGPT and HomeLens prompts, time to shortlist/answer, capture approval
 count and aggregate perf log. No PR merge without owner approval; #87 remains
 open as requested.
+Projected school task targets retain IDs, address and grade groups in compact
+mode; source evidence remains accessible in the full workspace and report.
