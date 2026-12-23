@@ -374,3 +374,6 @@ Owner clarified that the desired default is cumulative native ChatGPT + all suit
 
 ### 0.2.82 user-invoked supplier integration (PR #90)
 Owner clarified HomeLens must NEVER invoke connected third-party real-estate apps, nor instruct the host to invoke them. User independently invokes apps; HomeLens imports only permitted attributed results already available in the conversation. Native search remains standalone; all received facts flow through identical canonical filtering, deduplication, sorting, source links and synthesis. This supersedes the 0.2.81 automatic multi-route discovery instructions, not cumulative inventory/deduplication. Recorded in product spec, ingestion architecture and all default/advanced/research/packaged contracts. Host compliance remains to be live-tested. No merge/deploy.
+
+### 0.2.83 clickable listing status (PR #90)
+Owner requested tapping status/publisher ("For sale · Redfin") to open the listing. Use exact member listing URL by status source/publisher, primary fallback only if publisher is unknown; never synthesize URLs. Accessible anchor and host openLink, direct-anchor fallback if host rejects. Existing View listing remains. Local checks cover source selection; live host navigation pending. No merge/deploy.

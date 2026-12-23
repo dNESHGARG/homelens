@@ -1,4 +1,4 @@
-import {propertySourceLinks} from "./property-source-links.ts";
+import {propertySourceLinks,marketStatusListingLink} from "./property-source-links.ts";
 import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
@@ -842,6 +842,7 @@ function renderRanking(): void {
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
     const scopeDescription=result.dwelling&&dwellingDescription(result.dwelling);
     if(scopeDescription) technical.append(element("p","property-facts",scopeDescription));
+    const links=propertySourceLinks({...result.source,recordId:result.decision.property.sourceId},result.canonicalProperty?.sourceRecordIds,ranking.properties,ranking.results);
     if (result.opportunity) {
       const o = result.opportunity;
       const description = o.status === "active-reported" ? "Active · type unclear" :
@@ -853,18 +854,32 @@ function renderRanking(): void {
         o.status === "off-market" ? "Off market" :
         o.status === "conflicting" ? "Conflicting listing-status reports" :
         "Availability not established";
-      const info = element("p", "property-opportunity" +
-        (o.status === "conflicting" ? " opportunity-conflicting" :
-          o.status === "sold" || o.status === "off-market" || o.status === "pending" ?
-            " opportunity-stale" : ""), description +
-        (o.publisher ? " · " + o.publisher : ""));
+      const statusLink=marketStatusListingLink(links,o.publisher,o.sourceUrl);
+      const info=element(statusLink?"a":"p","property-opportunity"+
+        (o.status==="conflicting"?" opportunity-conflicting":
+          o.status==="sold"||o.status==="off-market"||o.status==="pending"?" opportunity-stale":""),
+        description+(o.publisher?" · "+o.publisher:""));
+      if(statusLink&&info instanceof HTMLAnchorElement){
+        info.classList.add("property-opportunity-link");
+        info.href=statusLink.url;info.target="_blank";info.rel="noopener noreferrer";
+        info.setAttribute("aria-label",description+" · Open listing on "+statusLink.publishers.join(" / "));
+        info.title="Open listing on "+statusLink.publishers.join(" / ");
+        const statusFeedback=element("p","helper");statusFeedback.hidden=true;statusFeedback.setAttribute("role","status");
+        let nativeFallback=false;
+        info.addEventListener("click",async event=>{
+          if(!connected||nativeFallback||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+          event.preventDefault();event.stopPropagation();
+          try{const response=await app.openLink({url:statusLink.url});if(response.isError)throw Error("Link unavailable");}
+          catch{nativeFallback=true;statusFeedback.hidden=false;statusFeedback.textContent="Could not open listing through ChatGPT. Tap the listing label again to open the link directly.";}
+        });
+        content.append(info,statusFeedback);
+      }else content.append(info);
       if (o.sourceUrl) {
         const ref = element("a", "", "Listing source");
         ref.href = o.sourceUrl; ref.target = "_blank";
         ref.rel = "noopener noreferrer";
         technical.append(ref);
       }
-      content.append(info);
       if(o.status==="conflicting" || o.status==="unknown" || o.status==="active-reported"){
         const warning=ranking!.marketStatusAudit?.warnings.find(w=>w.propertySourceId===result.decision.property.sourceId && w.propertyPublisher===result.decision.property.provider);
         if(warning && o.status==="conflicting") technical.append(element("p","property-warning",warning.reason));
@@ -1289,7 +1304,7 @@ function renderRanking(): void {
       ". Source observations are not independently checked by HomeLens."));
     details.append(body);
     const cardActions=element("div","consumer-card-actions");
-    const links=propertySourceLinks({...result.source,recordId:result.decision.property.sourceId},result.canonicalProperty?.sourceRecordIds,ranking.properties,ranking.results);
+
     const primaryLink=links.find(link=>link.primary);
     if(primaryLink){
       const listing=element("a","consumer-listing-link",links.length>1?"View on "+primaryLink.publishers.join(" / "):"View listing");

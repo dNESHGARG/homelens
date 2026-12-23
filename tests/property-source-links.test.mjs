@@ -16,3 +16,14 @@ test("favorite follows uniquely retained source records, never a split",()=>{
  const after=[{id:"merged",sourceRecordIds:["one","four"]},{id:"two",sourceRecordIds:["two"]},{id:"three",sourceRecordIds:["three"]}];
  assert.deepEqual(remapFavoriteIds(["a","b"],before,after),["merged"]);
 });
+
+test("market status link uses the matching member listing rather than an unrelated evidence URL",async()=>{
+ const {marketStatusListingLink}=await import("../clients/chatgpt/property-source-links.ts");
+ const primary={url:"https://example.org/a",publishers:["A"],statuses:["sale-reported"],primary:true};
+ const other={url:"https://example.org/b",publishers:["B"],statuses:["pending"],primary:false};
+ assert.equal(marketStatusListingLink([primary,other],"B",other.url),other);
+ assert.equal(marketStatusListingLink([primary,other],"B","https://example.org/non-listing"),other);
+ assert.equal(marketStatusListingLink([primary,other],"Unknown","https://example.org/non-listing"),undefined);
+ assert.equal(marketStatusListingLink([primary,other],null,null),primary);
+ assert.equal(marketStatusListingLink([],"B",other.url),undefined);
+});

@@ -837,3 +837,7 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .property-source-link:hover{background:var(--panel)}
 .property-source-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .property-source-link .helper{margin:0}
+.property-opportunity-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;align-self:flex-start;text-align:center;text-decoration:none;min-height:32px;box-sizing:border-box;cursor:pointer}
+.property-opportunity-link::after{content:"↗";font-size:12px;line-height:1}
+.property-opportunity-link:hover{text-decoration:underline}
+.property-opportunity-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

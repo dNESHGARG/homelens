@@ -23,3 +23,12 @@ export function propertySourceLinks(
   }
   return [...links.values()];
 }
+
+/** Choose an existing listing URL, never synthesize one from the publisher.
+ * Prefer the exact status source if it is a member listing, otherwise use
+ * the matching publisher's listing. Only use the primary when no publisher is known. */
+export function marketStatusListingLink(links:readonly PropertySourceLink[],statusPublisher?:string|null,statusSourceUrl?:string|null):PropertySourceLink|undefined{
+  const publisher=statusPublisher?.trim().toLowerCase();
+  return links.find(link=>link.url===statusSourceUrl&&(!publisher||link.publishers.some(p=>p.trim().toLowerCase()===publisher)))??
+    (publisher?links.find(link=>link.publishers.some(p=>p.trim().toLowerCase()===publisher)):links.find(link=>link.primary));
+}
