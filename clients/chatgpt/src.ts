@@ -2,7 +2,7 @@ import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrack
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
-import {displayedFavoriteIds,acceptsFavoriteReceipt,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
+import {displayedFavoriteIds,persistFavorite,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
 import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { renderPropertySchools } from "./property-schools.ts";
 import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
@@ -566,6 +566,9 @@ function updateHeart(heart:HTMLButtonElement,selected:boolean):void{
   heart.setAttribute("aria-label",(selected?"Remove from favorites: ":"Add to favorites: ")+(heart.dataset.favoriteAddress??""));
   heart.setAttribute("aria-pressed",String(selected));
   heart.disabled=rankingBusy||!connected;
+  const saving=Boolean(pendingFavorite&&pendingFavorite.propertyId===heart.dataset.favoriteId);
+  if(saving){heart.setAttribute("aria-busy","true");heart.title="Saving favorite…";}
+  else{heart.removeAttribute("aria-busy");heart.title=selected?"Remove from favorites":"Add to favorites";}
 }
 /** Update only the hearts and count in the browse view. No gallery teardown,
  * scroll reset, ranking computation or provider call for optimistic feedback. */
@@ -591,17 +594,29 @@ async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
   if(filteredAtStart){renderRanking();document.querySelector<HTMLButtonElement>(".favorites-filter")?.focus({preventScroll:true});}
   let confirmed=false;
   try{
-    const result=await app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,
-      presentation:"favorite-receipt",operations:[{type:"set-favorite",propertyId,favorite}]}},{timeout:15000});
-    const latest=(result as ToolResult).structuredContent;
-    if(result.isError||!latest||!("kind" in latest)||latest.kind!=="favorite-mutation-receipt"||!acceptsFavoriteReceipt(latest,pending,saved))throw new Error("Unexpected favorite response");
-    if(ranking?.workspace?.sessionId!==workspace.sessionId||ranking.workspace.revision!==workspace.revision)return;
-    ranking={...ranking,workspace:{...ranking.workspace,revision:latest.workspace.revision},favorites:latest.favorites};
-    confirmed=true;
-    favoriteFeedback=favorite?"Added to favorites.":"Removed from favorites.";
+    const outcome=await persistFavorite(pending,saved,
+      ()=>app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,
+        presentation:"favorite-receipt",operations:[{type:"set-favorite",propertyId,favorite}]}},{timeout:15000}),
+      ()=>app.callServerTool({name:"get_home_workspace",arguments:{sessionId:workspace.sessionId,presentation:"widget"}},{timeout:15000}));
+    if(ranking?.workspace?.sessionId!==workspace.sessionId)return;
+    if(outcome.receipt&&ranking.workspace.revision===workspace.revision){
+      ranking={...ranking,workspace:{...ranking.workspace,revision:outcome.receipt.workspace.revision},favorites:outcome.receipt.favorites};
+      confirmed=true;
+    }else if(outcome.result){
+      const latest=(outcome.result as ToolResult).structuredContent;
+      if(latest&&"kind" in latest&&latest.kind==="ranked-sourced-properties"&&latest.workspace&&latest.workspace.revision>=ranking.workspace.revision){
+        // A recovery read can include other changes. Hydrate the complete
+        // authoritative snapshot rather than patching only favorite membership.
+        pendingFavorite=undefined;rankingBusy=false;
+        render(outcome.result as ToolResult);
+        confirmed=outcome.confirmed;
+      }
+    }else if(ranking.workspace.revision>workspace.revision){
+      confirmed=ranking.favorites?.propertyIds.includes(propertyId)===favorite;
+    }
+    favoriteFeedback=confirmed?(favorite?"Added to favorites.":"Removed from favorites."):outcome.message;
   }catch{
-    if(ranking?.workspace?.sessionId===workspace.sessionId&&ranking.workspace.revision===workspace.revision)
-      favoriteFeedback="Could not confirm favorite. Refresh saved results before retrying.";
+    if(ranking?.workspace?.sessionId===workspace.sessionId)favoriteFeedback="Could not update favorites display. Refresh saved results.";
   }finally{
     const sameWorkspace=ranking?.workspace?.sessionId===workspace.sessionId;
     pendingFavorite=undefined;
@@ -2239,6 +2254,7 @@ $<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadS
 app.ontoolresult = value => {
   const result=value as ToolResult, data=result.structuredContent;
   if(data&&"kind" in data&&data.kind==="favorite-mutation-receipt")return;
+  if(rankingBusy&&ranking?.workspace&&(!data||( "kind" in data&&data.kind==="workspace-operation-error")))return;
   if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
     pendingBootstrap=data;

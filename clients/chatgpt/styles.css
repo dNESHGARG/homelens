@@ -828,3 +828,4 @@ select:disabled{cursor:not-allowed;opacity:.6}
 }
 @keyframes price-range-progress{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.price-range-body button[aria-busy=true]::before{animation:none}}
+.property-favorite-button[aria-busy=true]{opacity:1;cursor:progress;outline:2px dotted currentColor;outline-offset:2px}
