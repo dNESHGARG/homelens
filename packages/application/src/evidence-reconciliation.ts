@@ -1,4 +1,4 @@
-import { assessmentKey, sameAssessmentRecord } from "./qualitative-assessment.ts";
+import { assessmentKey, sameAssessmentRecord, assessmentEvidenceText } from "./qualitative-assessment.ts";
 import { validPropertyNumber } from "../../data/src/property-quality.ts";
 import { bathroomBreakdown, bathroomCountKey, bathroomCountValue } from "./bathroom-counts.ts";
 import { reportedPriceAmount, usAskingCurrency } from "./asking-price.ts";
@@ -104,7 +104,7 @@ function observations(properties:Property[], extraction:ExtractionResult[],ident
     }
     (p.dossier?.claims??[]).forEach((claim,index)=>{
       if(claim.assessment){
-        if(sameAssessmentRecord(claim.source,p.source)&&(claim.assessment.polarity!=="unknown"||claim.qualifier==="conflicting")){
+        if(sameAssessmentRecord(claim.source,p.source)&&assessmentEvidenceText(claim,p.dossier?.claims??[])&&(claim.assessment.polarity!=="unknown"||claim.qualifier==="conflicting")){
           const observation={value:claim.assessment.polarity==="unknown"?"unknown":claim.assessment.polarity==="supports",
             qualifier:claim.qualifier,scope:"primary-dwelling",source:claim.source,locator:{kind:"claim" as const,index}};
           add({key:"feature:"+assessmentKey(claim.assessment),...observation});

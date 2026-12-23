@@ -13,5 +13,5 @@ npm run preview:offline -- tests/fixtures/nearby-school-search.json --school-res
 
 Expected: seven saved properties, 25 original facts, four initial lookup
 outcomes, one high-rating skip, two remaining candidates, revision 2. The
-preview's simulated host is read-only; the actual expansion button requires
+preview opens the widget directly; add `--qa` for the developer comparison dashboard. The simulated host is read-only; the actual expansion button requires
 live host integration or another captured operation.

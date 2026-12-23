@@ -75,10 +75,7 @@ host rendering remain separate acceptance checks; no automatic searches on
 read, export, diagnosis, or replay.
 
 For visual review, `npm run preview:offline -- <actual-private-capture.json>`
-generates and opens a local HTML document with the actual widget snapshot and
-complete canonical comparison. Check counts and decision groups, switch to the
-widget tab, select All saved and inspect criteria/evidence, and compare report
-and original input tabs. The simulator is read-only and not a host integration
+opens the actual widget snapshot immediately in a clean local HTML preview. Check counts and decision groups, select All saved and inspect criteria/evidence. For full QA comparison, canonical text, report, and original input tabs, add `--qa` to the same command. The simulator is read-only and not a host integration
 test. No production networking or private fixtures in Git.
 
 Active-inventory regression (#40): replay a captured discovery input without

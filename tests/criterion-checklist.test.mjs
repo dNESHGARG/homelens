@@ -4,10 +4,10 @@ import {checklistStatus, checklistGroups} from "../clients/chatgpt/criterion-che
 
 test("checklist shows distinct source-supported, unverified, conflicting and unmet states", () => {
   assert.deepEqual(["verified","unknown","conflicting","contradicted"].map(checklistStatus), [
-    {kind:"supported", label:"Source-supported", icon:"✓"},
-    {kind:"unknown", label:"To verify", icon:"?"},
-    {kind:"conflicting", label:"Conflicting", icon:"!"},
-    {kind:"contradicted", label:"Not met", icon:"×"}
+    {kind:"supported", label:"Source-supported"},
+    {kind:"unknown", label:"Unconfirmed"},
+    {kind:"conflicting", label:"Conflicting"},
+    {kind:"contradicted", label:"Not met"}
   ]);
 });
 

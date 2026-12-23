@@ -92,3 +92,41 @@ test("compact transport returns canonical text once, preserves report bytes and 
     const next=await call("get_home_workspace",{sessionId:key.sessionId});assert.deepEqual(next.structuredContent.properties,full.properties);
   }finally{await client.close();await server.close();}
 });
+
+test("ordinary widget preparation saves once, reviews retained facts, then opens the latest revision without a duplicate report",async()=>{
+  const input={...structuredClone(template),discoveryMode:"default",presentation:"widget-preparation",skipSchoolResearch:true};
+  input.criteria=[{id:"beds",field:"bedrooms",comparison:"at-least",threshold:3,importance:"must",userText:"At least 3 bedrooms",target:"3 bedrooms"},
+    {id:"garden",field:"qualitative",comparison:"requires-verification",importance:"prefer",userText:"Rear garden",target:"Rear garden"}];
+  input.listings=input.listings.slice(0,1);
+  input.listings[0].facts=[{label:"Beds",value:3},{label:"Listing status",value:"For sale"},{label:"Description",value:"Established rear garden."}];
+  const server=createHomeLensServer(),client=new Client({name:"widget-preparation-test",version:"1"});
+  const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r.content));return r;};
+  try{
+    const first=await call("submit_discovered_homes",input),prep=first.structuredContent;
+    assert.equal(prep.kind,"home-widget-preparation");
+    assert.equal(prep.workspace.revision,1);
+    assert.equal(prep.propertyEntries,1);
+    assert.equal(first.content.length,1);
+    assert.match(first.content[0].text,/call show_home_workspace automatically/);
+    assert.ok(!prep.textPresentation&&!prep.comparisonExport&&!prep.properties);
+    const review=prep.qualitativeReview[0];
+    assert.equal(review.criteria[0].criterionId,"garden");
+    const update=await call("refine_home_workspace",{sessionId:prep.workspace.sessionId,expectedRevision:1,presentation:"widget-preparation",operations:[{type:"assess-saved-observations",assessments:[{observationId:review.observations[0].observationId,criterionId:"garden",polarity:"supports"}]}]});
+    assert.equal(update.structuredContent.workspace.revision,2);
+    assert.deepEqual(update.structuredContent.qualitativeReview,[]);
+    const show=await call("show_home_workspace",{sessionId:prep.workspace.sessionId});
+    assert.equal(show.structuredContent.kind,"home-widget-bootstrap");
+    assert.equal(show.structuredContent.workspace.revision,2);
+    assert.match(show.content[0].text,/do not repeat them in chat/);
+    const widget=await call("get_home_workspace",{sessionId:prep.workspace.sessionId,presentation:"widget"});
+    assert.equal(widget.structuredContent.properties.length,1);
+    assert.equal(widget.structuredContent.workspace.revision,2);
+    assert.equal(widget.structuredContent.results[0].decision.criteria.find(c=>c.criterion.id==="garden").status,"verified");
+    const full=await call("get_home_workspace",{sessionId:prep.workspace.sessionId});
+    assert.ok(full.structuredContent.comparisonExport);
+    const debug=await call("get_home_input_debug",{sessionId:prep.workspace.sessionId,expectedRevision:2});
+    assert.deepEqual(debug.structuredContent.archive[0].arguments,input);
+    assert.ok(Buffer.byteLength(JSON.stringify(first))<Buffer.byteLength(JSON.stringify(full))*.2);
+  }finally{await client.close();await server.close();}
+});

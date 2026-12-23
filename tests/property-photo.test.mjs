@@ -14,12 +14,13 @@ test("photo uses representative first, or a resolved same-home member only",()=>
  assert.equal(selectAuthorizedPhoto([a,c],key("A","a"),group),undefined);
  assert.equal(selectAuthorizedPhoto([make("A","a",{...photo,displayAuthorized:false})],key("A","a")),undefined);
 });
-test("photo recovery is scoped, distinguishes missing and failed data, and does not launch automatically",()=>{
+test("photo fallback distinguishes missing and failed data without repeated research prompts",()=>{
  const src=readFileSync(new URL("../clients/chatgpt/src.ts",import.meta.url),"utf8");
- assert.match(src,/No authorized direct photo received/);
+ assert.match(src,/if\(photo\)card.append\(media\)/);
+ assert.match(src,/View listing & photos/);
  assert.match(src,/Saved photo could not load here/);
- assert.match(src,/Find listing photo/);
- assert.match(src,/attach-property-visuals using propertyPublisher, propertySourceId/);
- assert.match(src,/if\(!photo&&property&&ranking\?\.workspace\)/);
+ assert.doesNotMatch(src,/Find listing photo/);
+ assert.match(src,/View listing photos/);
+ assert.match(src,/openSource.href=photo\?\.sourceUrl\?\?result.source.url/);
  assert.match(src,/const photo=photoFor\(r\)/);
 });

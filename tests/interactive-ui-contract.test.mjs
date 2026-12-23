@@ -11,7 +11,7 @@ test("enhanced HomeLens has editable criteria and evidence-aware result views", 
 });
 test("widget does not fabricate listings or hide missing evidence", () => {
   assert.match(html, /No fabricated pins/);
-  assert.match(html, /unknown, not a match/);
+  assert.match(html, /Unconfirmed criteria do not count as matches/);
   assert.match(src, /No properties have been retrieved/);
   assert.match(src, /app\.callServerTool/);
   assert.doesNotMatch(src, /preview_home_search/);
@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -94,7 +94,7 @@ test("evidence and fees use tested pure classifiers rather than repeated regexes
 });
 
 
-test("ranked cards render named read-only criterion checklist rows with text and icons", () => {
+test("ranked cards render named read-only criterion checklist rows with text", () => {
   assert.match(src,/checklistGroups\(result\.decision\.criteria\)/);
   assert.match(src,/checklistStatus\(detail\.status\)/);
   assert.match(src,/rankCriterionLabel\(detail\.criterion as RankCriterion\)/);
@@ -121,7 +121,7 @@ test("recommended cards and briefing use canonical decision projection with expl
   assert.match(src,/results\.dataset\.workspaceRevision/);
   assert.match(src,/listing records reviewed.*additional leads not evaluated/);
   assert.match(src,/Metadata only · not evaluated/);
-  assert.match(src,/Search may be incomplete/);
+  assert.match(src,/Search coverage may be incomplete/);
 });
 
 test("explorer preserves all groups and evidence while minimizing technical surface",()=>{
@@ -149,7 +149,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/body\.append\(\.\.\.supplementary,technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
   assert.match(src,/panel\.append\(cardMapDock,details\)/);
-  assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
+  assert.match(src,/detail.status==="unknown"&&related\?"Needs verification":presentation.label/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
   assert.match(css,/consumer-ranking.*property-price/);
@@ -226,7 +226,7 @@ test("explicit property and batch school controls use the compact widget receipt
   assert.match(src,/Retry nearby schools/);
   assert.match(src,/schools.append\(makeSchoolAction\(identity\(result\)\)\)/);
   assert.match(src,/presentation:"widget",\.\.\.\(propertyId\?\{propertyId\}:\{\}\)/);
-  assert.match(src,/filterBar.append\(schoolPanel\)/);
+  assert.match(src,/extraFilters.append\(schoolPanel\)/);
   assert.match(src,/Research accessibility/);
   assert.match(src,/app\.sendMessage\(\{role:"user",content:\[\{type:"text",text:"Research accessibility features only/);
   assert.match(src,/do not claim compliance or perform another property search/);
@@ -239,4 +239,38 @@ test("explicit property and batch school controls use the compact widget receipt
   assert.match(src,/bindListingLink\(anchor,link.url\)/);
   assert.match(src,/if\(links.length===1\)\{/);
   assert.doesNotMatch(src,/marketStatusListingLink|Other listing sources/);
+});
+
+
+test("compact browse card combines status and fit, preserves scope and keeps actions together",()=>{
+  assert.match(src,/const statusRow=element\("div","consumer-status-row"\)/);
+  assert.match(src,/if\(!recommendedCard\|\|!result.decision.criteria.some/);
+  assert.match(src,/statusRow.append\(element\("p","property-opportunity"/);
+  assert.match(src,/statusRow.append\(element\("span","consumer-fit-count"/);
+  assert.match(src,/result.opportunity\?\.status==="sale-reported"&&budget\?\.length===1/);
+  assert.match(src,/consumer-scope-warning",scopeDescription/);
+  assert.match(src,/factsLine.after\(statusRow\)/);
+  assert.match(src,/cardActions.append\(detailsButton\);content.append\(cardActions\)/);
+  assert.match(css,/\.consumer-status-row\{display:flex;align-items:center;flex-wrap:wrap/);
+  assert.match(css,/\.consumer-card-actions\{flex-wrap:wrap\}/);
+});
+
+test("compact card names supported numeric must-haves as well as unresolved and preferred criteria",()=>{
+  const rows=src.slice(src.indexOf('const quickChecks = element("div", "consumer-checks")'),src.indexOf('const overage=view?.consumer?.budgetOverages'));
+  assert.ok(rows.includes("checklistGroups(result.decision.criteria)"));
+  assert.ok(rows.includes("rankCriterionLabel(criterion??detail.criterion as RankCriterion)"));
+  assert.ok(rows.includes("presentation.label"));
+  assert.ok(rows.includes('element("span","consumer-check-label",label)'));
+  assert.ok(rows.includes('element("span","consumer-check-status "+presentation.kind,status)'));
+  assert.doesNotMatch(src,/presentation\.icon|property-checklist-icon/);
+  assert.ok(rows.includes("quickChecks.append"));
+  assert.doesNotMatch(rows,/continue;|\.filter\(/);
+});
+
+test("developer diagnostics are detached from the default consumer layout",()=>{
+  assert.ok(src.includes('new URLSearchParams(window.location.search).get("debug")==="1"'));
+  assert.ok(src.includes("...(developerDiagnosticsEnabled?[research]:[])"));
+  assert.ok(src.includes('if(developerDiagnosticsEnabled)document.querySelector("#workspace-loading-help")'));
+  assert.ok(src.includes('developerDiagnosticsEnabled?"Saved revision "+response.workspace.revision:""'));
+  assert.ok(src.includes('const listing=element("a","consumer-listing-link","View listing & photos")'));
 });

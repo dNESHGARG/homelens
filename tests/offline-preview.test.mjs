@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {runInNewContext} from "node:vm";
 import {replayCapture} from "../scripts/offline-capture.mjs";
-import {buildOfflinePreview} from "../scripts/offline-preview-html.mjs";
+import {buildOfflinePreview,buildWidgetPreview} from "../scripts/offline-preview-html.mjs";
 
 test("offline preview uses exact MCP report and widget snapshot, safely embeds data and restricts host actions",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"homelens-test-"));
@@ -60,6 +60,24 @@ test("offline preview uses exact MCP report and widget snapshot, safely embeds d
   emit("tools/call",{name:"get_home_workspace",arguments:{sessionId:capture.s.workspace.sessionId}},2);assert.equal(messages.at(-1).result.structuredContent.workspace.revision,1);
   emit("tools/call",{name:"refine_home_workspace",arguments:{}},3);assert.equal(messages.at(-1).result.isError,true);
   emit("tools/call",{name:"get_home_workspace",arguments:{sessionId:"unrelated"}},4);assert.equal(messages.at(-1).result.isError,true);
+  // The consumer-style preview starts the exact same widget immediately,
+  // without QA tabs or the original submission/duplicate report in the wrapper.
+  const direct=buildWidgetPreview(capture,widgetHTML);
+  assert.ok(direct.includes('sandbox="allow-scripts"'));assert.ok(direct.includes("connect-src 'none'"));
+  assert.ok(!direct.includes('role="tablist"'));assert.ok(!direct.includes(marker));
+  const directPayload=direct.match(/<script type="application\/json" id="capture">([\s\S]*?)<\/script>/)[1];
+  assert.deepEqual(Object.keys(JSON.parse(directPayload)).sort(),["bootstrap","widget","widgetHTML"]);
+  get("capture").textContent=directPayload;get("view").srcdoc="";
+  const directScript=direct.split("</script>\n<script>")[1].split("</script>")[0];
+  const directContext={document:{getElementById:get},window:{addEventListener:(_,fn)=>{receive=fn;}},location:{search:""},setTimeout:fn=>fn(),matchMedia:()=>({matches:false})};
+  runInNewContext(directScript,directContext);
+  assert.equal(get("view").srcdoc,widgetHTML);
+  emit("ui/notifications/initialized");assert.equal(messages.at(-1).method,"ui/notifications/tool-result");
+  assert.equal(get("widget-status").textContent,"");
+  emit("tools/call",{name:"refine_home_workspace",arguments:{}},5);assert.equal(messages.at(-1).result.isError,true);
+  runInNewContext(directScript,{...directContext,location:{search:"?debug=1"}});
+  assert.match(get("view").srcdoc,/data-preview-debug="1"/);
+
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 

@@ -234,12 +234,11 @@ body.workspace-ready #workspace-loader,body.saved-comparison-mode #workspace-loa
 .property-checklist-heading{font-size:11px;font-weight:700;margin:0 0 5px;color:var(--ink)}
 .property-checklist-items{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .property-checklist-items+.property-checklist-heading{margin-top:12px}
-.property-checklist-row{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;padding:6px 7px;border-radius:7px;background:color-mix(in srgb,currentColor 7%,transparent);align-items:start;font-size:12px;line-height:1.35}
+.property-checklist-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:6px 7px;border-radius:7px;background:color-mix(in srgb,currentColor 7%,transparent);align-items:start;font-size:12px;line-height:1.35}
 .property-checklist-row.supported{color:var(--hl-good)}
 .property-checklist-row.unknown{color:var(--hl-unknown)}
 .property-checklist-row.conflicting{color:var(--hl-uncertain)}
 .property-checklist-row.contradicted{color:var(--hl-bad)}
-.property-checklist-icon{display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;width:17px;height:17px;font-size:11px;font-weight:750;line-height:1;box-sizing:border-box}
 .property-checklist-information{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;min-width:0}
 .property-checklist-label{font-weight:650;overflow-wrap:anywhere;flex:1 1 100px}
 .property-checklist-status{font-size:10px;font-weight:650;white-space:normal}
@@ -873,3 +872,48 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .property-details-toggle{width:100%;margin-top:8px}
 .property-photo-placeholder .helper{margin:0}
 .property-photo-placeholder .secondary{min-height:36px}
+
+/* Browse controls stay above cards; all evidence is still available in Details. */
+.consumer-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.consumer-controls>.gallery-controls{margin:0;flex:1 1 auto}
+.consumer-ranking #workspace-refresh:not([hidden]){display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0}
+.consumer-ranking #refresh-status{font-size:11px;line-height:1.35;max-width:240px}
+.favorite-status:empty{display:none}
+.consumer-card-actions .consumer-listing-link{white-space:normal;overflow-wrap:anywhere}
+
+/* Compact property overview: one status strip, short source highlights and
+   wrap-safe actions. Details and map still live outside the carousel. */
+.consumer-ranking .property-carousel .property-card-content{padding:12px 14px}
+.consumer-ranking .property-carousel .favorite-address-row{width:100%}
+.consumer-ranking .property-carousel .property-address{font-size:16px}
+.consumer-ranking .property-carousel .property-price{margin:0 0 4px;font-size:26px}
+.consumer-ranking .property-carousel .consumer-facts{padding:4px 0;margin:0;border:0}
+.consumer-status-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;margin:6px 0 0}
+.consumer-ranking .property-carousel .consumer-status-row .property-opportunity{margin:0;padding:3px 7px}
+.consumer-status-row .consumer-fit-count{font-size:12px;color:var(--muted)}
+.consumer-status-row .consumer-fit-count.supported,.consumer-budget-note{color:var(--hl-good)}
+.consumer-budget-note{font-size:12px;font-weight:650}
+.consumer-scope-warning{font-size:12px;line-height:1.4;padding:7px 9px;background:color-mix(in srgb,var(--hl-unknown) 8%,transparent);border-radius:8px}
+.consumer-ranking .property-carousel .consumer-fit{margin:8px 0 0;padding:7px 0 0}
+.consumer-ranking .property-carousel .consumer-checks{margin:0;gap:4px}
+.consumer-ranking .property-carousel .card-feature-section{margin:9px 0 0;padding-top:8px;gap:4px}
+.consumer-highlight-list{padding-inline-start:17px;margin:0;display:grid;gap:4px}
+.consumer-card-actions{flex-wrap:wrap}
+.consumer-card-actions .consumer-listing-link{flex:1 1 160px}
+.consumer-card-actions .location-link,.consumer-card-actions .property-details-toggle{flex:1 1 108px;min-width:0;max-width:none;width:auto;margin:0;white-space:normal;padding-inline:10px}
+@media(max-width:380px){.consumer-card-actions .consumer-listing-link{flex-basis:100%}}
+
+/* Criterion labels communicate the requirement; paired text badges communicate
+   evidence status. No leading status glyphs or status-colored requirement text. */
+.consumer-check-list{list-style:none;display:grid;gap:4px;padding:0;margin:0}
+.consumer-check-group-title{font-size:12px;font-weight:650;color:var(--ink);margin:5px 0 0}
+.consumer-check-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;min-width:0;font-size:12px;line-height:1.4;padding:2px 0}
+.consumer-check-label{color:var(--ink);flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.consumer-check-status-cell{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:4px 6px;max-width:100%;margin-inline-start:auto}
+.consumer-check-status{font-size:11px;font-weight:650;line-height:1.35;padding:3px 8px;border-radius:6px;overflow-wrap:anywhere}
+.consumer-check-status.supported{color:#18573b;background:#e2f2e8}
+.consumer-check-status.unknown{color:#744b09;background:#fff0d4}
+.consumer-check-status.conflicting{color:#653b89;background:#f0e5fa}
+.consumer-check-status.contradicted{color:#912c2c;background:#fbe7e6}
+.consumer-check-shortfall{color:var(--muted);font-size:11px}
+@media(forced-colors:active){.consumer-check-status{border:1px solid CanvasText}}

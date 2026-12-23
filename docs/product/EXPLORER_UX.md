@@ -243,3 +243,35 @@ action requests scoped native research for the exact saved source and
 attaches permitted visuals to the existing workspace; absent permission
 remains an honest listing link. The host CSP still requires allowed exact
 HTTPS image origins; no wildcard, scraping, proxy or licensing bypass.
+
+### P0 evidence and image delivery (0.2.89)
+- When related qualitative evidence exists without full support, show “Related evidence · verify” instead of an unexplained unknown; retain the attributed wording below the checklist. Exact criterion-bound support may contribute to preferences. Historical and contradictory observations remain visible.
+- Prefer an authorized direct photo from a CSP-enabled source within the resolved home. If unavailable, show a compact source link and distinguish missing handoff, non-enabled host and load failure. The operator sets exact HTTPS origins through `HOMELENS_PHOTO_ORIGINS`; no wildcard, automatic allowlisting, proxy or guessed image. Photo count means supplied authorized URLs, not successful rendering.
+- Source-reported listing status and transaction must agree; conflicting, pending and terminal entries remain outside recommendations. Compact chat and widget use the same canonical decision.
+
+### Live handoff correction (0.2.90)
+The initial discovery receipt requests a single bounded semantic review of retained descriptions when qualitative assessments were omitted. Review results bind to the existing saved observation and criterion; retained summaries are not source quotations. Related descriptive leads are shown as “Related evidence · verify” even if the host does not assess. Image-less cards use a compact listing-source link rather than repeatedly launching photo research known to lack authorization; authorized supplied images still render from configured origins.
+
+### Compact browse and saved-state refresh (0.2.91)
+- Refresh and sort live above the gallery, beside filters. Refresh reloads current saved data without rediscovery, including when its revision equals the current one; show the saved revision and whether it changed.
+- No empty photo strip: the single listing action includes the publisher and opens the listing/photos. Multiple source records remain equal choices; authorized direct images still appear automatically.
+- Keep status, core measurements, fit summary, two notable reported features and listing/map actions on the card. Detailed related observations, school/accessibility, contradictory reports and raw sources stay in Details & sources; coverage diagnostics stay expandable. No change to evidence or ranking semantics.
+
+### Compact property overview (0.2.92)
+- One full-width card per swipe, with address/favorite, asking amount and core facts, a single compact status/fit strip and short listing highlights.
+- The fit count replaces a redundant success pill on recommended homes; non-recommended eligibility and market status remain explicit. A below-budget amount is displayed only for an unambiguous canonical USD purchase-price difference on a reported sale; the USD assumption is retained when applicable.
+- Combined dwelling totals and separately reported main-residence counts stay visible as an attributed scope warning. Keep listing/photos, map and details together in a wrapping action row. Full evidence and map remain outside the scroll track.
+- No change to ranking or property sourcing; no new photo provider. Validate with local recorded fixtures only until release testing.
+
+### Named must-have support (0.2.93)
+Keep the supported/required count in the status strip and display every active criterion by name on the primary card, including source-supported numeric must-haves. Must-haves precede preferences; unknown, conflicting and unmet states remain explicit. Open criteria are not displayed. No ranking change.
+
+### Quiet criterion rows (0.2.94)
+Use neutral criterion names with separate text status badges (Source-supported, Unconfirmed, Needs verification, Not met, Conflicting). No leading question marks, ticks, crosses or exclamation marks in criterion rows, including details. Preferences have a distinct heading, shortfalls remain readable and the support count stays unchanged.
+
+### Widget-first ordinary discovery (0.2.95)
+Ordinary initial searches save a small widget-preparation receipt, optionally review already saved descriptions once, then automatically open the existing widget at its latest revision in the same conversation turn. No user-issued show command or duplicate native property report is required. Explicit text/comprehensive/export workflows keep canonical text/report access. Host rendering failure is disclosed and saved results remain available without rediscovery.
+Keep consumer-visible filters, status, fit, source links, map, favorites, details and actual error feedback. Hide the developer diagnostics and runtime/revision details by default; local preview query ?debug=1 explicitly enables them. Consolidate coverage copy, suppress redundant heading copy for matches, and shorten the single-source listing/photo action without removing source attribution from its accessible label or details.
+
+### Direct widget preview and concise host context (0.2.96)
+The ordinary response may contain one short useful sentence of context that is not already shown in the widget; the widget is the primary result. Do not duplicate property cards, filters, counts, maps, or developer reporting. The offline preview now opens the actual widget immediately in a minimal read-only wrapper. The previous tabbed inspection dashboard remains opt-in via --qa; both modes share the same sandboxed host bridge. ?debug=1 forwards an explicit preview diagnostic flag.
