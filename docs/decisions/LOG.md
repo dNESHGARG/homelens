@@ -416,3 +416,14 @@ chevron for native selects with a deliberate right inset and text padding;
 preserve forced-colors native fallback. Inset disclosure controls and align
 the diagnostic chevron to its title while tightening the version subtitle.
 No behavior, data or server change.
+
+### Conditional and on-demand enrichment (0.2.74)
+Separate school research eligibility from automatic intent: plan eligible
+saved homes even without school criteria, but initiate public lookups only
+when an active school criterion authorizes the initial bounded research or
+the user explicitly asks. Selected property IDs must be eligible; requested
+lookup targets that exact property or a bounded next batch. Preserve prior
+ratings, completed grade groups, provider budget and revision guards.
+Accessibility uses reported fact display and a user-initiated targeted
+ChatGPT evidence-attachment request, rather than assuming suitability or
+adding an unverified provider. Future enrichment modules follow this pattern.

@@ -199,7 +199,7 @@ export function buildSchoolResearchPlan(rows:readonly Row[],input:SourcedRanking
   const levels:Level[]=focusLevels.length?[...ALL_LEVELS]:[];
   const byId=new Map(input.properties.map(p=>[sourceIdentity(p.source),p]));
   const seen=new Set<string>();
-  const candidates=levels.length?rows.flatMap(row=>{
+  const candidates=rows.flatMap(row=>{
     if(!eligibleSections.has(row.section)||!["eligible","needs-verification"].includes(row.eligibility)||!["sale-reported","rental-reported"].includes(row.marketStatus))return [];
     const address=[row.address,row.city,row.state].filter(Boolean).join(", ");
     const identity=norm(address);
@@ -209,22 +209,22 @@ export function buildSchoolResearchPlan(rows:readonly Row[],input:SourcedRanking
     const points=ids.flatMap(id=>{const item=byId.get(id),point=item?.dossier?.coordinates;
       return item&&point&&sourceIdentity(point.source)===sourceIdentity(item.source)&&point.source.url===item.source.url?[point]:[];});
     const coordinateConflict=points.length>1&&points.some(p=>p.latitude!==points[0]!.latitude||p.longitude!==points[0]!.longitude);
-    const task:Task={...(coordinateConflict?{coordinateConflict:true}:points[0]?{propertyPoint:{kind:"saved-listing" as const,...points[0]}}:{}),propertyId:row.id,address,streetAddress:row.address,city:row.city,state:row.state,propertyRecordIds:ids,levels};
+    const task:Task={...(coordinateConflict?{coordinateConflict:true}:points[0]?{propertyPoint:{kind:"saved-listing" as const,...points[0]}}:{}),propertyId:row.id,address,streetAddress:row.address,city:row.city,state:row.state,propertyRecordIds:ids,levels:[...ALL_LEVELS]};
     const claims=ids.flatMap(id=>byId.get(id)?.dossier?.claims??[]);
     const reportedSchools=listingSchoolEvidence(claims);
     const covered=coveredLevels(claims,reportedSchools,threshold,focusLevels);
-    const missing=levels.filter(l=>!covered.includes(l as SchoolLevel)&&!entries.some(e=>overlaps(e.propertyRecordIds,ids)&&(e.levels.includes("any")||e.levels.includes(l))));
+    const missing=task.levels.filter(l=>!covered.includes(l as SchoolLevel)&&!entries.some(e=>overlaps(e.propertyRecordIds,ids)&&(e.levels.includes("any")||e.levels.includes(l))));
     // Focus first, then complementary age groups; never change user criteria.
     missing.sort((a,b)=>Number(focusLevels.includes(b))-Number(focusLevels.includes(a)));
     return [{...task,levels:missing,reportedSchools,coveredLevels:covered,section:row.section,
-      skipReason:missing.length?null:covered.length===levels.length?"relevant reported rating meets research trigger":"already investigated"}];
-  }):[];
+      skipReason:missing.length?null:covered.length===ALL_LEVELS.length?"relevant reported rating meets research trigger":"already investigated"}];
+  });
   const top=candidates.filter(p=>p.section!=="unverified").slice(0,SCHOOL_BATCH_LIMIT);
   const outstanding=candidates.filter(p=>!p.skipReason);
   const plan={radiusMiles:SCHOOL_RADIUS_MILES,batchLimit:SCHOOL_BATCH_LIMIT,ratingTrigger:threshold,levels,focusLevels,
     listingSchools:candidates.map(c=>({propertyId:c.propertyId,address:c.address,schools:c.reportedSchools,coveredLevels:c.coveredLevels,remainingLevels:c.levels})),
-    automatic:revision===1?top.filter(p=>!p.skipReason):[],requested:outstanding.slice(0,SCHOOL_BATCH_LIMIT),
-    remaining:outstanding.length,skipped:top.filter(p=>!!p.skipReason),entries:[...entries],
+    automatic:focusLevels.length&&revision===1?top.filter(p=>!p.skipReason):[],requested:focusLevels.length?outstanding.slice(0,SCHOOL_BATCH_LIMIT):[],
+    remaining:focusLevels.length?outstanding.length:0,onDemand:outstanding,skipped:focusLevels.length?top.filter(p=>!!p.skipReason):[],entries:[...entries],
     provenance:"source-attributed research; nearby does not imply school assignment or enrollment" as const};
   return {...plan,comparison:buildSchoolComparison(plan)};
 }
@@ -273,7 +273,7 @@ export function schoolComparisonMarkdown(plan:SchoolResearchPlan,maxRows=Infinit
   return ["## School comparison (K–12)","Listing-reported and independent nearby schools are separate observations. Nearby lookup radius: "+plan.radiusMiles+" mi; enrollment not established. All school sources and additional findings are in the full report.","| Property | Elementary | Middle | High |","| --- | --- | --- | --- |",...rows.map(r=>"| "+[cell(r.address),...r.groups.map(g=>g.lines.map(l=>cell(l.text)).join("; "))].join(" | ")+" |"),...(rows.length<plan.comparison.length?["Showing "+rows.length+" of "+plan.comparison.length+" properties; see the complete comparison."]:[])].join("\n");
 }
 export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOperation,input:SourcedRankingInput,origin:"caller"|"server"="caller"):SchoolResearchEntry[]{
-  const allowed=op.mode==="automatic"?plan.automatic:plan.requested;
+  const allowed=op.mode==="automatic"?plan.automatic:origin==="server"?plan.onDemand:plan.requested;
   const ids=op.results.map(r=>r.propertyId);
   if(new Set(ids).size!==ids.length||ids.some(id=>!allowed.some(t=>t.propertyId===id))||
     op.mode==="automatic"&&ids.length!==allowed.length)
@@ -316,7 +316,7 @@ export function applySchoolResearch(plan:SchoolResearchPlan,op:SchoolResearchOpe
 }
 export function schoolResearchSummary(plan:SchoolResearchPlan,maxSchools=Infinity,maxEntries=Infinity){
   const lines=["Nearby school research (within "+plan.radiusMiles+" miles of the reported address; enrollment not established).",
-    plan.entries.length+" saved property research outcomes; "+plan.remaining+" candidates not yet investigated.",
+    plan.entries.length+" saved property research outcomes; "+(plan.onDemand?.length??plan.remaining)+" candidates not yet investigated.",
     "School coverage: elementary, middle and high; the user’s explicit school preference remains unchanged. Lookup scope is per property and grade group."];
   if(plan.entries.length)lines.push("Independent nearby-school lookup findings (do not substitute listing ratings for these results):");
   for(const t of plan.skipped)if(t.skipReason!=="already investigated")lines.push(t.address+" — lookup skipped: "+t.skipReason+".");

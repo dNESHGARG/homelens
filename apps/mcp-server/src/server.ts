@@ -185,7 +185,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     const started=performance.now();
     const result=submitDiscoveredHomes(input.input,input.submitted);
     const evaluated=performance.now();
-    const enriched=schools&&!input.input.skipSchoolResearch?await schools.run(result,"automatic"):result;
+    const enriched=schools&&!input.input.skipSchoolResearch&&result.structuredContent.schoolResearch.automatic.length?await schools.run(result,"automatic"):result;
     const researched=performance.now();
     const receipt=withWorkspaceReceipt(enriched,true,true,!schools&&!input.input.skipSchoolResearch,input.input.presentation);
     if(process.env.HOMELENS_PERF_LOG==="1") {
@@ -205,7 +205,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: !!schools }
   }, async input => {
     const saved=submitHomeSearch(input.input,{tool:"submit_home_search",arguments:input.submitted});
-    return withWorkspaceReceipt(schools&&!input.input.skipSchoolResearch?await schools.run(saved,"automatic"):saved,true,true,!schools&&!input.input.skipSchoolResearch);
+    return withWorkspaceReceipt(schools&&!input.input.skipSchoolResearch&&saved.structuredContent.schoolResearch.automatic.length?await schools.run(saved,"automatic"):saved,true,true,!schools&&!input.input.skipSchoolResearch);
   });
 
   // Read and edit are deliberately independent of UI presentation. A focused
@@ -237,15 +237,16 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   server.registerTool("check_nearby_schools",{
     title:"Check nearby schools for the next saved properties",
-    description:"Explicit user-requested expansion only. HomeLens itself looks up the next bounded batch of saved properties via public school data; no new property search. Return latest exact comparison. Never call during inspection, export, criteria-only edits or offline replay.",
-    inputSchema:comparisonInputSchema,
+    description:"Explicit user-requested school lookup only, even without a saved school criterion. Optional propertyId selects a single eligible saved property; otherwise check the next bounded batch. No new property search; reuse completed outcomes and skip well-rated grade groups. Never call during inspection, export, criteria-only edits or offline replay. Use presentation=widget only from the widget.",
+    inputSchema:comparisonInputSchema.extend({propertyId:z.string().min(1).max(300).optional(),presentation:z.literal("widget").optional()}).strict(),
     annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}
   },async input=>{
     try{
       const saved=getHomeWorkspace({sessionId:input.sessionId});
       if(saved.structuredContent.workspace.revision!==input.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace.");
       if(!schools)throw new Error("SCHOOL_PROVIDER_DISABLED: public school lookup is disabled in this runtime.");
-      return withWorkspaceReceipt(await schools.run(saved,"requested"),true);
+      const result=await schools.run(saved,"requested",input.propertyId);
+      return input.presentation==="widget"?widgetRead(result):withWorkspaceReceipt(result,true);
     }catch(error){return workspaceError(input,error);}
   });
 

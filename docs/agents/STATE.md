@@ -315,3 +315,16 @@ inset, reserved text space, compact height, fixed priority widths and native
 forced-colors fallback. Disclosure headings receive comfortable insets,
 and diagnostics arrow aligns with title. 345 local tests, typecheck, widget
 build and packaging passed; embedded light/dark visual retest pending.
+
+### 0.2.74 progressive school and accessibility research
+Automatic school lookup remains restricted to active school criteria and
+the existing bounded batch; no calls for unrelated searches. Keep listing
+school observations and separate on-demand eligibility even without school
+criteria. Card lookup uses exact canonical ID, bulk lookup uses the next
+five eligible homes, completed outcomes are reused, and widget receipts
+avoid duplicate comparison exports. Accessibility disclosures preserve
+source qualifiers; an explicit card action sends targeted research to chat
+for attachment to the existing workspace, not an independent provider.
+No new accessibility compliance inference. Other enrichment modules are
+documented in EXPLORER_UX.md. Local tests, typecheck, build and packaging pass;
+real ChatGPT host/permission and latency confirmation remains pending.

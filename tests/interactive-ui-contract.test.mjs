@@ -218,3 +218,13 @@ test("transaction switch preserves the acknowledged gallery instead of rendering
   assert.match(src,/pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus\(\);/);
   assert.match(src,/selectMode\(ranking.transactionIntent\?\?"both"\);showTab\("exact"\);/);
 });
+
+test("explicit property and batch school controls use the compact widget receipt and saved identity",()=>{
+  assert.match(src,/schoolResearch\?\.onDemand\?\.some\(t=>t.propertyId===identity\(result\)\)/);
+  assert.match(src,/schools.append\(makeSchoolAction\(identity\(result\)\)\)/);
+  assert.match(src,/presentation:"widget",\.\.\.\(propertyId\?\{propertyId\}:\{\}\)/);
+  assert.match(src,/filterBar.append\(schoolPanel\)/);
+  assert.match(src,/Research accessibility/);
+  assert.match(src,/app\.sendMessage\(\{role:"user",content:\[\{type:"text",text:"Research accessibility features only/);
+  assert.match(src,/do not claim compliance or perform another property search/);
+});

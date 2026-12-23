@@ -36,9 +36,20 @@ new discovery when not already requested. The exact report includes the
 caller-reported coverage limitations and all retained observations, including
 unclassified facts. Free-text warnings are not structured source observations.
 
+### Optional property enrichment
+Preserve explicit accessibility facts (step-free access, single-level layout,
+wheelchair access, door widths, ramps, elevators, accessible bathrooms and
+parking) as attributed observations. Only research accessibility beyond the
+listing when requested in the current conversation, including a card action.
+Use targeted research of the saved property and attach evidence to the same
+workspace; do not initiate another property search, infer disability needs,
+claim compliance or convert unknown into absence.
+
 ### Bounded nearby-school enrichment
-The initial submit tool itself runs public school directory lookup for at most
-five promising active homes lacking a relevant reported rating of 8/10 or above
+Only when the user expresses an active school preference in the current
+search or conversation (represented in the saved criteria), the initial submit
+tool runs public school directory lookup for at most five promising active
+homes lacking a relevant reported rating of 8/10 or above
 (or the user's explicitly higher threshold). No additional property search.
 Set skipSchoolResearch=true if the user prohibits external research or is
 replaying captured data. Do not call the provider during read, export,
@@ -47,8 +58,11 @@ always use the latest returned revision and exact comparison report.
 The NCES directory provides location and grade evidence, not academic ratings. When the optional prepared California dataset is available, the server attaches 2026 state-reported English and math distance-from-proficiency measures from an exact school ID join; these are separate from 1–10 ratings.
 Do not label unranked schools as higher quality or infer assignment/enrollment.
 For explicit "Check nearby schools" / "Check more properties" calls, invoke
-check_nearby_schools with the current sessionId and expectedRevision; do not
-delegate the lookup to the host. Preserve listing facts and criteria. If the
+check_nearby_schools with the current sessionId and expectedRevision even
+without a school criterion; pass the exact saved propertyId for a single-home
+request; omit it for the next batch (at most five). Reuse existing outcomes
+and skip grade groups with qualifying reported ratings. Do not delegate the
+lookup to the host. Preserve listing facts and criteria. If the
 server records unavailable data or unestablished distance, disclose that.
 
 For school-relevant searches report elementary, middle and high groups.

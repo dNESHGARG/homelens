@@ -147,3 +147,27 @@ native arrows in forced-colors mode. All disclosure rows get interior spacing,
 with centered chevrons for single-line labels and a title-aligned chevron
 for the two-line developer diagnostics heading. Version text is secondary
 with a compact gap. Native keyboard interaction and focus indicators remain.
+
+### Optional property enrichment (0.2.74)
+Existing listing-reported schools remain visible regardless of whether school
+quality was a search criterion. Independent initial lookup is restricted to
+active school criteria. The card-local Explore nearby schools button targets
+the exact saved property; the top bulk action checks the next eligible batch
+(up to five). No new search, no criteria changes, and completed grade-group
+outcomes are reused. Strong existing reported ratings suppress redundant
+lookups. Requests use the widget projection and preserve carousel position
+on revision refresh. The process-local provider budget remains enforced.
+
+An Accessibility & access features disclosure presents retained, attributed
+listing observations, including negative or uncertain descriptions without
+claiming suitability. Explicit Research accessibility actions hand a scoped
+request to ChatGPT to investigate that saved address and attach evidence
+using the existing research workflow. No independent accessibility API or
+compliance classifier is introduced. The host may require consent and the
+user refreshes the widget after the chat research completes.
+
+Next modular enrichments: commute, nearby accessible transit and healthcare,
+neighborhood amenities, property risks, ownership costs and connectivity.
+Each should be conditional on a stated requirement or explicit per-property
+or batch action, keep the evidence source and uncertainty, cache session
+outcomes and avoid delaying the initial shortlist.

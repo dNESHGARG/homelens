@@ -789,3 +789,13 @@ select:disabled{cursor:not-allowed;opacity:.6}
     appearance:auto;-webkit-appearance:auto;background-image:none;padding-inline:12px;
   }
 }
+
+
+.card-accessibility-section{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}
+.card-accessibility-section>p{margin:6px 0;overflow-wrap:anywhere}
+.card-school-section .school-batch-controls{margin-top:8px}
+.card-school-section .school-batch-controls .secondary{width:100%}
+.school-batch-controls .helper:empty{display:none}
+.consumer-filter-bar>.school-batch-controls{flex-basis:100%;margin:2px 0}
+.card-accessibility-section .secondary{width:100%;margin-top:8px}
+.card-accessibility-section .helper:empty{display:none}

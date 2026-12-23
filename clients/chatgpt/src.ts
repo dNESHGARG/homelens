@@ -984,8 +984,40 @@ function renderRanking(): void {
       }
       content.append(features);
     }
+    const accessibilityClaims=claims.filter(claim=>/accessib|wheelchair|step[ -]?free|zero[ -]?step|no[ -]?step|single[ -]?(level|story|storey)|one[ -]?(level|story|storey)|grab[ -]?bars?|roll[ -]?in shower|wide[ -]?(doorway|door|hallway)|\b(elevator|lift|ramp)s?\b/i.test(claim.label+" "+claim.key+" "+String(claim.value)));
+    const canResearchAccess=!!ranking.workspace&&!!result.opportunity?.actionable;
+    if(accessibilityClaims.length||canResearchAccess){
+      const access=element("details","card-accessibility-section");
+      access.append(element("summary","","Accessibility & access features"),element("p","helper","Listing-reported evidence only. Accessibility and suitability are not independently verified."));
+      if(!accessibilityClaims.length)access.append(element("p","helper","No explicit accessibility features reported."));
+      for(const claim of accessibilityClaims){
+        const row=element("p","helper",claim.label+": "+renderClaimValue(claim)+" · "+claim.qualifier+" · ");
+        const link=element("a","",claim.source.publisher);link.href=claim.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        row.append(link);access.append(row);
+      }
+      if(canResearchAccess){
+        const button=element("button","secondary","Research accessibility");button.type="button";
+        const feedback=element("p","helper");feedback.setAttribute("role","status");
+        button.addEventListener("click",async()=>{
+          if(!connected||rankingBusy){feedback.textContent="Finish the current action or reconnect before requesting research.";return;}
+          button.disabled=true;
+          try{
+            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Research accessibility features only for the saved HomeLens property "+result.decision.property.address+" (source: "+result.source.url+"). Check step-free entry, single-level layout, wheelchair access, door widths, accessible bathrooms, elevators or ramps and accessible parking where attributable evidence exists. Preserve existing criteria and other saved homes, attach sourced evidence to the same workspace, distinguish unreported features from explicit absence, and do not claim compliance or perform another property search."}]});
+            if(sent.isError)throw new Error("Message not accepted");
+            feedback.textContent="Research requested in chat. Refresh saved results after it completes.";
+          }catch{feedback.textContent="Could not send the request. Ask in chat to research accessibility for this property.";button.disabled=false;}
+        });
+        access.append(button,feedback);
+      }
+      content.append(access);
+    }
     const schools=renderPropertySchools(ranking.schoolResearch,identity(result));
-    if(schools)content.append(schools);
+    if(schools){
+      if(ranking.workspace&&ranking.schoolResearch?.onDemand?.some(t=>t.propertyId===identity(result))){
+        schools.append(makeSchoolAction(identity(result)));
+      }
+      content.append(schools);
+    }
     else {
       // Non-researchable/inactive cards may still carry raw school reports;
       // display them without associating separate names and ratings.
@@ -1629,38 +1661,52 @@ function renderRanking(): void {
     }
     contextPanel.append(refine);
   }
+  function makeSchoolAction(propertyId?:string){
+    const group=element("div","school-batch-controls");
+    const button=element("button","secondary",propertyId?"Explore nearby schools":"Check schools for more saved homes");
+    button.type="button";button.dataset.schoolAction=propertyId??"batch";
+    const feedback=element("p","helper",propertyId?"":"Checks the next "+Math.min(ranking?.schoolResearch?.batchLimit??5,ranking?.schoolResearch?.onDemand?.length??0)+" eligible saved homes.");
+    feedback.setAttribute("role","status");
+    button.addEventListener("click",async()=>{
+      if(rankingBusy||!ranking?.workspace)return;
+      const workspace=ranking.workspace;
+      rankingBusy=true;syncFavoriteControls();
+      document.querySelectorAll<HTMLButtonElement>("[data-school-action]").forEach(b=>b.disabled=true);
+      feedback.textContent="Checking nearby schools… No new property search.";
+      try{
+        if(!connected)throw new Error("Host not connected");
+        const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",...(propertyId?{propertyId}:{})}});
+        const latest=(updated as ToolResult).structuredContent;
+        if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
+          latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
+        if(latest.workspace.revision>workspace.revision){
+          // Rebind revision-scoped handlers while preserving carousel position.
+          const positions=new Map(Array.from(document.querySelectorAll<HTMLElement>(".property-carousel")).map(c=>[c.getAttribute("aria-label"),c.scrollLeft]));
+          render(updated as ToolResult);
+          document.querySelectorAll<HTMLElement>(".property-carousel").forEach(c=>c.scrollLeft=positions.get(c.getAttribute("aria-label"))??0);
+          if(propertyId){
+            const card=Array.from(document.querySelectorAll<HTMLElement>("[data-property-id]")).find(c=>c.dataset.propertyId===propertyId);
+            card?.querySelector("details.card-school-details")?.setAttribute("open","");
+          }
+        }else feedback.textContent="No additional eligible school research needed.";
+      }catch{
+        feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
+      }finally{
+        rankingBusy=false;syncFavoriteControls();
+        document.querySelectorAll<HTMLButtonElement>("[data-school-action]").forEach(b=>b.disabled=false);
+      }
+    });
+    group.append(button,feedback);
+    return group;
+  }
   const schoolPanel=element("section","school-batch-controls");
   const schoolResearch=ranking.schoolResearch;
-  if(schoolResearch&&(schoolResearch.levels.length||schoolResearch.entries.length)){
-    if(schoolResearch.requested.length&&ranking.workspace){
-      const button=element("button","secondary",schoolResearch.entries.length?"Check schools for more saved homes":"Check nearby schools for saved homes");
-      button.type="button";
-      const feedback=element("p","helper",schoolResearch.remaining+" saved candidates have not been investigated.");
-      button.addEventListener("click",async()=>{
-        if(rankingBusy||!ranking?.workspace)return;
-        const workspace=ranking.workspace;
-        rankingBusy=true;syncFavoriteControls();
-        button.disabled=true;
-        try{
-          if(!connected)throw new Error("Host not connected");
-          const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}});
-          const latest=(updated as ToolResult).structuredContent;
-          if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
-            latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
-          if(latest.workspace.revision>workspace.revision)render(updated as ToolResult);
-          else {feedback.textContent="No additional eligible properties to check.";button.disabled=false;}
-        }catch{
-          feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
-          button.disabled=false;
-        }finally{rankingBusy=false;syncFavoriteControls();}
-      });
-      schoolPanel.append(button,feedback);
-    }
-  }
+  if(schoolResearch?.onDemand?.length&&ranking.workspace)schoolPanel.append(makeSchoolAction());
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
   if(ranking.textPresentation?.inventoryCoverage)countNote.textContent+=" "+ranking.textPresentation.inventoryCoverage.summary;
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
+  if(schoolPanel.childElementCount)filterBar.append(schoolPanel);
   if(ranking.favorites){
     const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteIds.size+" saved":"♥ Favorites · "+favoriteIds.size));fav.type="button";
     fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
@@ -1670,7 +1716,7 @@ function renderRanking(): void {
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
-  results.replaceChildren(heading, decisionNote, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
+  results.replaceChildren(heading, decisionNote, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
     ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);

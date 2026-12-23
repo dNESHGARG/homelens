@@ -94,7 +94,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
     criteria:s.criteria,favorites:s.favorites,decisionSummary:s.decisionSummary,
     inventoryCoverage:s.textPresentation.inventoryCoverage,
     propertyIndex:s.textPresentation.properties.map(p=>({id:p.id,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,sourceUrl:p.source.url})),
-    schoolResearch:{automatic:s.schoolResearch.automatic,requested:s.schoolResearch.requested,remaining:s.schoolResearch.remaining,radiusMiles:s.schoolResearch.radiusMiles},
+    schoolResearch:{automatic:s.schoolResearch.automatic,requested:s.schoolResearch.requested,remaining:s.schoolResearch.remaining,onDemandCount:s.schoolResearch.onDemand.length,radiusMiles:s.schoolResearch.radiusMiles},
     inputArchiveReceipt:s.inputArchiveReceipt,
     textPresentation:{text:s.textPresentation.text,inventoryCoverage:s.textPresentation.inventoryCoverage}
   }:structuredContent;

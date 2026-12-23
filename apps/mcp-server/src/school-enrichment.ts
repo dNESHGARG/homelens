@@ -6,12 +6,14 @@ type Workspace=ReturnType<typeof getHomeWorkspace>;
 export function createSchoolEnrichment(provider:SchoolProvider,limit=50,clock=()=>new Date().toISOString()){
   let day="",used=0;
   const running=new Map<string,Promise<Workspace>>();
-  async function run(snapshot:Workspace,mode:"automatic"|"requested"){
+  async function run(snapshot:Workspace,mode:"automatic"|"requested",propertyId?:string){
     const {workspace,schoolResearch}=snapshot.structuredContent;
-    const tasks=schoolResearch[mode];
+    const tasks=mode==="automatic"?schoolResearch.automatic:propertyId?schoolResearch.onDemand.filter(t=>t.propertyId===propertyId):schoolResearch.onDemand.slice(0,schoolResearch.batchLimit);
+    if(propertyId&&!schoolResearch.listingSchools.some(t=>t.propertyId===propertyId))throw new Error("SCHOOL_RESEARCH_SCOPE: property is not eligible in the saved workspace.");
+    if(propertyId&&!tasks.length)return snapshot;
     if(!tasks.length)return snapshot;
     const key=workspace.sessionId;
-    if(running.has(key))return running.get(key)!;
+    if(running.has(key))throw new Error("SCHOOL_RESEARCH_BUSY: another lookup is in progress; refresh before retrying.");
     const work=(async()=>{
       const now=clock(),today=now.slice(0,10);
       if(today!==day){day=today;used=0;}

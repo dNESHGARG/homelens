@@ -68,3 +68,28 @@ test("general nearby lookup omits explicitly named home-study and special-purpos
  const r=await provider({...task,propertyPoint:{kind:"saved-listing",source,latitude:37,longitude:-122}});
  assert.equal(r.outcome,"found");assert.deepEqual(r.schools.map(s=>s.name),["Fixture Elementary"]);
 });
+
+test("school lookup is opt-in without a school criterion; targeted lookup checks exact saved ID outside first batch and reuses outcome",async()=>{
+ const calls=[];
+ const service=createSchoolEnrichment(async t=>{calls.push(t);return {propertyId:t.propertyId,outcome:"not-found",schools:[],checkedAt:time};},50,()=>time);
+ const server=createHomeLensServer(service),client=new Client({name:"school-on-demand",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+ try{
+  const input={criteria:[must],listings:Array.from({length:8},(_,i)=>listing(i,i===7?"9/10":undefined)),reviewedAt:time};
+  const s=await call("submit_discovered_homes",input);
+  assert.equal(s.workspace.revision,1);assert.equal(calls.length,0);assert.equal(s.schoolResearch.automatic.length,0);
+  assert.equal(s.schoolResearch.onDemand.length,8);
+  const target=s.schoolResearch.onDemand.at(-1);
+  const args={sessionId:s.workspace.sessionId,expectedRevision:1,propertyId:target.propertyId,presentation:"widget"};
+  const updated=await call("check_nearby_schools",args);
+  assert.equal(calls.length,1);assert.equal(calls[0].propertyId,target.propertyId);
+  assert.equal(updated.workspace.revision,2);assert.equal(updated.schoolResearch.entries[0].propertyId,target.propertyId);
+  assert.ok(!updated.schoolResearch.onDemand.some(t=>t.propertyId===target.propertyId));
+  const repeated=await call("check_nearby_schools",{...args,expectedRevision:2});
+  assert.equal(repeated.workspace.revision,2);assert.equal(calls.length,1);
+  const next=await call("check_nearby_schools",{sessionId:args.sessionId,expectedRevision:2,presentation:"widget"});
+  assert.equal(calls.length,6);assert.equal(next.schoolResearch.entries.length,6);assert.equal(next.schoolResearch.onDemand.length,2);
+  assert.deepEqual(next.criteria,s.criteria);
+ }finally{await client.close();await server.close();}
+});
