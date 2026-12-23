@@ -9,7 +9,7 @@ const uri = "ui://homelens/search-test.html";
 const widget = '<html><head><meta name="homelens-widget-version" content="test"></head>HomeLens</html>';
 const names = ["submit_discovered_homes", "get_home_workspace", "refine_home_workspace",
   "check_nearby_schools", "locate_saved_homes", "get_home_comparison", "get_home_input_debug", "get_home_discovery_debug",
-  "show_home_workspace", "get_homelens_runtime"];
+  "show_home_workspace", "get_homelens_runtime", "get_homelens_research_contract"];
 function fixture(overrides = {}) {
   const calls = [];
   const client = {

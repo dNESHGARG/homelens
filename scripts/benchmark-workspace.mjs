@@ -22,7 +22,7 @@ const call=async(name,args)=>{
   return {result,elapsed};
 };
 try{
-  for(const size of [10,50,100]) for(const presentation of ["full","consumer"]){
+  for(const size of [10,50,100]) for(const presentation of ["full","consumer","compact"]){
     const listings=Array.from({length:size},(_,i)=>{
       const item=structuredClone(template.listings[i%template.listings.length]);
       item.address=(100+i)+" Synthetic Benchmark Rd";item.source.recordId="benchmark-"+i;item.source.url="https://example.org/benchmark/"+i;return item;
@@ -36,9 +36,11 @@ try{
       const report=await call("get_home_comparison",key);
       assert.equal(widget.result.structuredContent.properties.length,size);
       assert.equal(report.result.structuredContent.comparisonExport.propertyEntries,size);
-      if(presentation==="consumer"){
+      if(presentation!=="full"){
         assert.equal(s.propertyIndex.length,size);
-        assert.equal(s.textPresentation.inventoryCoverage.entryCount,size);
+        assert.equal(s.inventoryCoverage.entryCount,size);
+        if(presentation==="consumer")assert.equal(s.textPresentation.inventoryCoverage.entryCount,size);
+        else assert.equal(s.textPresentation,undefined);
       }else{
         assert.equal(s.properties.length,size);
         assert.equal(s.textPresentation.inventory.length,size);
@@ -47,7 +49,7 @@ try{
       assert.equal(hash(report.result.structuredContent.markdown),s.comparisonExport.sha256);
       assert.equal(report.result.structuredContent.comparisonExport.bytes,s.comparisonExport.bytes);
       if(i>=0){timings.submit.push(initial.elapsed);timings.widgetRead.push(widget.elapsed);timings.report.push(report.elapsed);}
-      sizes={submit:bytes(initial.result),widgetRead:bytes(widget.result),report:bytes(report.result)};
+      sizes={request:bytes(input),submit:bytes(initial.result),submitContent:bytes(initial.result.content),submitStructured:bytes(s),widgetRead:bytes(widget.result),report:bytes(report.result)};
     }
     console.log(JSON.stringify({records:size,presentation,repetitions,scope:"in-memory MCP; no live discovery, school provider, TLS or browser",...Object.fromEntries(Object.entries(timings).map(([k,v])=>[k,summary(v)])),serializedBytes:sizes}));
   }

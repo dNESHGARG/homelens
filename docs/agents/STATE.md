@@ -328,3 +328,19 @@ for attachment to the existing workspace, not an independent provider.
 No new accessibility compliance inference. Other enrichment modules are
 documented in EXPLORER_UX.md. Local tests, typecheck, build and packaging pass;
 real ChatGPT host/permission and latency confirmation remains pending.
+
+### 0.2.75 latency/usage follow-up (#85 on active PR #90)
+Default discovery instructions are bounded; the full research and advanced
+contracts are loaded explicitly, not repeated in tools/list by default.
+Added compact presentation (legacy consumer/full still supported) and
+an archived optional discoveryMode marker. Log aggregate input/output JSON
+byte sizes and evaluation/school/receipt timing only with HOMELENS_PERF_LOG=1.
+No provider calls added, no database, no misleading consent annotations.
+Local benchmark (synthetic in-memory MCP, 5 repetitions): 10/50/100 compact
+submit bytes 26,263/50,618/76,664 vs consumer 35,649/70,962/110,542;
+compact p95 28.4/180/172.5 ms. These exclude host discovery, approvals, TLS,
+school providers and browser. Source claims, archive and exact report preserved.
+Actual ChatGPT token use and latency remain unmeasured; run fresh matched
+native ChatGPT and HomeLens prompts, time to shortlist/answer, capture approval
+count and aggregate perf log. No PR merge without owner approval; #87 remains
+open as requested.

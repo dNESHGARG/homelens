@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const version = JSON.parse(readFileSync(new URL("../plugins/homelens/plugin.json", import.meta.url), "utf8")).version;
 const requiredTools = ["submit_discovered_homes", "get_home_workspace", "refine_home_workspace",
   "check_nearby_schools", "locate_saved_homes", "get_home_comparison", "get_home_input_debug", "get_home_discovery_debug",
-  "show_home_workspace", "get_homelens_runtime"];
+  "show_home_workspace", "get_homelens_runtime", "get_homelens_research_contract"];
 const timeout = 20_000;
 const requireCheck = (condition, message) => { if (!condition) throw new Error(message); };
 

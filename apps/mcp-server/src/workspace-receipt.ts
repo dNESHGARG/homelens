@@ -65,14 +65,16 @@ function reportLink(report:ReturnType<typeof comparisonExport>["report"]) {
   return {type:"resource_link" as const,uri:report.uri,name:report.filename,mimeType:report.mimeType,
     title:"Complete HomeLens comparison",description:"Exact saved comparison for revision "+report.revision+"; every saved property entry and criterion column.",size:report.bytes};
 }
-export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false, presentation:"consumer"|"full"="full") {
+export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false, presentation:"compact"|"consumer"|"full"="full") {
   const s=result.structuredContent;
   const {report}=comparisonExport(s);
   const receiptText="HomeLens "+VERSION+" · session "+s.workspace.sessionId+" · saved revision "+s.workspace.revision+
     " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Favorites: "+s.favorites.propertyIds.length+" saved for this search session only. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
-  const reportInstruction="Complete report: "+report.filename+" ("+report.propertyEntries+" property entries; resource "+report.uri+"). For each initial or refined search, provide the user a verified downloadable copy of the exact saved comparison when the host supports file creation or resource downloads. Use the attached resource or get_home_comparison with this session and revision; never regenerate or sample the report. If the host cannot deliver a file, display the complete canonical inventory table instead and say download is unavailable. Do not omit the report or claim a file was created without confirmation.";
+  const reportInstruction=presentation==="compact"?
+    "Complete report: "+report.filename+" ("+report.propertyEntries+" property entries). Use the attached exact revision-bound MCP resource first; do not re-fetch the workspace or comparison merely to summarize. Call get_home_comparison for this session and revision ONLY if the host needs it to create a verified downloadable copy. Never regenerate or sample the report. If a download cannot be delivered, present the complete canonical inventory below and say download is unavailable. Never claim creation without confirmation.":
+    "Complete report: "+report.filename+" ("+report.propertyEntries+" property entries; resource "+report.uri+"). For each initial or refined search, provide the user a verified downloadable copy of the exact saved comparison when the host supports file creation or resource downloads. Use the attached resource or get_home_comparison with this session and revision; never regenerate or sample the report. If the host cannot deliver a file, display the complete canonical inventory table instead and say download is unavailable. Do not omit the report or claim a file was created without confirmation.";
   const debugBlocks:{type:"text";text:string}[]=[];
-  if(includeLatestDebug&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
+  if(includeLatestDebug&&presentation!=="compact"&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
     const debug=getHomeDiscoveryDebug({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision});
     const entry=debug.archive.find(e=>e.revision===s.workspace.revision)!;
     debugBlocks.push({type:"text",text:debugEntryLabel(entry)});
@@ -80,27 +82,38 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   }
   const schoolPlan=s.schoolResearch;
   const schoolInstruction=initialSearch&&schoolPlan.automatic.length?
-    "NEARBY SCHOOL LOOKUP (initial user-authorized discovery only): before the final answer, if the user has not prohibited further research, investigate ONLY the following "+schoolPlan.automatic.length+" saved property tasks within "+schoolPlan.radiusMiles+" miles of each actual reported address, using each task’s missing grade groups (not every grade for every property). Do not search for other homes, and respect any host confirmation or authorization requirements. Use authorized sources. Prefer reliable source-reported address-to-school distances or calculate straight-line distance from exact saved property coordinates or exact-address geocoding with attributed source, and sourced school coordinates. Never use a city center or invent distance, rating, school or assignment. Return one outcome per task (including not-found, distance-unavailable or source-inaccessible); save all in a single refine_home_workspace record-nearby-school-research operation, mode automatic and retentionAuthorized=true only for authorized facts, using this session and revision. If research cannot be performed, say so; do not claim results. Tasks: "+JSON.stringify(schoolPlan.automatic)+". Use the resulting latest report, not this older revision.\n":
+    "NEARBY SCHOOL LOOKUP (initial user-authorized discovery only): before the final answer, if the user has not prohibited further research, investigate ONLY the following "+schoolPlan.automatic.length+" saved property tasks within "+schoolPlan.radiusMiles+" miles of each actual reported address, using each task’s missing grade groups (not every grade for every property). Do not search for other homes, and respect any host confirmation or authorization requirements. Use authorized sources. Prefer reliable source-reported address-to-school distances or calculate straight-line distance from exact saved property coordinates or exact-address geocoding with attributed source, and sourced school coordinates. Never use a city center or invent distance, rating, school or assignment. Return one outcome per task (including not-found, distance-unavailable or source-inaccessible); save all in a single refine_home_workspace record-nearby-school-research operation, mode automatic and retentionAuthorized=true only for authorized facts, using this session and revision. If research cannot be performed, say so; do not claim results. Tasks: "+(presentation==="compact"?"Use structuredContent.schoolResearch.automatic. If it is unavailable, do not guess tasks; report research as pending.":JSON.stringify(schoolPlan.automatic))+". Use the resulting latest report, not this older revision.\n":
     "";
   const schoolText=schoolPlan.levels.length||schoolPlan.entries.length?schoolComparisonMarkdown(schoolPlan,5)+"\n"+schoolResearchSummary(schoolPlan,3,5)+"\nPresent the school comparison above in the user-facing answer, not only listing school ratings. Present independent school findings by grade group when available, including school name, distance method and source-reported academic evidence. Do not repeat listing ratings as independent findings. Positive CDE points mean above proficiency; negative mean below. State any missing groups or lookup failures. Use existing returned evidence; do not invoke more lookup or save tools merely to summarize the current result. Use the attached exact report for full school sources and outcomes.\n":"";
   // Compact receipt first; it must survive host truncation of long reports.
   // Keep the canonical text intact in the first block for hosts that consume only that block.
   const structuredContent={...s,runtimeReceipt,comparisonExport:report};
-  // Keep the canonical text (including every inventory row) and exact report
-  // receipt in both transports. Avoid duplicating the internal evidence graph
-  // into the normal conversation; a full saved-state read remains available.
-  const consumer=presentation==="consumer"?{
-    kind:"home-consumer-receipt" as const,workspace:s.workspace,runtimeReceipt,comparisonExport:report,
+  // Compact retains the full canonical text (including every inventory row) in
+  // content[0] exactly once; its structured receipt supplies revision and IDs.
+  // Legacy consumer/full retain their existing shapes for older clients.
+  const consumerBase={workspace:s.workspace,runtimeReceipt,comparisonExport:report,
     criteria:s.criteria,favorites:s.favorites,decisionSummary:s.decisionSummary,
     inventoryCoverage:s.textPresentation.inventoryCoverage,
     propertyIndex:s.textPresentation.properties.map(p=>({id:p.id,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,sourceUrl:p.source.url})),
     schoolResearch:{automatic:s.schoolResearch.automatic,requested:s.schoolResearch.requested,remaining:s.schoolResearch.remaining,onDemandCount:s.schoolResearch.onDemand.length,radiusMiles:s.schoolResearch.radiusMiles},
-    inputArchiveReceipt:s.inputArchiveReceipt,
-    textPresentation:{text:s.textPresentation.text,inventoryCoverage:s.textPresentation.inventoryCoverage}
-  }:structuredContent;
+    inputArchiveReceipt:s.inputArchiveReceipt};
+  // Compact tasks are only target descriptors for user-triggered checks; source
+  // evidence, exact-address coordinates, and full tasks remain in saved state.
+  const compactTask=({propertyId,address,levels,coveredLevels}:typeof schoolPlan.automatic[number])=>({propertyId,address,levels,coveredLevels});
+  const consumer=presentation==="compact"?{kind:"home-compact-receipt" as const,...consumerBase,chatgptDebugReceipt:s.chatgptDebugReceipt,
+    schoolResearch:{...consumerBase.schoolResearch,automatic:schoolPlan.automatic.map(compactTask),requested:schoolPlan.requested.map(compactTask)}}:
+    presentation==="consumer"?{kind:"home-consumer-receipt" as const,...consumerBase,
+      textPresentation:{text:s.textPresentation.text,inventoryCoverage:s.textPresentation.inventoryCoverage}}:structuredContent;
   return {...result,content:textFirst?[{type:"text" as const,text:receiptText+"\n"+reportInstruction+"\n"+schoolInstruction+"\n"+schoolText+s.textPresentation.text},reportLink(report),...debugBlocks]:
       [...result.content,{type:"text" as const,text:receiptText},...debugBlocks],
     structuredContent:consumer};
+}
+/** Serialized JSON sizes, not model tokens, network bytes, or end-to-end latency.
+ * Only aggregate lengths are logged; no addresses, prompts or argument values. */
+export function workspacePayloadMetrics(receipt:Pick<ReturnType<typeof withWorkspaceReceipt>,"content"|"structuredContent">,submitted:unknown){
+  const bytes=(value:unknown)=>Buffer.byteLength(JSON.stringify(value)??"","utf8");
+  return {requestBytes:bytes(submitted),responseBytes:bytes(receipt),
+    responseContentBytes:bytes(receipt.content),responseStructuredBytes:bytes(receipt.structuredContent)};
 }
 export const comparisonInputSchema=getWorkspaceInputSchema.extend({expectedRevision:z.number().int().positive()}).strict();
 export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) {

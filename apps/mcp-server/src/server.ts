@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, ResourceTemplate, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { VERSION, runtimeReceipt, withWorkspaceReceipt, comparisonInputSchema, getSavedComparison, getSavedDiscoveryDebug, getSavedInputDebug, workspaceError, comparisonResourceTemplate, readComparisonResource } from "./workspace-receipt.ts";
+import { VERSION, runtimeReceipt, workspacePayloadMetrics, withWorkspaceReceipt, comparisonInputSchema, getSavedComparison, getSavedDiscoveryDebug, getSavedInputDebug, workspaceError, comparisonResourceTemplate, readComparisonResource } from "./workspace-receipt.ts";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
 import { buildSourcedEvidenceReview, buildRankedSourcedProperties, sourcedEvidenceInputSchema, sourcedRankingInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
@@ -16,6 +16,8 @@ import type { PropertyRecord } from "../../../packages/data/src/property-records
 import type { PropertyCriterion } from "../../../packages/application/src/property-decision.ts";
 
 const HOME_SEARCH_CONTRACT = readFileSync(new URL("../../../plugins/homelens/skills/home-search/references/search-contract.md", import.meta.url), "utf8").trim();
+
+const RESEARCH_DISCOVERY_CONTRACT=readFileSync(new URL("../../../plugins/homelens/skills/home-search/references/research-discovery-contract.md", import.meta.url), "utf8").trim();
 
 const DEFAULT_DISCOVERY_CONTRACT=readFileSync(new URL("../../../plugins/homelens/skills/home-search/references/discovery-contract.md", import.meta.url), "utf8").trim();
 
@@ -176,9 +178,16 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => buildRankedSourcedProperties(input));
 
+  server.registerTool("get_homelens_research_contract", {
+    title: "Read explicit HomeLens research instructions",
+    description: "Only for explicitly requested comprehensive HomeLens research, or advanced structured-evidence compatibility. Returns instructions, not listings; no network or saved-state changes. Do not call for ordinary searches.",
+    inputSchema: z.object({contract:z.enum(["research","advanced"]).optional()}).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  }, async input => ({content:[{type:"text" as const,text:input.contract==="advanced"?HOME_SEARCH_CONTRACT:RESEARCH_DISCOVERY_CONTRACT}]}));
+
   server.registerTool("submit_discovered_homes", {
     title: "Save and organize HomeLens discovery as text (default)",
-    description: DEFAULT_DISCOVERY_CONTRACT,
+    description: "Default initial search: save one batch of already discovered, authorized, source-attributed listings and exact user criteria. Follow the server discovery instructions; use compact presentation. Preserve known facts, report partial coverage, and do not re-search solely to fill gaps. This writes a session workspace and may look up schools only when requested in the criteria.",
     inputSchema: captureInput(lightweightSearchInputSchema),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: !!schools },
   }, async input => {
@@ -187,20 +196,20 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     const evaluated=performance.now();
     const enriched=schools&&!input.input.skipSchoolResearch&&result.structuredContent.schoolResearch.automatic.length?await schools.run(result,"automatic"):result;
     const researched=performance.now();
-    const receipt=withWorkspaceReceipt(enriched,true,true,!schools&&!input.input.skipSchoolResearch,input.input.presentation);
+    const receipt=withWorkspaceReceipt(enriched,true,true,!schools&&!input.input.skipSchoolResearch&&input.input.discoveryMode!=="default"&&input.input.presentation!=="compact",input.input.presentation);
     if(process.env.HOMELENS_PERF_LOG==="1") {
       const finished=performance.now();
       console.log(JSON.stringify({event:"homelens-submit-performance",records:input.input.listings.length,
-        presentation:input.input.presentation??"full",evaluationMs:Math.round(evaluated-started),
+        discoveryMode:input.input.discoveryMode??"default",presentation:input.input.presentation??"full",evaluationMs:Math.round(evaluated-started),
         schoolMs:Math.round(researched-evaluated),receiptMs:Math.round(finished-researched),
-        responseBytes:Buffer.byteLength(JSON.stringify(receipt))}));
+        ...workspacePayloadMetrics(receipt,input.submitted)}));
     }
     return receipt;
   });
 
   server.registerTool("submit_home_search", {
     title: "Advanced initial search from structured evidence (compatibility)",
-    description: HOME_SEARCH_CONTRACT,
+    description: "Advanced structured-evidence compatibility only, not for ordinary initial searches. Read get_homelens_research_contract with contract=advanced before use. Save authorized source evidence and exact user criteria into a session workspace. No direct property discovery.",
     inputSchema: captureInput(submitHomeSearchInputSchema),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: !!schools }
   }, async input => {

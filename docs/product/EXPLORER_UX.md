@@ -171,3 +171,14 @@ neighborhood amenities, property risks, ownership costs and connectivity.
 Each should be conditional on a stated requirement or explicit per-property
 or batch action, keep the evidence source and uncertainty, cache session
 outcomes and avoid delaying the initial shortlist.
+
+### Fast first results (0.2.75)
+Ordinary discovery targets a useful shortlist, then stops; one complementary
+batch is allowed when initial results are sparse. Explicit comprehensive
+research retains the broader acquisition strategy. Both preserve accepted
+evidence, canonical decisions, favorites, the full report and saved cards.
+Missing schools/accessibility and other features remain unknown, with
+targeted research available from saved cards or conversational requests.
+Prefer the attached exact report resource over fetching duplicate results.
+Host consent remains applicable to state-changing operations; batch initial
+save into one call. The user can decline without a claimed successful save.

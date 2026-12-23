@@ -427,3 +427,20 @@ ratings, completed grade groups, provider budget and revision guards.
 Accessibility uses reported fact display and a user-initiated targeted
 ChatGPT evidence-attachment request, rather than assuming suitability or
 adding an unverified provider. Future enrichment modules follow this pattern.
+
+### Bounded ordinary discovery and compact receipts (0.2.75, #85)
+Keep ordinary discovery close to native ChatGPT search: one initial batch,
+at most one complementary batch when sparse, inspect a useful shortlist
+(aim 5–10 active numeric-fit homes, not a forced count), preserve all acquired
+facts and disclose incomplete coverage. Explicit comprehensive HomeLens
+research retains the broader contract, loaded on demand through a read-only
+tool; advanced structured compatibility instructions also load on demand.
+The archived optional discoveryMode does not affect canonical evaluation.
+The compact receipt carries the exact canonical text once, all property IDs
+and a revision-bound report link; consumer and full remain compatible.
+No extra host-side automatic school fallback on the bounded path; server-side
+research when a school criterion is active remains bounded, and explicit
+on-demand research remains available. Do not mislabel a session write as
+read-only to bypass host consent. Aggregate JSON byte counts are not tokens
+or end-to-end timing. Keep experimental PR #87 open and unmerged; validate
+the new bounded instructions in the real host before claiming latency gains.
