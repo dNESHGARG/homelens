@@ -148,7 +148,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/technical\.append\(line\)/);
   assert.match(src,/body\.append\(technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
-  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
+  assert.match(src,/content\.append\(cardActions\);if\(listingSources\)content\.append\(listingSources\);content\.append\(cardMapDock,details\)/);
   assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
@@ -182,7 +182,7 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
 });
 
 test("card map nests inside its own property and inventory markers have a visible property preview",()=>{
-  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
+  assert.match(src,/content\.append\(cardActions\);if\(listingSources\)content\.append\(listingSources\);content\.append\(cardMapDock,details\)/);
   assert.match(src,/mapDock:card\.querySelector<HTMLElement>\("\.map-card-dock"\)/);
   assert.doesNotMatch(src,/section\.append\(scroller,cardMapDock\)/);
   assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);

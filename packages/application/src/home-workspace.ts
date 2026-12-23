@@ -6,7 +6,7 @@ import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightwei
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
-import { projectFavorites, setFavorite, favoriteOperation } from "./favorites.ts";
+import { projectFavorites, setFavorite, favoriteOperation, remapFavoriteIds } from "./favorites.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { reconcileEvidence } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
@@ -571,8 +571,11 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
   if (updated.phase === "ready" && handoffIssues(snapshot, selectWorkspaceInput(updated.state)).length) {
     throw new Error("DISCOVERY_INCOMPLETE: reconcile search-pass identities or complete with explicit limitation");
   }
-  // Do not silently transfer a favorite to a newly resolved property identity.
-  updated.favoritePropertyIds=snapshot.structuredContent.favorites.propertyIds;
+  // A new source can change a card ID; preserve the favorite only if every
+  // old source remains on exactly one new card. Never migrate to a split.
+  const cards=(results:typeof snapshot.structuredContent.propertyResults)=>results.map(r=>({id:decisionIdentity(r),sourceRecordIds:r.canonicalProperty?.sourceRecordIds??[decisionIdentity(r)]}));
+  updated.favoritePropertyIds=remapFavoriteIds(updated.favoritePropertyIds,cards(current.snapshot.structuredContent.propertyResults),cards(snapshot.structuredContent.propertyResults));
+  snapshot.structuredContent.favorites=projectFavorites(updated.favoritePropertyIds,snapshot.structuredContent.propertyResults.map(decisionIdentity));
   sessions.replace(data.sessionId, current.revision, { ...updated, snapshot });
   return clone(snapshot);
 }

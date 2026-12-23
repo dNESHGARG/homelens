@@ -23,3 +23,18 @@ export function setFavorite(saved: readonly string[], available: readonly string
   if (favorite) next.add(id); else next.delete(id);
   return [...next];
 }
+
+/** Preserve a favorite after additive source association changes its card ID,
+ * provided every prior source record belongs to exactly one new card. Never
+ * spread a favorite over split or ambiguous identities. */
+export function remapFavoriteIds(saved:readonly string[],before:readonly {id:string;sourceRecordIds:readonly string[]}[],after:readonly {id:string;sourceRecordIds:readonly string[]}[]):string[]{
+  const existing=new Set(after.map(card=>card.id));
+  const oldCards=new Map(before.map(card=>[card.id,card]));
+  return [...new Set(saved.flatMap(id=>{
+    if(existing.has(id))return [id];
+    const previous=oldCards.get(id)?.sourceRecordIds;
+    if(!previous?.length)return [];
+    const matches=after.filter(card=>previous.every(source=>card.sourceRecordIds.includes(source)));
+    return matches.length===1?[matches[0].id]:[];
+  }))];
+}
