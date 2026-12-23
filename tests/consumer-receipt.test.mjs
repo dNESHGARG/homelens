@@ -59,7 +59,7 @@ test("compact transport returns canonical text once, preserves report bytes and 
     assert.equal(s.textPresentation,undefined);assert.equal(s.properties,undefined);
     assert.ok(s.schoolResearch.automatic.length>0,"explicit school preference still produces server-side research tasks");
     assert.doesNotMatch(initial.content[0].text,/NEARBY SCHOOL LOOKUP/);
-    assert.match(initial.content[0].text,/Use the attached exact revision-bound MCP resource first/);
+    assert.match(initial.content[0].text,/offer the full saved report on request/);
     assert.equal(initial.content.find(block=>block.type==="resource_link").uri,s.comparisonExport.uri);
     assert.ok(initial.content.every(block=>block.type!=="text"||!block.text.includes(nativeText)),"exact archived debug text must not echo into compact transport");
     assert.deepEqual(s.chatgptDebugReceipt.entries[0].sha256,createHash("sha256").update(nativeText).digest("hex"));

@@ -37,3 +37,41 @@ export function priceTrackValue(fraction:number,ceiling:number):number{
   const step=ceiling>=100000?1000:100;
   return Math.min(ceiling,Math.round(normalized*ceiling/step)*step);
 }
+
+type RangeSnapshot={kind:string;workspace?:{sessionId:string;revision:number};transactionIntent?:string;criteria?:Parameters<typeof priceBounds>[0]};
+type RangeResponse={isError?:boolean;structuredContent?:unknown};
+export function confirmedPriceSnapshot(result:RangeResponse,sessionId:string,minimumRevision:number):RangeSnapshot|undefined{
+  const s=result.structuredContent as RangeSnapshot|undefined;
+  if(result.isError||s?.kind!=="ranked-sourced-properties"||s.workspace?.sessionId!==sessionId||
+    !Number.isInteger(s.workspace.revision)||s.workspace.revision<minimumRevision||s.transactionIntent!=="buy"||!Array.isArray(s.criteria))return;
+  return s;
+}
+export function samePriceBounds(a:PriceBounds,b:PriceBounds):boolean{
+  return a.minimum===b.minimum&&a.maximum===b.maximum;
+}
+/** A lost mutation response does not prove that the write failed. Re-read once,
+ * never blindly replay an uncertain mutation or overwrite a concurrent edit. */
+export async function persistPriceRange<T extends RangeResponse>(
+  sessionId:string,revision:number,bounds:PriceBounds,
+  write:()=>Promise<T>,read:()=>Promise<T>
+):Promise<{result?:T;saved:boolean;message:string}>{
+  let code="";
+  try{
+    const result=await write();
+    const snapshot=confirmedPriceSnapshot(result,sessionId,revision+1);
+    if(snapshot&&samePriceBounds(priceBounds(snapshot.criteria!),bounds))return {result,saved:true,message:"Price range applied. Saved homes updated."};
+    const error=result.structuredContent as {kind?:string;code?:string}|undefined;
+    if(error?.kind==="workspace-operation-error")code=error.code??"";
+  }catch{/* A successful save may have lost its response. */}
+  try{
+    const result=await read(),snapshot=confirmedPriceSnapshot(result,sessionId,revision);
+    if(snapshot){
+      if(snapshot.workspace!.revision>revision&&samePriceBounds(priceBounds(snapshot.criteria!),bounds))
+        return {result,saved:true,message:"Price range saved. Results recovered and updated."};
+      return {result,saved:false,message:code==="STALE_WORKSPACE_REVISION"||snapshot.workspace!.revision>revision?
+        "Saved results changed. Review the updated range and apply your changes again.":
+        "Range was not confirmed. Your inputs are retained; try applying again."};
+    }
+  }catch{/* No proof of the latest server state. */}
+  return {saved:false,message:code==="WORKSPACE_UNAVAILABLE"?"Saved workspace is unavailable. Reopen it before retrying.":"Could not confirm the save. Refresh saved results before retrying."};
+}

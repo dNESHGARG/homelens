@@ -1,4 +1,4 @@
-import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,type PriceThumb} from "./price-range.ts";
+import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
 import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
@@ -136,6 +136,7 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
+let syncPriceControls: (()=>void)|undefined;
 let pendingTransaction: SearchState["transaction"]|undefined;
 let renderedTransaction:SearchState["transaction"]|undefined;
 let transactionSyncing=false;
@@ -442,7 +443,7 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
     return rect.width>0?priceTrackValue((clientX-rect.left)/rect.width,Number(max.range.max)):0;
   };
   sliders.addEventListener("pointerdown",event=>{
-    if(pointerId!==undefined||event.button!==0)return;
+    if(rankingBusy||pointerId!==undefined||event.button!==0)return;
     event.preventDefault();
     pointerId=event.pointerId;downX=event.clientX;
     const value=pointerPrice(event.clientX),low=Number(min.range.value),high=Number(max.range.value);
@@ -457,7 +458,7 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
     }
   });
   sliders.addEventListener("pointermove",event=>{
-    if(event.pointerId!==pointerId)return;
+    if(rankingBusy||event.pointerId!==pointerId)return;
     if(!activeThumb&&coincident&&Math.abs(event.clientX-downX)>2){
       activeThumb=event.clientX<downX?"minimum":"maximum";
       targetFor(activeThumb).range.focus({preventScroll:true});
@@ -473,6 +474,7 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
   for(const thumb of ["minimum","maximum"] as const){
     const input=targetFor(thumb).range;
     input.addEventListener("keydown",event=>{
+      if(rankingBusy)return;
       const change=event.shiftKey?10000:1000;
       const delta=event.key==="ArrowLeft"||event.key==="ArrowDown"?-change:event.key==="ArrowRight"||event.key==="ArrowUp"?change:0;
       if(delta){event.preventDefault();setActive(thumb,Number(input.value)+delta);}
@@ -480,7 +482,8 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
   }
   const status=element("p","helper","Leave a value blank for no limit. Applies to saved homes only.");status.setAttribute("role","status");
   const apply=element("button","property-group-button","Apply price range");apply.type="button";
-  const update=()=>{
+  let requestingSearch=false;
+  const update=(resetStatus=true)=>{
     const bounds=parsePriceBounds(min.input.value,max.input.value);
     const high=Math.max(ceiling,bounds?.minimum??0,bounds?.maximum??0);
     min.range.max=max.range.max=String(high);
@@ -495,24 +498,46 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
     upperLabel.textContent=money(high);
     apply.disabled=!bounds||rankingBusy||!connected||!current.workspace||
       (bounds.minimum===initial.minimum&&bounds.maximum===initial.maximum);
-    status.textContent=bounds?"Leave a value blank for no limit. Applies to saved homes only.":"Enter valid dollar amounts with minimum no greater than maximum.";
+    for(const control of [min.input,max.input,min.range,max.range])control.disabled=rankingBusy;
+    more.disabled=requestingSearch||rankingBusy||!connected||!current.workspace||!bounds||!samePriceBounds(bounds,initial);
+    if(resetStatus)status.textContent=bounds?"Leave a value blank for no limit. Applies to saved homes only.":"Enter valid dollar amounts with minimum no greater than maximum.";
   };
-  min.input.addEventListener("input",update);max.input.addEventListener("input",update);
+  min.input.addEventListener("input",()=>update());max.input.addEventListener("input",()=>update());
   min.range.addEventListener("input",()=>{min.input.value=String(Math.min(Number(min.range.value),Number(max.range.value)));update();});
   max.range.addEventListener("input",()=>{max.input.value=String(Math.max(Number(max.range.value),Number(min.range.value)));update();});
   apply.addEventListener("click",async()=>{
     const bounds=parsePriceBounds(min.input.value,max.input.value),workspace=ranking?.workspace;
     if(!bounds||!workspace||rankingBusy||!connected||workspace.sessionId!==current.workspace?.sessionId||ranking?.transactionIntent!=="buy")return;
-    rankingBusy=true;apply.disabled=true;status.textContent="Updating saved homes…";
+    rankingBusy=true;apply.textContent="Applying price range…";apply.setAttribute("aria-busy","true");
+    syncFavoriteControls();status.textContent="Saving range and re-ranking saved homes…";
     try{
-      const result=await app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",operations:[{type:"set-purchase-price-range",...bounds}]}});
-      const latest=(result as ToolResult).structuredContent;
-      if(result.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Range update failed");
+      const outcome=await persistPriceRange(workspace.sessionId,workspace.revision,bounds,
+        ()=>app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",operations:[{type:"set-purchase-price-range",...bounds}]}},{timeout:15000}),
+        ()=>app.callServerTool({name:"get_home_workspace",arguments:{sessionId:workspace.sessionId,presentation:"widget"}},{timeout:15000}));
+      if(ranking?.workspace?.sessionId!==workspace.sessionId)return;
       rankingBusy=false;
-      render(result as ToolResult);
-      document.querySelector<HTMLDetailsElement>(".price-range-panel")?.setAttribute("open","");
-    }catch{status.textContent="Could not save the range. Refresh saved results and retry.";apply.disabled=false;}
-    finally{rankingBusy=false;syncFavoriteControls();}
+      const latest=(outcome.result as ToolResult|undefined)?.structuredContent;
+      if(latest&&"kind" in latest&&latest.kind==="ranked-sourced-properties"&&latest.workspace&&latest.workspace.revision>=ranking.workspace.revision){
+        try{render(outcome.result as ToolResult);}
+        catch{status.textContent=outcome.saved?"Range saved, but display refresh failed. Refresh saved results.":"Display refresh failed. Refresh saved results.";return;}
+      }
+      const panel=document.querySelector<HTMLDetailsElement>(".price-range-panel");
+      if(panel){
+        panel.open=true;
+        if(!outcome.saved){
+          const inputs=panel.querySelectorAll<HTMLInputElement>(".price-range-inputs input");
+          if(inputs[0]&&inputs[1]){
+            inputs[0].value=bounds.minimum===null?"":String(bounds.minimum);
+            inputs[1].value=bounds.maximum===null?"":String(bounds.maximum);
+            inputs[0].dispatchEvent(new Event("input"));
+          }
+        }
+        const feedback=panel.querySelector<HTMLElement>("[role=status]");
+        if(feedback)feedback.textContent=outcome.message;
+      }
+    }finally{
+      rankingBusy=false;apply.textContent="Apply price range";apply.removeAttribute("aria-busy");syncFavoriteControls();
+    }
   });
   const more=element("button","secondary","Find more homes in saved range");more.type="button";
   more.addEventListener("click",async()=>{
@@ -520,15 +545,17 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
     if(!connected||rankingBusy||!workspace||workspace.sessionId!==current.workspace?.sessionId)return;
     const bounds=parsePriceBounds(min.input.value,max.input.value);
     if(!bounds||bounds.minimum!==initial.minimum||bounds.maximum!==initial.maximum){status.textContent="Apply your price range first, then find additional homes.";return;}
-    more.disabled=true;
+    requestingSearch=true;more.disabled=true;more.textContent="Requesting additional homes…";more.setAttribute("aria-busy","true");
+    status.textContent="Sending discovery request to ChatGPT…";
     try{
       const rangeText=(bounds.minimum===null?"no minimum":"minimum $"+bounds.minimum)+(bounds.maximum===null?", no maximum":", maximum $"+bounds.maximum);
       const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Find additional homes within my saved HomeLens purchase price range ("+rangeText+"), workspace "+workspace.sessionId+" revision "+workspace.revision+". Keep all existing properties, favorites, evidence and other criteria. Search only for additional candidates using normal bounded ChatGPT discovery; add them to this same workspace with refine_home_workspace ingest-discovery, never start a new workspace. Re-rank all saved properties under the active criteria. Do not open another widget."}]});
       if(sent.isError)throw new Error("Message not accepted");
-      status.textContent="Additional search requested. Refresh saved results when it completes.";
-    }catch{status.textContent="Could not request additional homes. Ask in chat to find more within the saved range.";more.disabled=false;}
+      status.textContent="Search requested in chat. Refresh saved results when discovery finishes.";
+    }catch{status.textContent="Could not request additional homes. Ask in chat to find more within the saved range.";}
+    finally{requestingSearch=false;more.textContent="Find more homes in saved range";more.removeAttribute("aria-busy");update(false);}
   });
-  body.append(row,sliders,endpoints,apply,more,status);panel.append(body);update();return panel;
+  body.append(row,sliders,endpoints,apply,more,status);panel.append(body);syncPriceControls=()=>{if(panel.isConnected)update(false);};update();return panel;
 }
 
 function visibleFavoriteIds():Set<string>{
@@ -543,6 +570,7 @@ function updateHeart(heart:HTMLButtonElement,selected:boolean):void{
 /** Update only the hearts and count in the browse view. No gallery teardown,
  * scroll reset, ranking computation or provider call for optimistic feedback. */
 function syncFavoriteControls():void{
+  syncPriceControls?.();
   const ids=visibleFavoriteIds();
   document.querySelectorAll<HTMLButtonElement>(".property-favorite-button").forEach(heart=>updateHeart(heart,ids.has(heart.dataset.favoriteId??"")));
   const filter=document.querySelector<HTMLButtonElement>(".favorites-filter");
@@ -1967,18 +1995,20 @@ async function refreshSavedResults(): Promise<void> {
   const button = $<HTMLButtonElement>("#refresh-results");
   const feedback = $<HTMLSpanElement>("#refresh-status");
   rankingBusy = true;
+  syncFavoriteControls();
   button.disabled = true;
   feedback.textContent = "Refreshing…";
   try {
     const result = await app.callServerTool({
       name: "get_home_workspace", arguments: { sessionId, presentation:"widget" }
-    });
+    },{timeout:15000});
     const latest = (result as ToolResult).structuredContent;
     if (result.isError || !latest || !("kind" in latest) ||
         latest.kind !== "ranked-sourced-properties" || latest.workspace?.sessionId !== sessionId ||
         ranking?.workspace?.sessionId !== sessionId) throw new Error("Unexpected workspace response");
     favoriteFeedback="";
     if (latest.workspace.revision > ranking.workspace.revision) {
+      rankingBusy=false;
       render(result as ToolResult);
       feedback.textContent = "Results updated.";
     } else feedback.textContent = "Up to date.";
@@ -2209,6 +2239,7 @@ $<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadS
 app.ontoolresult = value => {
   const result=value as ToolResult, data=result.structuredContent;
   if(data&&"kind" in data&&data.kind==="favorite-mutation-receipt")return;
+  if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
     pendingBootstrap=data;
     if(connected)void loadSavedWidget();

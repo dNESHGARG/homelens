@@ -21,3 +21,18 @@ test("dual thumb track selects the closest bound, can separate overlapping handl
   assert.equal(priceTrackValue(1,2023200),2023200);
   assert.equal(priceTrackValue(0.5,2000000),1000000);
 });
+
+test("price save recovers a committed revision after response loss, without replaying",async()=>{
+  const {persistPriceRange}=await import("../clients/chatgpt/price-range.ts");
+  const session="s",bounds={minimum:522000,maximum:2750000};
+  const snapshot={structuredContent:{kind:"ranked-sourced-properties",workspace:{sessionId:session,revision:2},transactionIntent:"buy",criteria:[
+    {field:"askingPrice",importance:"must",comparison:"at-least",threshold:522000},
+    {field:"askingPrice",importance:"must",comparison:"at-most",threshold:2750000}]}};
+  let writes=0,reads=0;
+  const recovered=await persistPriceRange(session,1,bounds,async()=>{writes++;throw Error("timeout");},async()=>{reads++;return snapshot;});
+  assert.equal(recovered.saved,true);assert.equal(writes,1);assert.equal(reads,1);
+  const conflict=await persistPriceRange(session,1,{...bounds,maximum:3000000},async()=>({isError:true,structuredContent:{kind:"workspace-operation-error",code:"STALE_WORKSPACE_REVISION"}}),async()=>snapshot);
+  assert.equal(conflict.saved,false);assert.equal(conflict.result,snapshot);assert.match(conflict.message,/changed/);
+  const invalid=await persistPriceRange(session,2,bounds,async()=>snapshot,async()=>snapshot);
+  assert.equal(invalid.saved,false);
+});

@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.78");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.79");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -708,7 +708,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.78 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.79 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -843,5 +843,26 @@ test("place-reference distance and regional support use known localities, not th
   const debug=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1});
   assert.deepEqual(debug.archive[0].arguments,input);
   assert.equal(debug.lineage.received,debug.lineage.presentationPreserved);
+ }finally{await client.close();await server.close();}
+});
+
+test("widget range mutation round trip preserves eight saved homes and returns new bounds",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"range-widget",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const start=await call("submit_discovered_homes",{criteria:[criteria[0],{id:"price",field:"askingPrice",comparison:"at-most",threshold:2500000,userText:"Up to $2.5 million",target:"Up to $2.5 million",importance:"must"}],reviewedAt:time,transactionIntent:"buy",listings:Array.from({length:8},(_,i)=>({...listing,address:(i+100)+" Synthetic Rd",source:{...source,url:"https://example.org/range-"+i}}))});
+  const sessionId=start.workspace.sessionId;
+  const args={sessionId,expectedRevision:start.workspace.revision,presentation:"widget",operations:[{type:"set-purchase-price-range",minimum:522000,maximum:2750000}]};
+  const next=await call("refine_home_workspace",args);
+  assert.equal(next.workspace.revision,start.workspace.revision+1);
+  assert.equal(next.properties.length,8);
+  const {priceBounds}=await import("../clients/chatgpt/price-range.ts");
+  assert.deepEqual(priceBounds(next.criteria),{minimum:522000,maximum:2750000});
+  const stale=await client.callTool({name:"refine_home_workspace",arguments:args});
+  assert.equal(stale.structuredContent.code,"STALE_WORKSPACE_REVISION");
+  const refreshed=await call("get_home_workspace",{sessionId,presentation:"widget"});
+  assert.deepEqual(refreshed,next);
  }finally{await client.close();await server.close();}
 });

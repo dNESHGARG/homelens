@@ -819,3 +819,12 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .price-range-endpoints{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:-10px}
 .price-range-body .property-group-button{justify-self:stretch;min-height:var(--control-compact-height)}
 .price-range-body .helper{margin:0}
+
+/* Keep the same control footprint while an explicit workspace operation runs. */
+.price-range-body button[aria-busy=true]::before{
+  content:"";display:inline-block;width:14px;height:14px;flex:none;
+  border:2px solid currentColor;border-right-color:transparent;border-radius:50%;
+  margin-inline-end:8px;animation:price-range-progress .8s linear infinite;
+}
+@keyframes price-range-progress{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.price-range-body button[aria-busy=true]::before{animation:none}}
