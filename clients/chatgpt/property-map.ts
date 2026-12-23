@@ -1,5 +1,5 @@
 import {USGS_MAP_ORIGIN,mapPointValid,type MapPoint} from "../../packages/application/src/map-results.ts";
-export type MapMarker=MapPoint&{id:string;label:string;address:string};
+export type MapMarker=MapPoint&{id:string;label:string;address:string;pinLabel?:string;facts?:string;photo?:{url:string;attribution:string;sourceUrl:string}};
 export interface TileProvider{url(zoom:number,x:number,y:number):string;attribution:string}
 export const usgsTopo:TileProvider={
   url:(z,x,y)=>USGS_MAP_ORIGIN+"/arcgis/rest/services/USGSTopo/MapServer/tile/"+z+"/"+y+"/"+x,
@@ -33,14 +33,18 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
   const controls=node("div","real-map-controls"),legend=node("div","real-map-legend");
   const attribution=node("p","real-map-attribution",provider.attribution);
   const selectionHost=node("div","real-map-selection");selectionHost.hidden=true;
-  viewport.append(tileLayer,pins,controls);host.append(viewport,status,attribution,selectionHost,legend);
+  const surface=node("div","real-map-surface");
+  legend.setAttribute("aria-label","Mapped property previews");
+  viewport.tabIndex=0;
+  viewport.append(tileLayer,pins,controls);surface.append(viewport,legend);
+  host.append(surface,status,attribution,selectionHost);
   let markers:MapMarker[]=[],selected:string|undefined,view={x:.5,y:.5,zoom:minZoom},active=false,epoch=0;
   const width=()=>Math.max(1,viewport.clientWidth||320),height=()=>Math.max(1,viewport.clientHeight||280);
   const btn=(label:string,aria:string,action:()=>void)=>{const b=node("button","real-map-action",label);b.type="button";b.setAttribute("aria-label",aria);b.addEventListener("click",action);return b;};
   function draw(){
     if(!active||!host.isConnected)return;
     viewport.hidden=!markers.length;
-    tileLayer.replaceChildren();pins.replaceChildren();legend.replaceChildren();
+    tileLayer.replaceChildren();pins.replaceChildren();
     if(!markers.length){status.textContent="No property-level locations available yet.";return;}
     const w=width(),h=height(),world=TILE*2**view.zoom,run=++epoch;
     status.textContent=markers.length+" mapped · listing-reported or address estimates, not verified boundaries.";
@@ -52,35 +56,120 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
     }
     for(const m of markers){
       const p=project(m),x=(p.x-view.x)*world+w/2,y=(p.y-view.y)*world+h/2;
-      const select=()=>{selected=m.id;draw();onSelect(m.id);};
+      const select=()=>selectMarker(m.id,false,true);
       const text=m.label+(m.kind==="address-estimate"?" · approx.":"");
       if(x>=0&&x<=w&&y>=0&&y<=h){
-        const pin=btn(m.label,m.address+" · "+text,select);pin.className="real-map-marker"+(selected===m.id?" selected":"");
+        const pin=btn(m.pinLabel??m.label,m.address+" · "+text,select);pin.className="real-map-marker"+(selected===m.id?" selected":"");
         pin.style.left=x+"px";pin.style.top=y+"px";pin.title=m.address+" · "+m.publisher;pin.setAttribute("aria-pressed",String(selected===m.id));
         pins.append(pin);
       }
-      const list=btn(m.address+" · "+text,"Show card for "+m.address,()=>{selected=m.id;const p=project(m);view={...p,zoom:view.zoom};draw();onSelect(m.id);});
-      list.classList.add("real-map-property");list.setAttribute("aria-pressed",String(selected===m.id));legend.append(list);
     }
   }
+  let scrollTimer:ReturnType<typeof setTimeout>|undefined;
+  const cards=new Map<string,HTMLButtonElement>();
+  let scrollTarget:string|undefined;
+  function syncRail(id?:string,scroll=false){
+    for(const [key,card] of cards)card.setAttribute("aria-pressed",String(key===id));
+    const card=id&&cards.get(id);
+    if(scroll&&card){
+      scrollTarget=id;
+      if(scrollTimer)clearTimeout(scrollTimer);
+      scrollTimer=setTimeout(()=>{scrollTarget=undefined;},200);
+      legend.scrollTo({left:card.offsetLeft+card.offsetWidth/2-legend.clientWidth/2,behavior:"auto"});
+    }
+  }
+  function selectMarker(id:string,center:boolean,scroll:boolean){
+    const marker=markers.find(m=>m.id===id);if(!marker)return;
+    selected=id;
+    if(center)view={...project(marker),zoom:view.zoom};
+    syncRail(id,scroll);draw();onSelect(id);
+  }
+  function renderRail(){
+    legend.replaceChildren();cards.clear();
+    for(const marker of markers){
+      const card=btn("","Show "+marker.address,()=>selectMarker(marker.id,true,true));
+      card.className="real-map-property";
+      if(marker.photo){
+        const img=node("img","real-map-thumb");img.alt="";img.loading="lazy";img.decoding="async";
+        img.referrerPolicy="no-referrer";img.title="Photo: "+marker.photo.attribution;
+        img.addEventListener("error",()=>img.remove());img.src=marker.photo.url;card.append(img);
+      }
+      const body=node("span","real-map-property-body");
+      body.append(node("strong","real-map-property-price",marker.label),node("span","real-map-property-address",marker.address));
+      if(marker.facts)body.append(node("span","real-map-property-facts",marker.facts));
+      if(marker.kind==="address-estimate")body.append(node("span","real-map-property-facts","Approximate location"));
+      if(marker.photo)body.append(node("span","real-map-property-facts","Photo: "+marker.photo.attribution));
+      card.append(body);cards.set(marker.id,card);legend.append(card);
+    }
+    legend.hidden=!markers.length;
+    syncRail(selected,true);
+  }
+  legend.addEventListener("scroll",()=>{
+    if(scrollTimer)clearTimeout(scrollTimer);
+    scrollTimer=setTimeout(()=>{
+      if(!active||!legend.clientWidth)return;
+      const mid=legend.scrollLeft+legend.clientWidth/2;
+      const nearest=[...cards].sort((a,b)=>Math.abs(a[1].offsetLeft+a[1].offsetWidth/2-mid)-Math.abs(b[1].offsetLeft+b[1].offsetWidth/2-mid))[0];
+      if(scrollTarget){scrollTarget=undefined;return;}
+      if(nearest&&nearest[0]!==selected)selectMarker(nearest[0],true,false);
+    },130);
+  });
+  legend.addEventListener("pointerdown",()=>{scrollTarget=undefined;});
+  legend.addEventListener("wheel",()=>{scrollTarget=undefined;},{passive:true});
   const pan=(dx:number,dy:number)=>{const world=TILE*2**view.zoom;view={...view,x:Math.max(0,Math.min(1,view.x+dx/world)),y:Math.max(0,Math.min(1,view.y+dy/world))};draw();};
   const zoom=(delta:number)=>{view.zoom=Math.min(maxZoom,Math.max(minZoom,view.zoom+delta));draw();};
-  controls.append(btn("+","Zoom in",()=>zoom(1)),btn("−","Zoom out",()=>zoom(-1)),btn("←","Pan west",()=>pan(-100,0)),btn("→","Pan east",()=>pan(100,0)),btn("↑","Pan north",()=>pan(0,-100)),btn("↓","Pan south",()=>pan(0,100)),btn("Reset view","Fit all properties",()=>{view=fitMap(markers,width(),height());draw();}));
+  controls.append(btn("+","Zoom in",()=>zoom(1)),btn("−","Zoom out",()=>zoom(-1)),btn("Fit all","Fit all properties",()=>{view=fitMap(markers,width(),height());draw();}));
   const expand=btn("Expand map","Expand map",()=>{const expanded=viewport.classList.toggle("expanded");expand.textContent=expanded?"Reduce map":"Expand map";expand.setAttribute("aria-label",expand.textContent);expand.setAttribute("aria-pressed",String(expanded));draw();});expand.setAttribute("aria-pressed","false");controls.append(expand);
-  let drag:{x:number;y:number}|undefined;
-  viewport.addEventListener("pointerdown",e=>{if(e.target instanceof HTMLElement&&e.target.closest("button"))return;drag={x:e.clientX,y:e.clientY};viewport.setPointerCapture(e.pointerId);});
-  viewport.addEventListener("pointerup",e=>{if(!drag)return;const start=drag;drag=undefined;pan(start.x-e.clientX,start.y-e.clientY);});
-  viewport.addEventListener("pointercancel",()=>{drag=undefined;});
+  viewport.addEventListener("keydown",e=>{
+    if(e.target!==viewport)return;
+    const keys:Record<string,()=>void>={ArrowLeft:()=>pan(-100,0),ArrowRight:()=>pan(100,0),ArrowUp:()=>pan(0,-100),ArrowDown:()=>pan(0,100),"+":()=>zoom(1),"-":()=>zoom(-1),Home:()=>{view=fitMap(markers,width(),height());draw();}};
+    const action=keys[e.key];if(action){e.preventDefault();action();}
+  });
+  const pointers=new Map<number,{x:number;y:number}>();
+  let gesture:{center:{x:number;y:number};distance:number}|undefined;
+  const measure=()=>{
+    const [a,b]=[...pointers.values()];
+    return b?{center:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:a?{center:a,distance:1}:undefined;
+  };
+  viewport.addEventListener("pointerdown",e=>{
+    if(e.target instanceof HTMLElement&&e.target.closest("button"))return;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});viewport.setPointerCapture(e.pointerId);
+    gesture=measure();
+  });
+  viewport.addEventListener("pointermove",e=>{
+    if(!pointers.has(e.pointerId)||!gesture)return;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const next=measure();if(!next)return;
+    const dx=next.center.x-gesture.center.x,dy=next.center.y-gesture.center.y;
+    const scale=pointers.size>1?next.distance/gesture.distance:1;
+    const transform="translate("+dx+"px,"+dy+"px) scale("+scale+")";
+    tileLayer.style.transform=transform;pins.style.transform=transform;
+  });
+  function endGesture(e:PointerEvent,cancelled=false){
+    if(!pointers.has(e.pointerId))return;
+    const last=measure(),start=gesture;
+    pointers.delete(e.pointerId);
+    tileLayer.style.transform="";pins.style.transform="";
+    if(!cancelled&&last&&start){
+      const world=TILE*2**view.zoom;
+      view={x:Math.max(0,Math.min(1,view.x+(start.center.x-last.center.x)/world)),y:Math.max(0,Math.min(1,view.y+(start.center.y-last.center.y)/world)),zoom:Math.max(minZoom,Math.min(maxZoom,view.zoom+Math.round(Math.log2(last.distance/start.distance))))};
+      draw();
+    }
+    gesture=measure();
+  }
+  viewport.addEventListener("pointerup",e=>endGesture(e));
+  viewport.addEventListener("pointercancel",e=>endGesture(e,true));
+  viewport.addEventListener("wheel",e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(e.deltaY<0?1:-1);}},{passive:false});
   return {
     selectionHost,
     resetView(){view=fitMap(markers,width(),height());draw();},
     update(items:readonly MapMarker[],focus?:string){
-      markers=items.filter(mapPointValid);selected=focus;
+      markers=items.filter(mapPointValid);selected=markers.some(m=>m.id===focus)?focus:undefined;if(active)renderRail();
       const point=markers.find(p=>p.id===focus);
       view=point?{...project(point),zoom:15}:fitMap(markers,width(),height());
       draw();
     },
-    show(){active=true;draw();},
-    hide(){active=false;epoch++;tileLayer.replaceChildren();}
+    show(){active=true;renderRail();draw();},
+    hide(){active=false;epoch++;tileLayer.replaceChildren();legend.replaceChildren();cards.clear();scrollTarget=undefined;if(scrollTimer)clearTimeout(scrollTimer);}
   };
 }

@@ -215,3 +215,13 @@ card together with publisher and reported status on the card, without
 privileging a publisher in multi-source cards. Link additional status
 evidence separately; never invent a listing URL or treat a claim source
 as a saved listing. Navigation does not trigger research.
+
+### Map-first exploration (HL-038 / #83)
+Keep the map and property-preview rail in one surface. The rail shows the
+price, address, available facts and authorized thumbnail only; selecting a
+pin selects its preview, and moving the rail to a different preview centers
+the corresponding pin. Provide direct gesture panning and pinch zoom, compact
+zoom and expand controls, a fit-all action, and equivalent keyboard controls.
+Use the already filtered saved inventory, no new discovery or geocoding on
+navigation. Retain inline single-property map closure and external address
+links. Missing/unverified locations and unauthorized images are never invented.

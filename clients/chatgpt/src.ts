@@ -1732,19 +1732,18 @@ function renderRanking(): void {
     selectedMapId=id;external.hidden=!mapRecords.has(id);externalStatus.hidden=true;
     cardLocations.forEach((location,key)=>location.card.classList.toggle("map-selected",key===id));
     const result=visibleResults.find(r=>identity(r)===id);
-    const card=cardLocations.get(id)?.card;
     const property=mapRecords.get(id);
     if(!result||!property)return;
     const preview=map.selectionHost;
     if(inlineMapId){preview.hidden=true;return;}
-    const price=card?.querySelector(".property-price")?.textContent;
-    const facts=card?.querySelector(".consumer-facts")?.textContent;
-    const title=element("strong","map-preview-address",result.decision.property.address);
-    const place=[property.city,property.state].filter(Boolean).join(", ");
-    const link=element("button","secondary","View listing");link.type="button";
-    const feedback=element("p","helper");
-    link.addEventListener("click",async()=>{try{const response=await app.openLink({url:result.source.url});if(response.isError)throw Error("Link unavailable");}catch{feedback.textContent=result.source.url;}});
-    preview.replaceChildren(title,...(place?[element("p","helper",place)]:[]),...(price?[element("strong","map-preview-price",price)]:[]),...(facts?[element("p","",facts)]:[]),link,feedback);
+    const link=element("button","secondary","View property details");link.type="button";
+    link.addEventListener("click",()=>{
+      const location=cardLocations.get(id);if(!location)return;
+      location.scroller.scrollTo({left:location.card.offsetLeft-location.scroller.offsetLeft,behavior:"auto"});
+      location.card.scrollIntoView({block:"nearest",inline:"nearest"});
+    });
+    link.setAttribute("aria-label","View details for "+result.decision.property.address);
+    preview.replaceChildren(link);
     preview.hidden=false;
   }
   const map=renderPropertyMap(mapHost,usgsTopo,selectMap);
@@ -1752,7 +1751,10 @@ function renderRanking(): void {
     const markers:MapMarker[]=visibleResults.flatMap(r=>{
       const id=identity(r),location=known.get(id);
       if(inlineMapId&&id!==inlineMapId)return [];
-      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Home"}]:[];
+      const property=mapRecords.get(id);
+      const facts=cardLocations.get(id)?.card.querySelector(".consumer-facts")?.textContent??undefined;
+      const photo=property?.photo?.displayAuthorized===true?property.photo:undefined;
+      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:r.askingPrice?.status==="resolved"?new Intl.NumberFormat("en-US",{style:"currency",currency:r.askingPrice.currency!,notation:"compact",maximumFractionDigits:1}).format(r.askingPrice.amount!):"Home",facts,photo}]:[];
     });
     mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
     map.update(markers,focus);

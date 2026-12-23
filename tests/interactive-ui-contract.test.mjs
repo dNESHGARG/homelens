@@ -192,7 +192,7 @@ test("card map nests inside its own property and inventory markers have a visibl
   assert.match(src,/open\?"Close map":"Show on map"/);
   assert.match(src,/mapDock\.append\(geography\)/);
   assert.match(src,/renderPropertyMap\(mapHost,usgsTopo,selectMap\)/);
-  assert.match(src,/preview\.replaceChildren\(title/);
+  assert.match(src,/preview\.replaceChildren\(link\)/);
   assert.match(src,/preview\.hidden=false/);
   assert.doesNotMatch(src,/geography\.scrollIntoView/);
 });

@@ -380,3 +380,6 @@ Owner requested tapping status/publisher ("For sale · Redfin") to open the list
 
 ### 0.2.84 equal-access listing sources (PR #90)
 Show property status independently from publisher, and every distinct saved member listing directly beneath it as an equally styled clickable source with its reported status. Additional status evidence links are labeled separately rather than pretending to be listing records. Single-listing cards retain View listing; multi-listing cards offer the source choices without a default publisher. Existing saved identity and ranking unchanged; no new research, external provider invocation, merge or deploy.
+
+### 0.2.85 map-first explorer (HL-038 / #83)
+PR #90 merged into develop at 0.2.84 with owner authorization. Follow-up: a unified map surface with horizontal property previews showing saved prices, facts and authorized thumbnails only; marker/rail selection synchronizes exact canonical IDs, and rail scrolling centers a selected pin. Fit/zoom/expand controls replace directional button clutter; direct gestures and keyboard equivalents retained. Inline map remains single-property, closes in-card. No new property search or provider routing; actual photo and tile loading and host touch behavior require live validation. Separate PR, no automatic merge/deploy.
