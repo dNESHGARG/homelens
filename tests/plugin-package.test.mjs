@@ -140,3 +140,13 @@ test("optional supplier selection remains separate, provider-neutral and native-
   assert.match(contract,/SOURCE SELECTION \(OPTIONAL SUPPLIERS\)/);
   assert.match(supplier,/does not grant|does not require|does not.*enumerates/i);
 });
+
+test("all discovery contracts forbid HomeLens-initiated connected property app calls",()=>{
+  const paths=["skills/home-search/SKILL.md","skills/home-search/references/discovery-contract.md","skills/home-search/references/research-discovery-contract.md","skills/home-search/references/search-contract.md","skills/supplier-selection/SKILL.md"];
+  for(const path of paths){
+    const instructions=readFileSync(file(path),"utf8");
+    assert.match(instructions,/never invoke connected third-party property apps on behalf of HomeLens/i,path);
+    assert.match(instructions,/user[s]? must independently (?:select\/)?invoke/i,path);
+    assert.match(instructions,/permitted/i,path);
+  }
+});

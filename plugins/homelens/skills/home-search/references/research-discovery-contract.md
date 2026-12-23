@@ -1,3 +1,5 @@
+USER-INVOKED SUPPLIERS: Never invoke connected third-party property apps on behalf of HomeLens, including in comprehensive research. The user must independently invoke them. Reuse only permitted attributable results already present in the conversation; native discovery remains the standalone route. No repeated supplier search or private tool data.
+
 RESEARCH RESPONSE CONTRACT: Read this contract only for explicit comprehensive HomeLens research. For an initial or explicitly separate research search, set discoveryMode="research" and presentation="consumer" on submit_discovered_homes. This returns the complete canonical text and revision-bound report receipt, counts and propertyIndex (canonical property IDs, addresses and status). All source observations and full decisions remain saved; use get_home_workspace or get_home_input_debug only for a focused detail/audit that actually requires them. Do not fetch the full workspace merely to reproduce the initial answer. Use a propertyIndex ID when the user explicitly favorites that property. Honor the exact report/export contract below.
 
 # HomeLens research discovery (comprehensive, opt-in)

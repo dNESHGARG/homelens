@@ -475,3 +475,6 @@ A missing favorite receipt is not proof of failed mutation. Reconcile once from 
 
 ### Cumulative property discovery and source links (0.2.81)
 Use native discovery plus each suitable authorized exposed property supplier by default, one bounded batch per route, source restrictions honored. Retain all relevant transferable source records, deduplicate cards rather than discarding evidence, make member listing links visible and keep separate statuses. Compatible multi-source provisional cards require a known single-home anchor and consistent active listing totals; no synthetic cross-source price or criterion claims. Preserve favorites across unambiguous retained-source card-ID migration, not ambiguous splits. Native search is the fallback if no connected suppliers are accessible.
+
+### User-invoked supplier boundary (0.2.82)
+For the interview project, HomeLens never directly or indirectly invokes connected third-party real-estate apps. Users invoke them independently and can then use HomeLens to consolidate their permitted listing facts with native discovery. All received data receives identical filtering and synthesis; deduplicate property cards, preserve data, provenance, conflicts, and links. Native discovery remains functional without connected apps. This supersedes the autonomous multi-route default proposed in 0.2.81.
