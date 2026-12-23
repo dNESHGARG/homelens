@@ -1013,7 +1013,7 @@ function renderRanking(): void {
     }
     const schools=renderPropertySchools(ranking.schoolResearch,identity(result));
     if(schools){
-      if(ranking.workspace&&ranking.schoolResearch?.onDemand?.some(t=>t.propertyId===identity(result))){
+      if(ranking.workspace&&(ranking.schoolResearch?.individual??ranking.schoolResearch?.onDemand)?.some(t=>t.propertyId===identity(result))){
         schools.append(makeSchoolAction(identity(result)));
       }
       content.append(schools);
@@ -1663,7 +1663,8 @@ function renderRanking(): void {
   }
   function makeSchoolAction(propertyId?:string){
     const group=element("div","school-batch-controls");
-    const button=element("button","secondary",propertyId?"Explore nearby schools":"Check schools for more saved homes");
+    const retry=propertyId&&ranking?.schoolResearch?.individual?.find(t=>t.propertyId===propertyId)?.retryLevels?.length;
+    const button=element("button","secondary",propertyId?(retry?"Retry nearby schools":"Explore nearby schools"):"Check schools for more saved homes");
     button.type="button";button.dataset.schoolAction=propertyId??"batch";
     const feedback=element("p","helper",propertyId?"":"Checks the next "+Math.min(ranking?.schoolResearch?.batchLimit??5,ranking?.schoolResearch?.onDemand?.length??0)+" eligible saved homes.");
     feedback.setAttribute("role","status");

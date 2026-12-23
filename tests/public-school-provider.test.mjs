@@ -93,3 +93,39 @@ test("school lookup is opt-in without a school criterion; targeted lookup checks
   assert.deepEqual(next.criteria,s.criteria);
  }finally{await client.close();await server.close();}
 });
+
+test("ZIP-only comma suffix does not drop city or state in exact Census query",async()=>{
+ const calls=[];const provider=createPublicSchoolProvider(async url=>{calls.push(new URL(url));return json(calls.length===1?census:{features:[feature("near")]});},()=>time);
+ const r=await provider({...task,streetAddress:"100 Fixture Rd, 94520",address:"100 Fixture Rd, 94520, Concord, CA"});
+ assert.equal(calls[0].searchParams.get("address"),"100 Fixture Rd, Concord, CA 94520");
+ assert.equal(r.outcome,"found");
+ assert.equal((await createPublicSchoolProvider(async()=>json(census),()=>time)({...task,streetAddress:"100 Fixture Rd, 99999"})).outcome,"distance-unavailable");
+});
+test("individual school research includes alternatives and sold homes without broadening automatic/bulk work; one explicit retry",async()=>{
+ const calls=[];
+ const service=createSchoolEnrichment(async t=>{calls.push(t);return {propertyId:t.propertyId,outcome:"distance-unavailable",schools:[],checkedAt:time};},50,()=>time);
+ const server=createHomeLensServer(service),client=new Client({name:"school-explicit-card",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+ try{
+  const alternative=listing(1);alternative.facts.find(f=>f.label==="Beds").value=2;
+  const historical=listing(2);historical.facts.find(f=>f.label==="Status").value="Sold";
+  const initial=await call("submit_discovered_homes",{criteria:[must],listings:[listing(0),alternative,historical],reviewedAt:time});
+  assert.equal(calls.length,0);
+  assert.equal(initial.schoolResearch.onDemand.length,1);
+  assert.equal(initial.schoolResearch.individual.length,3);
+  const target=initial.schoolResearch.individual.find(t=>t.address.startsWith("101 "));
+  const args={sessionId:initial.workspace.sessionId,propertyId:target.propertyId,presentation:"widget"};
+  const failed=await call("check_nearby_schools",{...args,expectedRevision:1});
+  assert.equal(calls.length,1);
+  assert.deepEqual(failed.schoolResearch.individual.find(t=>t.propertyId===target.propertyId).retryLevels,["elementary","middle","high"]);
+  assert.equal(failed.schoolResearch.onDemand.length,1);
+  const retried=await call("check_nearby_schools",{...args,expectedRevision:2});
+  assert.equal(calls.length,2);assert.equal(retried.schoolResearch.entries.length,2);
+  assert.ok(!retried.schoolResearch.individual.some(t=>t.propertyId===target.propertyId));
+  const unchanged=await call("check_nearby_schools",{...args,expectedRevision:3});
+  assert.equal(calls.length,2);assert.equal(unchanged.workspace.revision,3);
+  assert.deepEqual(unchanged.properties,initial.properties);
+  assert.deepEqual(unchanged.criteria,initial.criteria);
+ }finally{await client.close();await server.close();}
+});

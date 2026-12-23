@@ -220,7 +220,8 @@ test("transaction switch preserves the acknowledged gallery instead of rendering
 });
 
 test("explicit property and batch school controls use the compact widget receipt and saved identity",()=>{
-  assert.match(src,/schoolResearch\?\.onDemand\?\.some\(t=>t.propertyId===identity\(result\)\)/);
+  assert.match(src,/schoolResearch\?\.individual\?\?ranking.schoolResearch\?\.onDemand\)\?\.some\(t=>t.propertyId===identity\(result\)\)/);
+  assert.match(src,/Retry nearby schools/);
   assert.match(src,/schools.append\(makeSchoolAction\(identity\(result\)\)\)/);
   assert.match(src,/presentation:"widget",\.\.\.\(propertyId\?\{propertyId\}:\{\}\)/);
   assert.match(src,/filterBar.append\(schoolPanel\)/);

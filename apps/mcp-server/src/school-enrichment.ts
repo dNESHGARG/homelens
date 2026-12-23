@@ -8,7 +8,7 @@ export function createSchoolEnrichment(provider:SchoolProvider,limit=50,clock=()
   const running=new Map<string,Promise<Workspace>>();
   async function run(snapshot:Workspace,mode:"automatic"|"requested",propertyId?:string){
     const {workspace,schoolResearch}=snapshot.structuredContent;
-    const tasks=mode==="automatic"?schoolResearch.automatic:propertyId?schoolResearch.onDemand.filter(t=>t.propertyId===propertyId):schoolResearch.onDemand.slice(0,schoolResearch.batchLimit);
+    const tasks=mode==="automatic"?schoolResearch.automatic:propertyId?schoolResearch.individual.filter(t=>t.propertyId===propertyId):schoolResearch.onDemand.slice(0,schoolResearch.batchLimit);
     if(propertyId&&!schoolResearch.listingSchools.some(t=>t.propertyId===propertyId))throw new Error("SCHOOL_RESEARCH_SCOPE: property is not eligible in the saved workspace.");
     if(propertyId&&!tasks.length)return snapshot;
     if(!tasks.length)return snapshot;

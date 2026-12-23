@@ -347,3 +347,12 @@ count and aggregate perf log. No PR merge without owner approval; #87 remains
 open as requested.
 Projected school task targets retain IDs, address and grade groups in compact
 mode; source evidence remains accessible in the full workspace and report.
+
+### 0.2.76 school acceptance follow-up (PR #90)
+Owner host screenshot from 0.2.74 showed an unavailable distance and missing
+card actions. Individual tasks now cover otherwise excluded saved addresses;
+bulk/automatic remain prioritized, and one explicit retry is available for
+distance/source failures. Census address assembly preserves locality and ZIP
+with exact-match validation (also shared by map). Parenthesized K–8 grade
+span classification corrected. Synthetic provider and MCP regressions added;
+live provider/host retest remains pending. No new discovery or paid API calls.

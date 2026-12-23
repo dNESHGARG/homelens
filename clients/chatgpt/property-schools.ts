@@ -59,7 +59,7 @@ export function renderPropertySchools(plan:SchoolResearchPlan|undefined,id:strin
     info.append(el("strong","",h.name),el("span","card-school-meta",[labels[h.level],h.grades?"Grades "+h.grades:"",h.qualification,h.distance].filter(Boolean).join(" · ")));
     row.append(rating,info);section.append(row);
   }
-  if(!data.highlights.length)section.append(el("p","card-school-meta","No unambiguous rated school to highlight."));
+  if(!data.highlights.length)section.append(el("p","card-school-meta","No confirmed school rating available."));
   const details=el("details","card-school-details");
   details.append(el("summary","","K–12 schools & sources"));
   details.append(el("p","helper","Nearby lookup within "+plan.radiusMiles+" miles. Nearby does not establish enrollment or assignment."));

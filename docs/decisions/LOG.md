@@ -444,3 +444,16 @@ on-demand research remains available. Do not mislabel a session write as
 read-only to bypass host consent. Aggregate JSON byte counts are not tokens
 or end-to-end timing. Keep experimental PR #87 open and unmerged; validate
 the new bounded instructions in the real host before claiming latency gains.
+
+### Explicit card school scope and failed lookup retry (0.2.76, PR #90)
+Host acceptance screenshot shows a distance-unavailable result and absent
+school actions on non-shortlisted cards. Separate card-specific eligibility
+from automatic and bulk priority: any saved property with a reported street,
+city and state can request outstanding grades explicitly (including alternatives
+and historical entries, without changing market status). A failed distance or
+source lookup allows one targeted retry per grade; never automatically requeue
+failures or repeat completed outcomes. Keep exact source evidence and revision
+guards. Census query now assembles street, city, state and reported ZIP rather
+than submitting a comma-suffixed street alone; retain strict exact-match
+validation. Parenthesized grade spans support K–8 coverage across both levels.
+No new providers, external search sweeps, or ratings invented.

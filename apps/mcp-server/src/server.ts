@@ -246,7 +246,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   server.registerTool("check_nearby_schools",{
     title:"Check nearby schools for the next saved properties",
-    description:"Explicit user-requested school lookup only, even without a saved school criterion. Optional propertyId selects a single eligible saved property; otherwise check the next bounded batch. No new property search; reuse completed outcomes and skip well-rated grade groups. Never call during inspection, export, criteria-only edits or offline replay. Use presentation=widget only from the widget.",
+    description:"Explicit user-requested school lookup only, even without a saved school criterion. Optional propertyId selects any saved property with an address and outstanding grades, including alternatives and historical listings, or one explicit retry for an unavailable lookup; otherwise check the next bounded promising-home batch. No new property search; reuse completed outcomes and skip well-rated grade groups. Never call during inspection, export, criteria-only edits or offline replay. Use presentation=widget only from the widget.",
     inputSchema:comparisonInputSchema.extend({propertyId:z.string().min(1).max(300).optional(),presentation:z.literal("widget").optional()}).strict(),
     annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true}
   },async input=>{

@@ -216,3 +216,9 @@ test("compact Schools observations retain individually linked ratings and skip o
  assert.match(report.markdown,/Ortega Elementary · Assigned \(reported\) · 8\/10 · 0.3 mi \(reported\)/);
  assert.deepEqual((await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1})).archive[0].arguments,input);
 }));
+
+test("school name with parenthesized K–8 covers elementary and middle despite a middle-school label",async()=>withClient(async(call)=>{
+ const s=await call("submit_discovered_homes",{criteria:[must,schoolCriterion],listings:[make(0,[{label:"Assigned middle school",value:"Fixture Charter (K–8)"},{label:"School rating",value:"6/10"}])],reviewedAt:time});
+ const school=s.schoolResearch.listingSchools[0].schools[0];
+ assert.deepEqual(school.levels,["elementary","middle"]);assert.equal(school.grades,"K–8");assert.equal(school.rating,6);
+}));

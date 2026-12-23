@@ -182,3 +182,12 @@ targeted research available from saved cards or conversational requests.
 Prefer the attached exact report resource over fetching duplicate results.
 Host consent remains applicable to state-changing operations; batch initial
 save into one call. The user can decline without a claimed successful save.
+
+### School card scope and failed lookup feedback (0.2.76)
+Individual Explore nearby schools is not restricted to recommended homes:
+alternatives, uncertain availability and historical cards with an address
+can request missing grades explicitly. Automatic and bulk research remain
+bounded to promising active homes. Failed address/provider lookups retain
+their evidence and expose Retry nearby schools once, without repeating bulk
+work; completed results are reused. A missing distance is not proof that a
+school does not exist. No school score is invented from proximity.
