@@ -36,6 +36,17 @@ const listingSchema=z.object({
   photo:suppliedSourcePropertySchema.shape.photo,
   coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().optional()
 }).strict();
+export const propertyResearchSchema=z.object({
+  type:z.literal("attach-property-research"),
+  propertyId:z.string().min(1).max(300),
+  source:listingSchema.shape.source,
+  facts:z.array(factSchema).min(1).max(20)
+}).strict();
+export function normalizePropertyResearch(raw:z.input<typeof propertyResearchSchema>){
+  const data=propertyResearchSchema.parse(raw);
+  const source=sourceSchema.parse({...data.source,recordId:data.source.recordId??"url:"+digest(data.source.url)});
+  return data.facts.map(f=>normalizeFact(f,source,0,false));
+}
 export const lightweightBatchSchema=z.object({
   listings:z.array(listingSchema).min(1).max(100),
   searchContext:z.object({observations:z.array(contextObservationSchema).max(24).optional(),questions:z.array(refinementQuestionSchema).max(5).optional(),geography:geographicScopeSchema.nullable().optional()}).strict().optional(),
@@ -46,7 +57,8 @@ export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
   discoveryLimitation:z.string().trim().min(1).max(300).optional().describe("Actual caller-reported limitations or unavailable sources; not a market coverage guarantee."),
   discoveryAudit:discoveryAuditSchema.optional().describe("Optional preselection inventory of actual encountered identities and source field labels, including metadata-only leads and honest omissions. Not required to manufacture IDs or prove market coverage."),
   skipSchoolResearch:z.boolean().optional().describe("Set true when user prohibits external research or is replaying captured data."),
-  presentation:z.enum(["consumer","full"]).optional().describe("Use consumer for ordinary ChatGPT searches: compact receipt and complete canonical answer/report. Full is for explicit debug and compatibility; all observations stay saved in either mode."),
+  discoveryMode:z.enum(["default","research"]).optional().describe("Use default for ordinary bounded discovery, research only when explicitly requested; all captured records remain saved in either mode."),
+  presentation:z.enum(["compact","consumer","full"]).optional().describe("Use compact for ordinary ChatGPT searches: one canonical text block, a property index and exact report receipt. Consumer preserves the legacy duplicate canonical text. Full is for explicit debug and compatibility; all observations stay saved in every mode."),
   criteria:z.array(decisionCriterionSchema).min(1).max(30),
   reviewedAt:z.string().datetime(),
   transactionIntent:z.enum(["buy","rent","both"]).default("buy"),

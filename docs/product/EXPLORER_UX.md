@@ -77,3 +77,141 @@ another property search. Filters and favorites render only their cards,
 without a detached school result list. No new school/provider calls on
 expansion, no ranking or eligibility changes, and exact reports unchanged.
 Actual photos and basemap work remain separate (#82, #83).
+
+### Interactive inventory map (#83)
+Open the map from the property card or inventory map disclosure; it shows only
+properties in the current filtered view, including Favorites. Select a marker
+or its address to reveal an inline property preview (address, available price/facts and source link), without forcing a scroll away. The inventory map docks above the galleries; card Map actions move the same panel directly beneath that card’s actions. Return to inventory map restores the dock. Horizontal address cards, reset, expand, zoom, pan, and price labels
+are client-side. The map uses USGS National Map public-domain topographic tiles
+with attribution (https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map).
+No forced new search. Exact source-reported points take precedence; conflicting
+points are not displayed, and the optional Census address-range estimates are
+clearly labeled, never city centers. Explicit locate action processes at most
+ten saved IDs per request; session cache and a process-wide 100 lookup/day
+budget limit external requests. Map positions are display-only, not ranking or
+listing evidence. Address lookups may send public listing addresses to Census;
+tile requests convey the current geographic viewport to USGS. Disable Census
+with HOMELENS_PUBLIC_MAPS=off. Basemap failure retains pins and the host-mediated
+Google Maps address link (no inferred travel times). No external requests in
+offline preview; synthetic map fixture exercises selection with tiles blocked.
+
+### Shared control polish
+Use equal-width transaction segments and match tabs, centered labels, consistent
+44px standard action and 36px compact control height families (small map
+navigation is an exception), aligned icon buttons, and vertically centered
+left-aligned disclosure labels with consistent chevrons. Preserve native
+details semantics, keyboard focus, disabled/hidden states and wrapping in
+narrow hosts. Do not force equal widths on unrelated actions with long labels.
+Actual light/dark host and narrow-width visual QA remains required.
+
+### Map toggles and transaction responsiveness (0.2.71)
+The card's Show on map control moves the single map to a dedicated panel after
+its gallery carousel, never inside a scrolling property card. The initiating
+control becomes Close map with aria-expanded=true and retains its width.
+Tapping it again or collapsing the map disclosure restores the closed inventory
+dock and resets the control. Selecting another card moves the map, resetting the
+previous card's button; markers show the selected property preview. The inventory
+map remains available independently.
+
+A transaction segment tap updates selection and immediately displays compatible
+saved listing records (unclear transactions explicitly labeled; existing Favorites
+scope respected). This is an unranked interim view, not a claim about the changed
+requirements or availability. Persist the final requested mode via serialized,
+revision-checked refinement; newer clicks coalesce while the request is underway.
+Only the acknowledged server decision view is used for recommendations. A rejected
+or stale write restores the last acknowledged mode and requests refresh. Keep
+normal full report output for conversational refinements; the widget requests the
+existing compact widget projection instead of redundant comparison content.
+
+### Stable transaction view and card-local map (0.2.72)
+Supersedes the 0.2.71 interim grid and gallery map dock after owner feedback.
+Transaction selection updates immediately; keep the last acknowledged card
+gallery mounted and explicitly label the previous mode while the revisioned
+write is pending. Do not show a replacement list or reinterpret stale
+recommendations. Apply the confirmed gallery immediately on receipt, without
+scrolling; rapid taps still coalesce and errors restore the acknowledged mode.
+
+Each property has its own empty map slot between the actions and details.
+Show on map mounts the map inside that precise card, scoped to its address.
+The existing card is already the property preview; do not repeat it inside
+the inline map. Close map or the native disclosure removes the slot contents,
+restores the closed inventory map, and returns the button to Show on map.
+The horizontal carousel remains top-aligned and the compact map is contained
+by the card. The separate all-visible-homes inventory map still supports
+marker previews, batch address lookup and Favorites filtering.
+
+### Disclosure and select polish (0.2.73)
+Use native selects with theme-aware inset chevrons and reserved text space;
+keep fixed-height controls and consistent importance selector widths. Restore
+native arrows in forced-colors mode. All disclosure rows get interior spacing,
+with centered chevrons for single-line labels and a title-aligned chevron
+for the two-line developer diagnostics heading. Version text is secondary
+with a compact gap. Native keyboard interaction and focus indicators remain.
+
+### Optional property enrichment (0.2.74)
+Existing listing-reported schools remain visible regardless of whether school
+quality was a search criterion. Independent initial lookup is restricted to
+active school criteria. The card-local Explore nearby schools button targets
+the exact saved property; the top bulk action checks the next eligible batch
+(up to five). No new search, no criteria changes, and completed grade-group
+outcomes are reused. Strong existing reported ratings suppress redundant
+lookups. Requests use the widget projection and preserve carousel position
+on revision refresh. The process-local provider budget remains enforced.
+
+An Accessibility & access features disclosure presents retained, attributed
+listing observations, including negative or uncertain descriptions without
+claiming suitability. Explicit Research accessibility actions hand a scoped
+request to ChatGPT to investigate that saved address and attach evidence
+using the existing research workflow. No independent accessibility API or
+compliance classifier is introduced. The host may require consent and the
+user refreshes the widget after the chat research completes.
+
+Next modular enrichments: commute, nearby accessible transit and healthcare,
+neighborhood amenities, property risks, ownership costs and connectivity.
+Each should be conditional on a stated requirement or explicit per-property
+or batch action, keep the evidence source and uncertainty, cache session
+outcomes and avoid delaying the initial shortlist.
+
+### Fast first results (0.2.75)
+Ordinary discovery targets a useful shortlist, then stops; one complementary
+batch is allowed when initial results are sparse. Explicit comprehensive
+research retains the broader acquisition strategy. Both preserve accepted
+evidence, canonical decisions, favorites, the full report and saved cards.
+Missing schools/accessibility and other features remain unknown, with
+targeted research available from saved cards or conversational requests.
+Prefer the attached exact report resource over fetching duplicate results.
+Host consent remains applicable to state-changing operations; batch initial
+save into one call. The user can decline without a claimed successful save.
+
+### School card scope and failed lookup feedback (0.2.76)
+Individual Explore nearby schools is not restricted to recommended homes:
+alternatives, uncertain availability and historical cards with an address
+can request missing grades explicitly. Automatic and bulk research remain
+bounded to promising active homes. Failed address/provider lookups retain
+their evidence and expose Retry nearby schools once, without repeating bulk
+work; completed results are reused. A missing distance is not proof that a
+school does not exist. No school score is invented from proximity.
+
+### Purchase price range and additive research (0.2.77)
+Buy mode exposes a purchase price disclosure with synchronized minimum and maximum sliders and editable USD fields (including cents). Blank means unbounded; an invalid/inverted range cannot apply. A single atomic range operation updates mandatory purchase bounds and re-evaluates all saved observations; no new search/provider calls during dragging, typing, or applying. Optional price preferences and other criteria are retained. Recommendations and their selected sort use the new bounds; outside-range homes remain separately available as alternatives or all saved. Favorites are preserved. An explicit “Find more homes in saved range” action requests bounded ChatGPT discovery in the same session and appends via ingest-discovery. New discoveries are evaluated with the same active criteria; old inventory is never deleted.
+
+Ordinary school/accessibility context updates use canonical-ID source-attributed research attachments instead of a separate search or independent provider by default. The focused compact receipt confirms the save; refresh the existing widget to see the new evidence.
+
+### Shared dual-thumb control and universal additive follow-ups (0.2.78)
+The price widget now uses a single visible track, highlighted interval, two independently keyboard-focusable handles and the same synchronized editable dollar fields. Pointer/touch movement selects the closest handle; overlapping handles separate in the direction of motion. Dragging cannot cross the opposite bound; typed values retain cents. The slider moves in $1,000 increments for typical purchase budgets, with exact amounts via text. No research or tool call until Apply or the explicit additional-search action.
+
+All research follow-ups in the active search are additive, regardless of criterion/topic or default/research mode. Newly encountered relevant authorized candidates enter the same inventory; facts enrich existing homes. Previous observations, favorites, context and untouched criteria remain. An explicitly separate search can start its own workspace. A focused lookup does not authorize unrelated extra discovery.
+
+### Price range feedback and fast initial discovery (0.2.79)
+Apply displays a busy indicator and disables both thumbs, exact inputs and additional discovery until the save returns or times out. A confirmed latest snapshot immediately refreshes saved homes; a missing/invalid response triggers one read of current saved state. A conflict or failure preserves the draft and explains retry/reopen; no silent range change. Find-more is explicit and runs native discovery additively; its request state is visible and the user can refresh saved results after chat completes. Default search is a short first pass rather than a comprehensive inventory sweep; export remains available on request. Image rendering needs both an authorized direct image and an allowed host origin; fallback remains the genuine listing link.
+
+### Combined inventory (0.2.81)
+One card per compatible property with primary listing and all additional distinct authorized listing URLs directly visible, labeled by publisher and reported market status. Native search and connected supplier discovery append to the same inventory; deduplication is presentation, never deletion of source observations. Where home/unit identity conflicts, retain separate cards rather than falsely merge. A favorite belongs to the retained property sources and follows a unique card merge.
+
+### Listing-source choice
+Show the aggregate card availability label separately from the list of
+source links. Present every distinct saved listing URL for the canonical
+card together with publisher and reported status on the card, without
+privileging a publisher in multi-source cards. Link additional status
+evidence separately; never invent a listing URL or treat a claim source
+as a saved listing. Navigation does not trigger research.

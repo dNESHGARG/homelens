@@ -92,3 +92,41 @@ test("optimistic UI projects pending membership without mutating acknowledged st
  assert.deepEqual(displayedFavoriteIds(saved,workspace,removing),[]);
  assert.equal(acceptsFavoriteReceipt({...receipt,favorites:projectFavorites([],["a","b"])},removing,saved),true);
 });
+
+test("two successive widget favorites survive a lost first mutation receipt",async()=>{
+ const {persistFavorite}=await import("../clients/chatgpt/favorite-interaction.ts");
+ const server=createHomeLensServer(),client=new Client({name:"favorite-recovery",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const time="2026-12-22T00:00:00Z";
+  const result=await client.callTool({name:"submit_discovered_homes",arguments:{
+    criteria:[{id:"beds",userText:"3 bedrooms",target:"3 bedrooms",importance:"must",field:"bedrooms",comparison:"at-least",threshold:3}],
+    listings:[100,200].map(i=>({address:i+" Synthetic Rd",city:"Concord",state:"CA",source:{publisher:"Fixture",url:"https://example.org/"+i,observedAt:time},facts:[{label:"Beds",value:3},{label:"Status",value:"For sale"}]})),reviewedAt:time,skipSchoolResearch:true}});
+  assert.ok(!result.isError);
+  const start=result.structuredContent,ids=start.propertyResults.map(p=>p.canonicalProperty.id);
+  const read=()=>client.callTool({name:"get_home_workspace",arguments:{sessionId:start.workspace.sessionId,presentation:"widget"}});
+  const write=(pending)=>client.callTool({name:"refine_home_workspace",arguments:{sessionId:pending.workspace.sessionId,expectedRevision:pending.workspace.revision,presentation:"favorite-receipt",operations:[{type:"set-favorite",propertyId:pending.propertyId,favorite:pending.favorite}]}});
+  const first={workspace:start.workspace,propertyId:ids[0],favorite:true};
+  let writes=0,reads=0;
+  const recovered=await persistFavorite(first,[],async()=>{writes++;const r=await write(first);assert.ok(!r.isError);throw Error("lost response");},async()=>{reads++;return read();});
+  assert.equal(recovered.confirmed,true);assert.equal(writes,1);assert.equal(reads,1);
+  const snapshot=recovered.result.structuredContent;
+  assert.deepEqual(snapshot.favorites.propertyIds,[ids[0]]);
+  const second={workspace:snapshot.workspace,propertyId:ids[1],favorite:true};
+  const added=await persistFavorite(second,snapshot.favorites.propertyIds,()=>write(second),read);
+  assert.equal(added.confirmed,true);
+  assert.deepEqual(added.receipt.favorites.propertyIds,ids);
+  const final=(await read()).structuredContent;
+  assert.deepEqual(final.favorites.propertyIds,ids);assert.equal(final.properties.length,2);
+  // A stale write must reload all authoritative favorites, not clear them.
+  const stale=await persistFavorite({...first,favorite:false},[],()=>write({...first,favorite:false}),read);
+  assert.equal(stale.confirmed,false);assert.deepEqual(stale.result.structuredContent.favorites.propertyIds,ids);
+ }finally{await client.close();await server.close();}
+});
+
+test("unavailable favorite read never invents success or changes last acknowledged set",async()=>{
+ const {persistFavorite}=await import("../clients/chatgpt/favorite-interaction.ts");
+ const saved=["a"],pending={workspace:{sessionId:"s",revision:1},propertyId:"b",favorite:true};
+ const outcome=await persistFavorite(pending,saved,async()=>{throw Error("timeout");},async()=>({isError:true}));
+ assert.equal(outcome.confirmed,false);assert.equal(outcome.result,undefined);assert.deepEqual(saved,["a"]);
+});

@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, decisionNote, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -127,15 +127,17 @@ test("recommended cards and briefing use canonical decision projection with expl
 test("explorer preserves all groups and evidence while minimizing technical surface",()=>{
   assert.match(src,/extraFilters\.append\(extraGroups\)/);
   assert.match(src,/researchExpanded=false/);
-  assert.match(src,/attributedLocation\(property\.source,property\.dossier\?\.coordinates\)/);
-  assert.match(src,/schematic, not a street map/);
+  assert.match(src,/attributedLocation\(p\.source,p\.dossier\?\.coordinates\)/);
+  assert.match(src,/renderPropertyMap\(mapHost,usgsTopo/);
+  assert.match(src,/openPropertyMap\(identity\(result\)\)/);
+  assert.match(src,/app\.openLink\(\{url\}\)/);
   assert.match(src,/locationLookupUrl\(property\.address/);
   assert.match(src,/property\?\.photo\?\.displayAuthorized === true/);
   assert.match(css,/#results\.ranked-explorer/);
 });
 
 test("live explorer hides empty geography and inactive sort, removes empty-state width constraints",()=>{
- assert.match(src,/\.\.\.\(points\.length\?\[geography\]:\[\]\)/);
+ assert.match(src,/\.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\)/);
  assert.match(src,/\.\.\.\(recommended\.length\?\[sortControls\]:\[\]\)/);
  assert.match(src,/results\.classList\.remove\("empty"\)/);
  assert.match(css,/#results\.ranked-explorer p\{max-width:none;text-align:left\}/);
@@ -146,7 +148,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
   assert.match(src,/technical\.append\(line\)/);
   assert.match(src,/body\.append\(technical, element/);
   assert.match(src,/content\.prepend\(\.\.\.priceNodes\)/);
-  assert.match(src,/content\.append\(cardActions,details\)/);
+  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
   assert.match(src,/detail.status==="unknown"\?" · Not confirmed"/);
   assert.match(src,/reasonPanel\.open=false/);
   assert.match(src,/extraFilters\.open=false/);
@@ -177,4 +179,62 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.match(src,/Could not load the saved HomeLens workspace/);
   assert.match(src,/workspace-retry.*loadSavedWidget/);
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
+});
+
+test("card map nests inside its own property and inventory markers have a visible property preview",()=>{
+  assert.match(src,/content\.append\(cardActions,cardMapDock,details\)/);
+  assert.match(src,/mapDock:card\.querySelector<HTMLElement>\("\.map-card-dock"\)/);
+  assert.doesNotMatch(src,/section\.append\(scroller,cardMapDock\)/);
+  assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);
+  assert.match(src,/if\(inlineMapId\)\{preview.hidden=true;return;\}/);
+  assert.match(src,/dock\.append\(geography\)/);
+  assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(false\);return;\}/);
+  assert.match(src,/open\?"Close map":"Show on map"/);
+  assert.match(src,/mapDock\.append\(geography\)/);
+  assert.match(src,/renderPropertyMap\(mapHost,usgsTopo,selectMap\)/);
+  assert.match(src,/preview\.replaceChildren\(title/);
+  assert.match(src,/preview\.hidden=false/);
+  assert.doesNotMatch(src,/geography\.scrollIntoView/);
+});
+
+test("control size families, equal transaction segments and visible centered disclosure controls",()=>{
+  assert.match(css,/--control-height:44px/);
+  assert.match(css,/--control-compact-height:36px/);
+  assert.match(css,/button:not\(\[hidden\]\),\.consumer-card-actions a\{\s*display:inline-flex;align-items:center;justify-content:center/);
+  assert.match(css,/\.mode\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css,/details>summary\{\s*display:flex;align-items:center;justify-content:flex-start/);
+  assert.match(css,/\[hidden\]\{display:none!important\}/);
+  assert.match(css,/details\[open\]>summary::before/);
+});
+
+
+test("transaction switch preserves the acknowledged gallery instead of rendering a temporary layout",()=>{
+  assert.match(html,/id="transaction-status"[^>]+role="status"[^>]+hidden/);
+  assert.match(src,/pendingTransaction=mode;\s*selectMode\(mode\);\s*showTransactionStatus\(\);/);
+  assert.match(src,/if\(pendingTransaction\)\{showTransactionStatus\(\);return;\}/);
+  assert.match(src,/Showing the last confirmed/);
+  assert.doesNotMatch(src,/renderPendingTransaction|transaction-pending-list/);
+  assert.doesNotMatch(css,/transaction-pending-list/);
+  assert.match(src,/pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus\(\);/);
+  assert.match(src,/selectMode\(ranking.transactionIntent\?\?"both"\);showTab\("exact"\);/);
+});
+
+test("explicit property and batch school controls use the compact widget receipt and saved identity",()=>{
+  assert.match(src,/schoolResearch\?\.individual\?\?ranking.schoolResearch\?\.onDemand\)\?\.some\(t=>t.propertyId===identity\(result\)\)/);
+  assert.match(src,/Retry nearby schools/);
+  assert.match(src,/schools.append\(makeSchoolAction\(identity\(result\)\)\)/);
+  assert.match(src,/presentation:"widget",\.\.\.\(propertyId\?\{propertyId\}:\{\}\)/);
+  assert.match(src,/filterBar.append\(schoolPanel\)/);
+  assert.match(src,/Research accessibility/);
+  assert.match(src,/app\.sendMessage\(\{role:"user",content:\[\{type:"text",text:"Research accessibility features only/);
+  assert.match(src,/do not claim compliance or perform another property search/);
+});
+
+ test("all card listing sources are visible and equally clickable, separate from status evidence",()=>{
+  assert.match(src,/renderSourceLinks\("Listing sources",links\)/);
+  assert.match(src,/renderSourceLinks\("Additional status evidence",additionalStatusSourceLinks\(links,statusReports\)\)/);
+  assert.match(src,/for\(const link of items\)/);
+  assert.match(src,/bindListingLink\(anchor,link.url\)/);
+  assert.match(src,/if\(links.length===1\)\{/);
+  assert.doesNotMatch(src,/marketStatusListingLink|Other listing sources/);
 });

@@ -1,10 +1,15 @@
-import {displayedFavoriteIds,acceptsFavoriteReceipt,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
+import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
+import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
+import {drainTransactionChoices,transactionKind} from "./transaction-switch.ts";
+import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
+import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
+import {displayedFavoriteIds,persistFavorite,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
 import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { renderPropertySchools } from "./property-schools.ts";
 import type { SchoolResearchPlan } from "../../packages/application/src/nearby-schools.ts";
 import type { SearchContext } from "../../packages/application/src/search-context.ts";
 import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } from "../../packages/application/src/qualitative-assessment.ts";
-import { attributedLocation, plotLocations, locationLookupUrl } from "./property-location.ts";
+import { attributedLocation, locationLookupUrl } from "./property-location.ts";
 import { claimSemantic, MARKET_STATUS_RESEARCH_ID } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
 import { groupReportedCosts, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
@@ -40,7 +45,7 @@ type RankingOutput = {
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
-  workspace?: { sessionId: string; revision: number; persistence: "process-local"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
+  workspace?: { sessionId: string; revision: number; persistence: "process-local"|"local-disk"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
   transactionIntent?: "buy" | "rent" | "both";
   sourceCorroboration?: {
     propertyAddress: string; propertySourceId: string; propertyPublisher: string;
@@ -132,7 +137,14 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
+let syncPriceControls: (()=>void)|undefined;
+let pendingTransaction: SearchState["transaction"]|undefined;
+let renderedTransaction:SearchState["transaction"]|undefined;
+let transactionSyncing=false;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
+let mapWorkspaceId="";
+let mapExpanded=false;
+let mapEstimates=new Map<string,MapLocation>();
 let activePropertyGroup: PropertyGroup = "browse";
 let favoriteFeedback = "";
 let pendingFavorite:FavoritePending|undefined;
@@ -209,41 +221,65 @@ function selectMode(mode: "buy" | "rent" | "both"): void {
   });
   renderSummary();
 }
-async function updateTransactionIntent(mode: "buy" | "rent" | "both"): Promise<void> {
-  if (!ranking) { selectMode(mode); return; }
-  if (rankingBusy) return;
-  if (!ranking.workspace) {
-    // Standalone ranked observations also support local view switching.
-    ranking = {...ranking, transactionIntent:mode};
-    selectMode(mode);
-    showTab("exact");
-    return;
+/** Keep the acknowledged cards mounted while the selected mode is saved.
+ * The segment reflects the user's intent immediately; the status explicitly
+ * identifies the last rendered view, so pending cards are never relabeled. */
+function showTransactionStatus():void{
+  const status=$<HTMLElement>("#transaction-status");
+  const label=(mode:SearchState["transaction"])=>mode==="buy"?"Buy":mode==="rent"?"Rent":"Both";
+  status.hidden=!pendingTransaction;
+  status.textContent=pendingTransaction?"Updating to "+label(pendingTransaction)+"… Showing the last confirmed "+label(renderedTransaction??ranking?.transactionIntent??"both")+" results.":"";
+}
+async function updateTransactionIntent(mode: SearchState["transaction"]): Promise<void> {
+  if(!ranking){selectMode(mode);return;}
+  if(!ranking.workspace){
+    ranking={...ranking,transactionIntent:mode};
+    selectMode(mode);showTab("exact");return;
   }
-  if (!connected) return;
-  if ((ranking.transactionIntent ?? "both") === mode) return;
-  rankingBusy = true;
+  if(!connected)return;
+  if(rankingBusy&&!transactionSyncing){updateStatus("Finish the current workspace action before changing search type.");return;}
+  if(!transactionSyncing&&(ranking.transactionIntent??"both")===mode)return;
+  pendingTransaction=mode;
+  selectMode(mode);
+  showTransactionStatus();
+  // Rapid taps replace the pending choice, never start parallel writes.
+  if(transactionSyncing)return;
+  transactionSyncing=true;rankingBusy=true;syncFavoriteControls();
+  const sessionId=ranking.workspace.sessionId;
   try {
-    const result = await app.callServerTool({
-      name: "refine_home_workspace",
-      arguments: {
-        sessionId: ranking.workspace.sessionId,
-        expectedRevision: ranking.workspace.revision,
-        operations: [{ type: "set-transaction", transactionIntent: mode }]
+    await drainTransactionChoices({
+      requested:()=>pendingTransaction,
+      acknowledged:()=>ranking?.transactionIntent??"both",
+      isCurrent:()=>ranking?.workspace?.sessionId===sessionId,
+      persist:async target=>{
+      if(ranking?.workspace?.sessionId!==sessionId)return;
+      const expectedRevision=ranking.workspace.revision;
+      const result=await app.callServerTool({name:"refine_home_workspace",arguments:{
+        sessionId,expectedRevision,presentation:"widget",operations:[{type:"set-transaction",transactionIntent:target}]
+      }},{timeout:15000});
+      if(ranking?.workspace?.sessionId!==sessionId)return;
+      const updated=(result as ToolResult).structuredContent;
+      if(result.isError||!updated||!("kind" in updated)||updated.kind!=="ranked-sourced-properties"||
+        updated.workspace?.sessionId!==sessionId||updated.workspace.revision!==expectedRevision+1||
+        updated.transactionIntent!==target||ranking.workspace.revision>updated.workspace.revision)
+        throw Error("Unexpected transaction response");
+      ranking=updated;syncDecisionCriteria(updated.criteria);
       }
     });
-    if (result.isError) throw new Error("Transaction update failed");
-    const updated = (result as ToolResult).structuredContent;
-    if (!updated || !("kind" in updated) || updated.kind !== "ranked-sourced-properties")
-      throw new Error("Unexpected workspace response");
-    ranking = updated;
-    syncDecisionCriteria(updated.criteria);
-    selectMode(updated.transactionIntent ?? "both");
-    showTab("exact");
-    updateStatus("Search type updated. Sourced properties and requirements were preserved.");
+    if(ranking?.workspace?.sessionId===sessionId){
+      updateStatus("Search type updated. Sourced properties and requirements were preserved.");
+      $<HTMLSpanElement>("#refresh-status").textContent="Search type updated.";
+    }
   } catch {
-    updateStatus("Could not change search type. The previous selection is preserved.", true);
-    $<HTMLSpanElement>("#refresh-status").textContent = "Refresh saved results before retrying.";
-  } finally { rankingBusy = false; syncFavoriteControls(); }
+    if(ranking?.workspace?.sessionId===sessionId){
+      updateStatus("Could not confirm search type. Last acknowledged selection restored.",true);
+      $<HTMLSpanElement>("#refresh-status").textContent="Could not confirm search type. Refresh before retrying.";
+    }
+  } finally {
+    pendingTransaction=undefined;transactionSyncing=false;rankingBusy=false;showTransactionStatus();
+    if(ranking?.workspace?.sessionId===sessionId){selectMode(ranking.transactionIntent??"both");showTab("exact");}
+    syncFavoriteControls();
+  }
 }
 /** Decision tools carry the active criteria; never display unrelated fixture defaults. */
 function syncDecisionCriteria(items: DecisionDetail["criterion"][]): void {
@@ -365,6 +401,164 @@ function renderRankedFilters(current: RankingOutput): HTMLDetailsElement {
   return criteriaDisclosure;
 }
 
+/** Two accessible range handles and exact dollar inputs; no tool calls on drag. */
+function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
+  const panel=element("details","on-demand-section price-range-panel");
+  const initial=priceBounds(current.criteria);
+  const money=(value:number)=>"$"+value.toLocaleString("en-US",{maximumFractionDigits:2});
+  const summary=initial.minimum!==null&&initial.maximum!==null?money(initial.minimum)+" – "+money(initial.maximum):
+    initial.minimum!==null?"From "+money(initial.minimum):initial.maximum!==null?"Up to "+money(initial.maximum):"Any price";
+  panel.append(element("summary","","Purchase price · "+summary));
+  const values=(current.propertyResults??current.results).flatMap(r=>r.askingPrice?.currency==="USD"&&r.askingPrice.status==="resolved"&&r.askingPrice.amount!==null?[r.askingPrice.amount]:[]);
+  const ceiling=Math.max(100000,Math.ceil(Math.max(initial.minimum??0,initial.maximum??0,...values)/100000)*100000);
+  const body=element("div","price-range-body");
+  const row=element("div","price-range-inputs");
+  function control(title:string,value:number|null,fallback:number){
+    const label=element("label","price-range-field",title);
+    const input=element("input");input.type="text";input.inputMode="decimal";input.placeholder="No limit";input.value=value===null?"":String(value);
+    label.append(input);row.append(label);
+    const range=element("input");range.type="range";range.min="0";range.max=String(ceiling);range.step="0.01";range.value=String(value??fallback);range.setAttribute("aria-label",title+" slider");
+    return {input,range};
+  }
+  const min=control("Minimum ($)",initial.minimum,0),max=control("Maximum ($)",initial.maximum,ceiling);
+  // A shared visible track with two native, independently keyboard-accessible
+  // ranges. Pointer capture on the shared control allows either coincident thumb
+  // to move outwards, including on touch devices.
+  const sliders=element("div","price-range-sliders");
+  sliders.setAttribute("role","group");sliders.setAttribute("aria-label","Purchase price range");
+  const track=element("div","price-range-track");
+  const fill=element("div","price-range-fill");track.append(fill);
+  sliders.append(track,min.range,max.range);
+  const endpoints=element("div","price-range-endpoints");
+  endpoints.append(element("span","","$0"));
+  const upperLabel=element("span","","");endpoints.append(upperLabel);
+  let pointerId:number|undefined,activeThumb:PriceThumb|undefined,downX=0,coincident=false;
+  const targetFor=(thumb:PriceThumb)=>thumb==="minimum"?min:max;
+  const setActive=(thumb:PriceThumb,value:number)=>{
+    const target=targetFor(thumb);
+    target.input.value=String(movePriceThumb(thumb,value,Number(min.range.value),Number(max.range.value),Number(max.range.max)));
+    update();
+  };
+  const pointerPrice=(clientX:number)=>{
+    const rect=track.getBoundingClientRect();
+    return rect.width>0?priceTrackValue((clientX-rect.left)/rect.width,Number(max.range.max)):0;
+  };
+  sliders.addEventListener("pointerdown",event=>{
+    if(rankingBusy||pointerId!==undefined||event.button!==0)return;
+    event.preventDefault();
+    pointerId=event.pointerId;downX=event.clientX;
+    const value=pointerPrice(event.clientX),low=Number(min.range.value),high=Number(max.range.value);
+    const rect=track.getBoundingClientRect(),ceiling=Number(max.range.max);
+    const lowX=rect.left+low/ceiling*rect.width,highX=rect.left+high/ceiling*rect.width;
+    coincident=Math.abs(lowX-highX)<1&&Math.abs(event.clientX-lowX)<=12;
+    activeThumb=coincident?undefined:closestPriceThumb(value,low,high);
+    sliders.setPointerCapture(event.pointerId);
+    if(activeThumb){
+      targetFor(activeThumb).range.focus({preventScroll:true});
+      if(Math.abs(event.clientX-(activeThumb==="minimum"?lowX:highX))>12)setActive(activeThumb,value);
+    }
+  });
+  sliders.addEventListener("pointermove",event=>{
+    if(rankingBusy||event.pointerId!==pointerId)return;
+    if(!activeThumb&&coincident&&Math.abs(event.clientX-downX)>2){
+      activeThumb=event.clientX<downX?"minimum":"maximum";
+      targetFor(activeThumb).range.focus({preventScroll:true});
+    }
+    if(activeThumb)setActive(activeThumb,pointerPrice(event.clientX));
+  });
+  const finishPointer=(event:PointerEvent)=>{
+    if(event.pointerId!==pointerId)return;
+    pointerId=undefined;activeThumb=undefined;coincident=false;
+  };
+  sliders.addEventListener("pointerup",finishPointer);sliders.addEventListener("pointercancel",finishPointer);
+  sliders.addEventListener("lostpointercapture",finishPointer);
+  for(const thumb of ["minimum","maximum"] as const){
+    const input=targetFor(thumb).range;
+    input.addEventListener("keydown",event=>{
+      if(rankingBusy)return;
+      const change=event.shiftKey?10000:1000;
+      const delta=event.key==="ArrowLeft"||event.key==="ArrowDown"?-change:event.key==="ArrowRight"||event.key==="ArrowUp"?change:0;
+      if(delta){event.preventDefault();setActive(thumb,Number(input.value)+delta);}
+    });
+  }
+  const status=element("p","helper","Leave a value blank for no limit. Applies to saved homes only.");status.setAttribute("role","status");
+  const apply=element("button","property-group-button","Apply price range");apply.type="button";
+  let requestingSearch=false;
+  const update=(resetStatus=true)=>{
+    const bounds=parsePriceBounds(min.input.value,max.input.value);
+    const high=Math.max(ceiling,bounds?.minimum??0,bounds?.maximum??0);
+    min.range.max=max.range.max=String(high);
+    if(bounds){
+      min.range.value=String(bounds.minimum??0);max.range.value=String(bounds.maximum??high);
+      min.range.setAttribute("aria-valuetext",bounds.minimum===null?"No minimum":money(bounds.minimum));
+      max.range.setAttribute("aria-valuetext",bounds.maximum===null?"No maximum":money(bounds.maximum));
+      min.range.setAttribute("aria-valuemax",max.range.value);max.range.setAttribute("aria-valuemin",min.range.value);
+      fill.style.left=(Number(min.range.value)/high*100)+"%";
+      fill.style.right=(100-Number(max.range.value)/high*100)+"%";
+    }
+    upperLabel.textContent=money(high);
+    apply.disabled=!bounds||rankingBusy||!connected||!current.workspace||
+      (bounds.minimum===initial.minimum&&bounds.maximum===initial.maximum);
+    for(const control of [min.input,max.input,min.range,max.range])control.disabled=rankingBusy;
+    more.disabled=requestingSearch||rankingBusy||!connected||!current.workspace||!bounds||!samePriceBounds(bounds,initial);
+    if(resetStatus)status.textContent=bounds?"Leave a value blank for no limit. Applies to saved homes only.":"Enter valid dollar amounts with minimum no greater than maximum.";
+  };
+  min.input.addEventListener("input",()=>update());max.input.addEventListener("input",()=>update());
+  min.range.addEventListener("input",()=>{min.input.value=String(Math.min(Number(min.range.value),Number(max.range.value)));update();});
+  max.range.addEventListener("input",()=>{max.input.value=String(Math.max(Number(max.range.value),Number(min.range.value)));update();});
+  apply.addEventListener("click",async()=>{
+    const bounds=parsePriceBounds(min.input.value,max.input.value),workspace=ranking?.workspace;
+    if(!bounds||!workspace||rankingBusy||!connected||workspace.sessionId!==current.workspace?.sessionId||ranking?.transactionIntent!=="buy")return;
+    rankingBusy=true;apply.textContent="Applying price range…";apply.setAttribute("aria-busy","true");
+    syncFavoriteControls();status.textContent="Saving range and re-ranking saved homes…";
+    try{
+      const outcome=await persistPriceRange(workspace.sessionId,workspace.revision,bounds,
+        ()=>app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",operations:[{type:"set-purchase-price-range",...bounds}]}},{timeout:15000}),
+        ()=>app.callServerTool({name:"get_home_workspace",arguments:{sessionId:workspace.sessionId,presentation:"widget"}},{timeout:15000}));
+      if(ranking?.workspace?.sessionId!==workspace.sessionId)return;
+      rankingBusy=false;
+      const latest=(outcome.result as ToolResult|undefined)?.structuredContent;
+      if(latest&&"kind" in latest&&latest.kind==="ranked-sourced-properties"&&latest.workspace&&latest.workspace.revision>=ranking.workspace.revision){
+        try{render(outcome.result as ToolResult);}
+        catch{status.textContent=outcome.saved?"Range saved, but display refresh failed. Refresh saved results.":"Display refresh failed. Refresh saved results.";return;}
+      }
+      const panel=document.querySelector<HTMLDetailsElement>(".price-range-panel");
+      if(panel){
+        panel.open=true;
+        if(!outcome.saved){
+          const inputs=panel.querySelectorAll<HTMLInputElement>(".price-range-inputs input");
+          if(inputs[0]&&inputs[1]){
+            inputs[0].value=bounds.minimum===null?"":String(bounds.minimum);
+            inputs[1].value=bounds.maximum===null?"":String(bounds.maximum);
+            inputs[0].dispatchEvent(new Event("input"));
+          }
+        }
+        const feedback=panel.querySelector<HTMLElement>("[role=status]");
+        if(feedback)feedback.textContent=outcome.message;
+      }
+    }finally{
+      rankingBusy=false;apply.textContent="Apply price range";apply.removeAttribute("aria-busy");syncFavoriteControls();
+    }
+  });
+  const more=element("button","secondary","Find more homes in saved range");more.type="button";
+  more.addEventListener("click",async()=>{
+    const workspace=ranking?.workspace;
+    if(!connected||rankingBusy||!workspace||workspace.sessionId!==current.workspace?.sessionId)return;
+    const bounds=parsePriceBounds(min.input.value,max.input.value);
+    if(!bounds||bounds.minimum!==initial.minimum||bounds.maximum!==initial.maximum){status.textContent="Apply your price range first, then find additional homes.";return;}
+    requestingSearch=true;more.disabled=true;more.textContent="Requesting additional homes…";more.setAttribute("aria-busy","true");
+    status.textContent="Sending discovery request to ChatGPT…";
+    try{
+      const rangeText=(bounds.minimum===null?"no minimum":"minimum $"+bounds.minimum)+(bounds.maximum===null?", no maximum":", maximum $"+bounds.maximum);
+      const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Find additional homes within my saved HomeLens purchase price range ("+rangeText+"), workspace "+workspace.sessionId+" revision "+workspace.revision+". Keep all existing properties, favorites, evidence and other criteria. Search only for additional candidates using normal bounded ChatGPT discovery; add them to this same workspace with refine_home_workspace ingest-discovery, never start a new workspace. Re-rank all saved properties under the active criteria. Do not open another widget."}]});
+      if(sent.isError)throw new Error("Message not accepted");
+      status.textContent="Search requested in chat. Refresh saved results when discovery finishes.";
+    }catch{status.textContent="Could not request additional homes. Ask in chat to find more within the saved range.";}
+    finally{requestingSearch=false;more.textContent="Find more homes in saved range";more.removeAttribute("aria-busy");update(false);}
+  });
+  body.append(row,sliders,endpoints,apply,more,status);panel.append(body);syncPriceControls=()=>{if(panel.isConnected)update(false);};update();return panel;
+}
+
 function visibleFavoriteIds():Set<string>{
   return new Set(displayedFavoriteIds(ranking?.favorites?.propertyIds??[],ranking?.workspace,pendingFavorite));
 }
@@ -373,10 +567,14 @@ function updateHeart(heart:HTMLButtonElement,selected:boolean):void{
   heart.setAttribute("aria-label",(selected?"Remove from favorites: ":"Add to favorites: ")+(heart.dataset.favoriteAddress??""));
   heart.setAttribute("aria-pressed",String(selected));
   heart.disabled=rankingBusy||!connected;
+  const saving=Boolean(pendingFavorite&&pendingFavorite.propertyId===heart.dataset.favoriteId);
+  if(saving){heart.setAttribute("aria-busy","true");heart.title="Saving favorite…";}
+  else{heart.removeAttribute("aria-busy");heart.title=selected?"Remove from favorites":"Add to favorites";}
 }
 /** Update only the hearts and count in the browse view. No gallery teardown,
  * scroll reset, ranking computation or provider call for optimistic feedback. */
 function syncFavoriteControls():void{
+  syncPriceControls?.();
   const ids=visibleFavoriteIds();
   document.querySelectorAll<HTMLButtonElement>(".property-favorite-button").forEach(heart=>updateHeart(heart,ids.has(heart.dataset.favoriteId??"")));
   const filter=document.querySelector<HTMLButtonElement>(".favorites-filter");
@@ -397,17 +595,29 @@ async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
   if(filteredAtStart){renderRanking();document.querySelector<HTMLButtonElement>(".favorites-filter")?.focus({preventScroll:true});}
   let confirmed=false;
   try{
-    const result=await app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,
-      presentation:"favorite-receipt",operations:[{type:"set-favorite",propertyId,favorite}]}},{timeout:15000});
-    const latest=(result as ToolResult).structuredContent;
-    if(result.isError||!latest||!("kind" in latest)||latest.kind!=="favorite-mutation-receipt"||!acceptsFavoriteReceipt(latest,pending,saved))throw new Error("Unexpected favorite response");
-    if(ranking?.workspace?.sessionId!==workspace.sessionId||ranking.workspace.revision!==workspace.revision)return;
-    ranking={...ranking,workspace:{...ranking.workspace,revision:latest.workspace.revision},favorites:latest.favorites};
-    confirmed=true;
-    favoriteFeedback=favorite?"Added to favorites.":"Removed from favorites.";
+    const outcome=await persistFavorite(pending,saved,
+      ()=>app.callServerTool({name:"refine_home_workspace",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,
+        presentation:"favorite-receipt",operations:[{type:"set-favorite",propertyId,favorite}]}},{timeout:15000}),
+      ()=>app.callServerTool({name:"get_home_workspace",arguments:{sessionId:workspace.sessionId,presentation:"widget"}},{timeout:15000}));
+    if(ranking?.workspace?.sessionId!==workspace.sessionId)return;
+    if(outcome.receipt&&ranking.workspace.revision===workspace.revision){
+      ranking={...ranking,workspace:{...ranking.workspace,revision:outcome.receipt.workspace.revision},favorites:outcome.receipt.favorites};
+      confirmed=true;
+    }else if(outcome.result){
+      const latest=(outcome.result as ToolResult).structuredContent;
+      if(latest&&"kind" in latest&&latest.kind==="ranked-sourced-properties"&&latest.workspace&&latest.workspace.revision>=ranking.workspace.revision){
+        // A recovery read can include other changes. Hydrate the complete
+        // authoritative snapshot rather than patching only favorite membership.
+        pendingFavorite=undefined;rankingBusy=false;
+        render(outcome.result as ToolResult);
+        confirmed=outcome.confirmed;
+      }
+    }else if(ranking.workspace.revision>workspace.revision){
+      confirmed=ranking.favorites?.propertyIds.includes(propertyId)===favorite;
+    }
+    favoriteFeedback=confirmed?(favorite?"Added to favorites.":"Removed from favorites."):outcome.message;
   }catch{
-    if(ranking?.workspace?.sessionId===workspace.sessionId&&ranking.workspace.revision===workspace.revision)
-      favoriteFeedback="Could not confirm favorite. Refresh saved results before retrying.";
+    if(ranking?.workspace?.sessionId===workspace.sessionId)favoriteFeedback="Could not update favorites display. Refresh saved results.";
   }finally{
     const sameWorkspace=ranking?.workspace?.sessionId===workspace.sessionId;
     pendingFavorite=undefined;
@@ -422,6 +632,7 @@ async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
 
 function renderRanking(): void {
   if (!ranking) return;
+  if(pendingTransaction){showTransactionStatus();return;}
   const results = $<HTMLDivElement>("#results");
   const canonicalCards=ranking.propertyResults??ranking.results;
   const possibleLinks=ranking.identityResolution?.possibleLinks??[];
@@ -435,12 +646,12 @@ function renderRanking(): void {
   // Swipeable horizontal selection. A photo is only rendered if the explicit
   // handoff includes an authorized image URL. Never infer a photo from an address.
   const transactionCounts = {sale: 0, rental: 0, both: 0, unknown: 0};
-  const classifyResult = (result: RankingOutput["results"][number])=>result.opportunity?.transactionKind??
-    (result.opportunity?.status==="sale-reported"?"sale":result.opportunity?.status==="rental-reported"?"rental":result.opportunity?.status==="both-reported"?"both":"unknown");
+  const classifyResult = transactionKind;
   for (const result of canonicalCards) transactionCounts[classifyResult(result)]++;
   // The segmented control filters presentation only. Every handed-off record
   // remains in ranking.properties and its complete source dossier.
   const intent = ranking.transactionIntent ?? "buy";
+  renderedTransaction=intent;
   const transactionVisible = canonicalCards.filter(result => {
     if (intent === "both") return true;
     const kind = classifyResult(result);
@@ -539,6 +750,7 @@ function renderRanking(): void {
   const list = element("div", "property-carousel");
   list.setAttribute("aria-label", "Ranked property cards; scroll horizontally to view more");
   list.setAttribute("tabindex", "0");
+  let openPropertyMap=(_id:string)=>{};
   for (const result of visibleResults) {
     const property = ranking.properties.find(item =>
       item.source.publisher === result.decision.property.provider &&
@@ -557,7 +769,7 @@ function renderRanking(): void {
         img.remove();
         media.querySelector(".photo-attribution")?.remove();
         media.classList.add("property-media-compact");
-        const fallback=element("a","property-photo-placeholder","View property photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
+        const fallback=element("a","property-photo-placeholder","Listing photos at source");fallback.href=result.source.url;fallback.target="_blank";fallback.rel="noopener noreferrer";media.append(fallback);
       }, { once: true });
       media.append(img);
       const attribution = element("a", "photo-attribution", "Photo: " + property.photo.attribution);
@@ -567,7 +779,7 @@ function renderRanking(): void {
     } else {
       const placeholder = element("div", "property-photo-placeholder");
       // No stock substitutes; the listing source remains reachable.
-      const openSource = element("a", "", "View property photos at source");
+      const openSource = element("a", "", "Listing photos at source");
       openSource.href = result.source.url; openSource.target = "_blank";
       openSource.rel = "noopener noreferrer";
       placeholder.append(openSource);
@@ -630,6 +842,7 @@ function renderRanking(): void {
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
     const scopeDescription=result.dwelling&&dwellingDescription(result.dwelling);
     if(scopeDescription) technical.append(element("p","property-facts",scopeDescription));
+    const links=propertySourceLinks({...result.source,recordId:result.decision.property.sourceId},result.canonicalProperty?.sourceRecordIds,ranking.properties,ranking.results);
     if (result.opportunity) {
       const o = result.opportunity;
       const description = o.status === "active-reported" ? "Active · type unclear" :
@@ -641,18 +854,16 @@ function renderRanking(): void {
         o.status === "off-market" ? "Off market" :
         o.status === "conflicting" ? "Conflicting listing-status reports" :
         "Availability not established";
-      const info = element("p", "property-opportunity" +
-        (o.status === "conflicting" ? " opportunity-conflicting" :
-          o.status === "sold" || o.status === "off-market" || o.status === "pending" ?
-            " opportunity-stale" : ""), description +
-        (o.publisher ? " · " + o.publisher : ""));
+      content.append(element("p","property-opportunity"+
+        (o.status==="conflicting"?" opportunity-conflicting":
+          o.status==="sold"||o.status==="off-market"||o.status==="pending"?" opportunity-stale":""),
+        description));
       if (o.sourceUrl) {
         const ref = element("a", "", "Listing source");
         ref.href = o.sourceUrl; ref.target = "_blank";
         ref.rel = "noopener noreferrer";
         technical.append(ref);
       }
-      content.append(info);
       if(o.status==="conflicting" || o.status==="unknown" || o.status==="active-reported"){
         const warning=ranking!.marketStatusAudit?.warnings.find(w=>w.propertySourceId===result.decision.property.sourceId && w.propertyPublisher===result.decision.property.provider);
         if(warning && o.status==="conflicting") technical.append(element("p","property-warning",warning.reason));
@@ -667,6 +878,39 @@ function renderRanking(): void {
         }
       }
     }
+    const sourceFeedback=element("p","helper");sourceFeedback.hidden=true;sourceFeedback.setAttribute("role","status");
+    const bindListingLink=(anchor:HTMLAnchorElement,url:string)=>{
+      anchor.href=url;anchor.target="_blank";anchor.rel="noopener noreferrer";
+      let nativeFallback=false;
+      anchor.addEventListener("click",async event=>{
+        if(!connected||nativeFallback||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+        event.preventDefault();event.stopPropagation();
+        try{const response=await app.openLink({url});if(response.isError)throw Error("Link unavailable");}
+        catch{nativeFallback=true;sourceFeedback.hidden=false;sourceFeedback.textContent="Could not open the link through ChatGPT. Tap again to open directly.";}
+      });
+    };
+    const statusLabels:Record<string,string>={"sale-reported":"For sale","rental-reported":"For rent","both-reported":"Sale or rent","active-reported":"Active · type unclear",pending:"Pending",sold:"Sold","off-market":"Off market",conflicting:"Conflicting",unknown:"Availability unclear"};
+    const renderSourceLinks=(label:string,items:typeof links)=>{
+      if(!items.length)return;
+      const group=element("div","property-source-links");
+      group.append(element("strong","",label));
+      const grid=element("div","property-source-grid");
+      for(const link of items){
+        const anchor=element("a","property-source-link");
+        const publisher=link.publishers.join(" / ");
+        bindListingLink(anchor,link.url);
+        anchor.setAttribute("aria-label","Open "+publisher+" · "+link.statuses.map(status=>statusLabels[status]??(label==="Additional status evidence"?status:"Availability unclear")).join(" · "));
+        const title=element("strong","property-source-title",publisher);
+        anchor.append(title,element("span","helper",link.statuses.map(status=>statusLabels[status]??(label==="Additional status evidence"?status:"Availability unclear")).join(" · ")));
+        grid.append(anchor);
+      }
+      group.append(grid);content.append(group);
+    };
+    renderSourceLinks("Listing sources",links);
+    const memberIds=new Set(result.canonicalProperty?.sourceRecordIds??[recordKey(result)]);
+    const statusReports=ranking.results.filter(member=>memberIds.has(recordKey(member))).flatMap(member=>member.opportunity?.statusReports??[]);
+    renderSourceLinks("Additional status evidence",additionalStatusSourceLinks(links,statusReports));
+    content.append(sourceFeedback);
     const why=view?.presentation?.explanations.find(item=>item.id===identity(result));
     if(why && why.group!=="recommended" && why.reasons.length){
       const reasonPanel=element("details","evidence-body");
@@ -949,8 +1193,40 @@ function renderRanking(): void {
       }
       content.append(features);
     }
+    const accessibilityClaims=claims.filter(claim=>/accessib|wheelchair|step[ -]?free|zero[ -]?step|no[ -]?step|single[ -]?(level|story|storey)|one[ -]?(level|story|storey)|grab[ -]?bars?|roll[ -]?in shower|wide[ -]?(doorway|door|hallway)|\b(elevator|lift|ramp)s?\b/i.test(claim.label+" "+claim.key+" "+String(claim.value)));
+    const canResearchAccess=!!ranking.workspace&&!!result.opportunity?.actionable;
+    if(accessibilityClaims.length||canResearchAccess){
+      const access=element("details","card-accessibility-section");
+      access.append(element("summary","","Accessibility & access features"),element("p","helper","Listing-reported evidence only. Accessibility and suitability are not independently verified."));
+      if(!accessibilityClaims.length)access.append(element("p","helper","No explicit accessibility features reported."));
+      for(const claim of accessibilityClaims){
+        const row=element("p","helper",claim.label+": "+renderClaimValue(claim)+" · "+claim.qualifier+" · ");
+        const link=element("a","",claim.source.publisher);link.href=claim.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        row.append(link);access.append(row);
+      }
+      if(canResearchAccess){
+        const button=element("button","secondary","Research accessibility");button.type="button";
+        const feedback=element("p","helper");feedback.setAttribute("role","status");
+        button.addEventListener("click",async()=>{
+          if(!connected||rankingBusy){feedback.textContent="Finish the current action or reconnect before requesting research.";return;}
+          button.disabled=true;
+          try{
+            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Research accessibility features only for the saved HomeLens property "+result.decision.property.address+" (canonical property ID: "+identity(result)+"; workspace "+ranking?.workspace?.sessionId+"; revision "+ranking?.workspace?.revision+"; source: "+result.source.url+"). Check step-free entry, single-level layout, wheelchair access, door widths, accessible bathrooms, elevators or ramps and accessible parking where attributable evidence exists. Preserve existing criteria and other saved homes, attach sourced evidence to the same workspace, distinguish unreported features from explicit absence, and do not claim compliance or perform another property search."}]});
+            if(sent.isError)throw new Error("Message not accepted");
+            feedback.textContent="Research requested in chat. Refresh saved results after it completes.";
+          }catch{feedback.textContent="Could not send the request. Ask in chat to research accessibility for this property.";button.disabled=false;}
+        });
+        access.append(button,feedback);
+      }
+      content.append(access);
+    }
     const schools=renderPropertySchools(ranking.schoolResearch,identity(result));
-    if(schools)content.append(schools);
+    if(schools){
+      if(ranking.workspace&&(ranking.schoolResearch?.individual??ranking.schoolResearch?.onDemand)?.some(t=>t.propertyId===identity(result))){
+        schools.append(makeSchoolAction(identity(result)));
+      }
+      content.append(schools);
+    }
     else {
       // Non-researchable/inactive cards may still carry raw school reports;
       // display them without associating separate names and ratings.
@@ -1045,8 +1321,12 @@ function renderRanking(): void {
       ". Source observations are not independently checked by HomeLens."));
     details.append(body);
     const cardActions=element("div","consumer-card-actions");
-    const listing=element("a","consumer-listing-link","View listing");listing.href=result.source.url;listing.target="_blank";listing.rel="noopener noreferrer";cardActions.append(listing);
-    if(property){const mapLink=element("a","location-link","Map");mapLink.href=locationLookupUrl(property.address,property.city,property.state);mapLink.target="_blank";mapLink.rel="noopener noreferrer";cardActions.append(mapLink);}
+
+    if(links.length===1){
+      const listing=element("a","consumer-listing-link","View listing");
+      bindListingLink(listing,links[0].url);cardActions.append(listing);
+    }
+    if(property){const mapLink=element("button","secondary location-link","Show on map");mapLink.type="button";mapLink.dataset.mapPropertyId=identity(result);mapLink.setAttribute("aria-expanded","false");mapLink.setAttribute("aria-controls","home-property-map");mapLink.addEventListener("click",()=>openPropertyMap(identity(result)));cardActions.append(mapLink);}
     const priceNodes=Array.from(content.querySelectorAll(":scope > .property-price"));
     if(priceNodes.length){
       if(result.opportunity?.status==="sold" || result.opportunity?.status==="off-market")
@@ -1055,12 +1335,13 @@ function renderRanking(): void {
     }
     const factsLine=content.querySelector(".consumer-facts");
     if(factsLine)head.after(factsLine);
-    content.append(cardActions,details);
+    const cardMapDock=element("div","map-card-dock");
+    content.append(cardActions,cardMapDock,details);
     card.append(content); list.append(card);
   }
   const cardById=new Map(Array.from(list.children).map(card=>[(card as HTMLElement).dataset.propertyId!,card as HTMLElement]));
   const galleryHost=element("div","consumer-section-list");
-  const cardLocations=new Map<string,{card:HTMLElement;scroller:HTMLElement;section:HTMLElement}>();
+  const cardLocations=new Map<string,{card:HTMLElement;scroller:HTMLElement;section:HTMLElement;mapDock:HTMLElement}>();
   const galleryRefreshes:(()=>void)[]=[];
   const renderGallery=(label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
     const section=element("section","consumer-section");
@@ -1071,7 +1352,7 @@ function renderRanking(): void {
     const scroller=element("div","property-carousel");
     scroller.setAttribute("tabindex","0"); scroller.setAttribute("aria-label",label+" properties");
     const cards=items.flatMap(item=>{const card=cardById.get(identity(item));if(!card)return [];
-      cardLocations.set(identity(item),{card,scroller,section});scroller.append(card);return [card];});
+      cardLocations.set(identity(item),{card,scroller,section,mapDock:card.querySelector<HTMLElement>(".map-card-dock")!});scroller.append(card);return [card];});
     const focus=(index:number)=>{const card=cards[index];if(card)scroller.scrollTo({
       left:scroller.scrollLeft+card.getBoundingClientRect().left-scroller.getBoundingClientRect().left,behavior:"smooth"});};
     if(cards.length>1){
@@ -1093,12 +1374,6 @@ function renderRanking(): void {
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
   if(!visibleResults.length)galleryHost.append(element("p","helper",activePropertyGroup==="favorites"?"No favorites yet. Choose Recommendations and select a heart to save a home.":"No saved properties in this view."));
-  const focusCard=(index:number)=>{
-    const result=visibleResults[index];if(!result)return;
-    const location=cardLocations.get(identity(result));if(!location)return;
-    location.section.scrollIntoView({block:"nearest",behavior:"smooth"});
-    location.scroller.scrollTo({left:location.scroller.scrollLeft+location.card.getBoundingClientRect().left-location.scroller.getBoundingClientRect().left,behavior:"smooth"});
-  };
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
   auditPanel.append(element("summary", "", "Source records found & saved · " +
@@ -1392,6 +1667,8 @@ function renderRanking(): void {
   const payloadText=element("pre","diagnostic-json");
   payload.append(element("p","helper","Exact structured tool response for this saved revision. Includes retained listing records, validation and ranking; original search context and server-only raw excerpts may not be included."),payloadText);
   const snapshot=ranking;
+  const authorizedPhotoCount=ranking.properties.filter(p=>p.photo?.displayAuthorized===true).length;
+  researchContents.append(element("p","helper","Authorized direct photo URLs received: "+authorizedPhotoCount+" of "+ranking.properties.length+" saved listing records. Listing-page links are not direct photo URLs; receipt does not establish host image loading."));
   payload.addEventListener("toggle",()=>{if(payload.open&&!payloadText.textContent)payloadText.textContent=JSON.stringify(snapshot,null,2);});
   researchContents.append(payload);
   const warnings=ranking.handoffWarnings??[];
@@ -1416,30 +1693,135 @@ function renderRanking(): void {
   results.dataset.workspaceRevision=String(ranking.workspace?.revision??"");
   results.dataset.activePropertyGroup=activePropertyGroup;
   results.dataset.cardCount=String(visibleResults.length);
-  const geography=element("details","location-panel");
-  geography.open=true;
-  const points=visibleResults.flatMap((r,index)=>{
-    const property=ranking!.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
-    const point=property&&attributedLocation(property.source,property.dossier?.coordinates);
-    return point?[{...point,index,address:r.decision.property.address}]:[];
+  const geography=element("details","location-panel");geography.id="home-property-map";
+  const mapDock=element("div","map-dock");mapDock.append(geography);
+  const currentMapWorkspace=ranking.workspace?.sessionId??"";
+  if(mapWorkspaceId!==currentMapWorkspace){mapWorkspaceId=currentMapWorkspace;mapEstimates.clear();mapExpanded=false;}
+  geography.open=mapExpanded;
+  const mapSummary=element("summary","","Map · "+visibleResults.length+" visible properties");
+  const mapHost=element("div","real-map-host");
+  const mapFeedback=element("p","helper","Map positions use listing-reported or estimated address coordinates.");
+  mapFeedback.setAttribute("role","status");
+  const mapLocate=element("button","secondary","Locate saved homes (up to 10)");
+  mapLocate.type="button";
+  const external=element("button","secondary","Open selected address in Google Maps");external.type="button";external.hidden=true;
+  const externalStatus=element("p","helper");externalStatus.hidden=true;
+  const mapRecords=new Map<string,RankProperty>();
+  const known=new Map<string,MapLocation>();
+  const mapKeys=new Map<string,string>();
+  for(const r of visibleResults){
+    const id=identity(r);
+    const property=ranking.properties.find(p=>p.source.publisher===r.decision.property.provider&&p.source.recordId===r.decision.property.sourceId);
+    if(!property)continue;
+    mapRecords.set(id,property);
+    const cacheKey=JSON.stringify([id,r.canonicalProperty?.sourceRecordIds,property.address,property.city,property.state]);
+    mapKeys.set(id,cacheKey);
+    const members=ranking.properties.filter(p=>r.canonicalProperty?.sourceRecordIds.includes(JSON.stringify([p.source.publisher,p.source.recordId]))||p===property);
+    const points=members.flatMap(p=>{
+      const point=attributedLocation(p.source,p.dossier?.coordinates);
+      return point&&mapPointValid(point)?[{latitude:point.latitude,longitude:point.longitude,kind:"listing-reported" as const,publisher:point.source.publisher,sourceUrl:point.source.url}]:[];
+    });
+    const point=consistentPoints(points);
+    if(point)known.set(id,{id,status:"located",point});
+    else if(point===null)known.set(id,{id,status:"conflicting"});
+    else {const cached=mapEstimates.get(cacheKey);if(cached)known.set(id,cached);}
+  }
+  const mapSession=ranking.workspace;
+  let selectedMapId:string|undefined,inlineMapId:string|undefined,loadingMap=false;
+  function selectMap(id:string){
+    selectedMapId=id;external.hidden=!mapRecords.has(id);externalStatus.hidden=true;
+    cardLocations.forEach((location,key)=>location.card.classList.toggle("map-selected",key===id));
+    const result=visibleResults.find(r=>identity(r)===id);
+    const card=cardLocations.get(id)?.card;
+    const property=mapRecords.get(id);
+    if(!result||!property)return;
+    const preview=map.selectionHost;
+    if(inlineMapId){preview.hidden=true;return;}
+    const price=card?.querySelector(".property-price")?.textContent;
+    const facts=card?.querySelector(".consumer-facts")?.textContent;
+    const title=element("strong","map-preview-address",result.decision.property.address);
+    const place=[property.city,property.state].filter(Boolean).join(", ");
+    const link=element("button","secondary","View listing");link.type="button";
+    const feedback=element("p","helper");
+    link.addEventListener("click",async()=>{try{const response=await app.openLink({url:result.source.url});if(response.isError)throw Error("Link unavailable");}catch{feedback.textContent=result.source.url;}});
+    preview.replaceChildren(title,...(place?[element("p","helper",place)]:[]),...(price?[element("strong","map-preview-price",price)]:[]),...(facts?[element("p","",facts)]:[]),link,feedback);
+    preview.hidden=false;
+  }
+  const map=renderPropertyMap(mapHost,usgsTopo,selectMap);
+  function drawMap(focus?:string){
+    const markers:MapMarker[]=visibleResults.flatMap(r=>{
+      const id=identity(r),location=known.get(id);
+      if(inlineMapId&&id!==inlineMapId)return [];
+      return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Home"}]:[];
+    });
+    mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
+    map.update(markers,focus);
+    const scope=inlineMapId?[inlineMapId]:[...mapRecords.keys()];
+    const remaining=scope.filter(id=>!known.has(id)).length;
+    mapLocate.hidden=!mapSession||!remaining;
+    mapLocate.textContent=inlineMapId?"Locate this address":"Locate "+Math.min(MAP_BATCH_LIMIT,remaining)+" more saved homes";
+    if(!loadingMap)mapFeedback.textContent=markers.length+" mapped · "+remaining+" not checked · "+(scope.filter(id=>known.has(id)&&known.get(id)?.status!=="located").length)+" unavailable or conflicting.";
+  }
+  async function locateMap(preferred?:string){
+    if(loadingMap||!mapSession)return;
+    const candidates=(inlineMapId?[inlineMapId]:[...mapRecords.keys()]).filter(id=>!known.has(id));
+    const ids=[...(preferred&&candidates.includes(preferred)?[preferred]:[]),...candidates.filter(id=>id!==preferred)].slice(0,MAP_BATCH_LIMIT);
+    if(!ids.length)return;
+    loadingMap=true;mapLocate.disabled=true;mapFeedback.textContent="Locating saved addresses… No property search is performed.";
+    try{
+      const response=await app.callServerTool({name:"locate_saved_homes",arguments:{sessionId:mapSession.sessionId,expectedRevision:mapSession.revision,propertyIds:ids}},{timeout:30000});
+      const data=response.structuredContent as {kind?:string;sessionId?:string;revision?:number;locations?:MapLocation[]}|undefined;
+      if(!geography.isConnected||ranking?.workspace?.sessionId!==mapSession.sessionId||ranking?.workspace?.revision!==mapSession.revision)return;
+      if(response.isError||data?.kind!=="saved-map-locations"||data.sessionId!==mapSession.sessionId||data.revision!==mapSession.revision||!Array.isArray(data.locations))throw Error("Map lookup unavailable");
+      for(const entry of data.locations)if(ids.includes(entry.id)&&(!entry.point||mapPointValid(entry.point))){
+        if(entry.status!=="failed"&&entry.status!=="budget"){
+          known.set(entry.id,entry);
+          const key=mapKeys.get(entry.id);if(key&&entry.status==="located")mapEstimates.set(key,entry);
+        }
+      }
+      loadingMap=false;drawMap(selectedMapId);
+    }catch{mapFeedback.textContent="Address lookup unavailable in this host. Try again or open the selected address externally.";}
+    finally{loadingMap=false;mapLocate.disabled=false;}
+  }
+  external.addEventListener("click",async()=>{
+    const property=selectedMapId&&mapRecords.get(selectedMapId);if(!property)return;
+    const url=locationLookupUrl(property.address,property.city,property.state);
+    try{const result=await app.openLink({url});if(result.isError)throw Error("Link unavailable");}
+    catch{externalStatus.hidden=false;externalStatus.textContent="Map link: "+url;}
   });
-  geography.append(element("summary","","Explore locations · "+points.length+" of "+visibleResults.length+" mapped"));
-  if(points.length){
-    geography.append(element("p","helper","Reported locations · schematic, not a street map. Select a pin to view its card."));
-    const plot=element("div","location-plot");
-    plot.setAttribute("aria-label","Schematic north-up location plot");
-    plot.append(element("span","map-north","N ↑"));
-    const legend=element("div","map-legend");
-    for(const point of plotLocations(points)){
-      const pin=element("button","map-pin",String(point.index+1));pin.type="button";
-      pin.style.left=point.x+"%";pin.style.top=point.y+"%";
-      pin.title=point.address;pin.setAttribute("aria-label","Show "+point.address);
-      pin.addEventListener("click",()=>focusCard(point.index));plot.append(pin);
-      const row=element("button","map-legend-item",(point.index+1)+". "+point.address);row.type="button";
-      row.addEventListener("click",()=>focusCard(point.index));legend.append(row);
+  mapLocate.addEventListener("click",()=>void locateMap(selectedMapId));
+  const syncMapButtons=()=>{
+    for(const [key,location] of cardLocations){
+      const button=location.card.querySelector<HTMLButtonElement>("[data-map-property-id]");
+      if(button){const open=inlineMapId===key;button.textContent=open?"Close map":"Show on map";button.setAttribute("aria-expanded",String(open));}
     }
-    geography.append(plot,legend);
-  }else geography.append(element("p","helper","No source-backed coordinates were supplied. Open a property's address on a map using its card link."));
+  };
+  function releaseInlineMap(openInventory:boolean){
+    inlineMapId=undefined;syncMapButtons();
+    mapDock.append(geography);
+    geography.open=openInventory;mapExpanded=openInventory;
+    if(openInventory){if(selectedMapId)selectMap(selectedMapId);map.show();drawMap(selectedMapId);map.resetView();}
+    else {map.hide();selectedMapId=undefined;cardLocations.forEach(l=>l.card.classList.remove("map-selected"));external.hidden=true;map.selectionHost.hidden=true;drawMap();}
+  }
+  geography.addEventListener("toggle",()=>{
+    mapExpanded=geography.open&&!inlineMapId;
+    if(geography.open){map.show();drawMap(selectedMapId);}
+    else if(inlineMapId)releaseInlineMap(false);
+    else map.hide();
+  });
+  geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
+  openPropertyMap=id=>{
+    if(inlineMapId===id){releaseInlineMap(false);return;}
+    const dock=cardLocations.get(id)?.mapDock;
+    if(!dock)return;
+    // Move the one map into the exact selected card, not a sibling panel.
+    // Its scope is just that property; the inventory map retains all visible homes.
+    inlineMapId=id;mapExpanded=false;dock.append(geography);
+    syncMapButtons();
+    selectMap(id);geography.open=true;map.show();drawMap(id);
+    if(!known.has(id))void locateMap(id);
+  };
+  drawMap();
   const contextPanel=element("section","consumer-context");
   const context=ranking.searchContext;
   if(context?.observations.length){
@@ -1492,38 +1874,54 @@ function renderRanking(): void {
     }
     contextPanel.append(refine);
   }
+  function makeSchoolAction(propertyId?:string){
+    const group=element("div","school-batch-controls");
+    const retry=propertyId&&ranking?.schoolResearch?.individual?.find(t=>t.propertyId===propertyId)?.retryLevels?.length;
+    const button=element("button","secondary",propertyId?(retry?"Retry nearby schools":"Explore nearby schools"):"Check schools for more saved homes");
+    button.type="button";button.dataset.schoolAction=propertyId??"batch";
+    const feedback=element("p","helper",propertyId?"":"Checks the next "+Math.min(ranking?.schoolResearch?.batchLimit??5,ranking?.schoolResearch?.onDemand?.length??0)+" eligible saved homes.");
+    feedback.setAttribute("role","status");
+    button.addEventListener("click",async()=>{
+      if(rankingBusy||!ranking?.workspace)return;
+      const workspace=ranking.workspace;
+      rankingBusy=true;syncFavoriteControls();
+      document.querySelectorAll<HTMLButtonElement>("[data-school-action]").forEach(b=>b.disabled=true);
+      feedback.textContent="Checking nearby schools… No new property search.";
+      try{
+        if(!connected)throw new Error("Host not connected");
+        const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,presentation:"widget",...(propertyId?{propertyId}:{})}});
+        const latest=(updated as ToolResult).structuredContent;
+        if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
+          latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
+        if(latest.workspace.revision>workspace.revision){
+          // Rebind revision-scoped handlers while preserving carousel position.
+          const positions=new Map(Array.from(document.querySelectorAll<HTMLElement>(".property-carousel")).map(c=>[c.getAttribute("aria-label"),c.scrollLeft]));
+          render(updated as ToolResult);
+          document.querySelectorAll<HTMLElement>(".property-carousel").forEach(c=>c.scrollLeft=positions.get(c.getAttribute("aria-label"))??0);
+          if(propertyId){
+            const card=Array.from(document.querySelectorAll<HTMLElement>("[data-property-id]")).find(c=>c.dataset.propertyId===propertyId);
+            card?.querySelector("details.card-school-details")?.setAttribute("open","");
+          }
+        }else feedback.textContent="No additional eligible school research needed.";
+      }catch{
+        feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
+      }finally{
+        rankingBusy=false;syncFavoriteControls();
+        document.querySelectorAll<HTMLButtonElement>("[data-school-action]").forEach(b=>b.disabled=false);
+      }
+    });
+    group.append(button,feedback);
+    return group;
+  }
   const schoolPanel=element("section","school-batch-controls");
   const schoolResearch=ranking.schoolResearch;
-  if(schoolResearch&&(schoolResearch.levels.length||schoolResearch.entries.length)){
-    if(schoolResearch.requested.length&&ranking.workspace){
-      const button=element("button","secondary",schoolResearch.entries.length?"Check schools for more saved homes":"Check nearby schools for saved homes");
-      button.type="button";
-      const feedback=element("p","helper",schoolResearch.remaining+" saved candidates have not been investigated.");
-      button.addEventListener("click",async()=>{
-        if(rankingBusy||!ranking?.workspace)return;
-        const workspace=ranking.workspace;
-        rankingBusy=true;syncFavoriteControls();
-        button.disabled=true;
-        try{
-          if(!connected)throw new Error("Host not connected");
-          const updated=await app.callServerTool({name:"check_nearby_schools",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}});
-          const latest=(updated as ToolResult).structuredContent;
-          if(updated.isError||!latest||!("kind" in latest)||latest.kind!=="ranked-sourced-properties"||
-            latest.workspace?.sessionId!==workspace.sessionId||ranking?.workspace?.sessionId!==workspace.sessionId)throw new Error("Unexpected school response");
-          if(latest.workspace.revision>workspace.revision)render(updated as ToolResult);
-          else {feedback.textContent="No additional eligible properties to check.";button.disabled=false;}
-        }catch{
-          feedback.textContent="Could not check schools. Refresh saved results and retry; no new property search is needed.";
-          button.disabled=false;
-        }finally{rankingBusy=false;syncFavoriteControls();}
-      });
-      schoolPanel.append(button,feedback);
-    }
-  }
+  if(schoolResearch?.onDemand?.length&&ranking.workspace)schoolPanel.append(makeSchoolAction());
   const countNote=element("p","explorer-count-note",ranking.results.length+" listing records reviewed"+(ranking.discoveryReceipt?.metadataOnly?" · "+ranking.discoveryReceipt.metadataOnly+" additional leads not evaluated":"")+". Search may not cover every listing.");
   if(ranking.textPresentation?.inventoryCoverage)countNote.textContent+=" "+ranking.textPresentation.inventoryCoverage.summary;
   const filterBar=element("div","consumer-filter-bar");
   filterBar.append(criteriaDisclosure,extraFilters);
+  if(intent==="buy"&&ranking.workspace)filterBar.append(renderPurchasePriceRange(ranking));
+  if(schoolPanel.childElementCount)filterBar.append(schoolPanel);
   if(ranking.favorites){
     const fav=element("button","property-group-button favorites-filter",(activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteIds.size+" saved":"♥ Favorites · "+favoriteIds.size));fav.type="button";
     fav.setAttribute("aria-pressed",String(activePropertyGroup==="favorites"));
@@ -1533,10 +1931,11 @@ function renderRanking(): void {
   const refresh = $<HTMLDivElement>("#workspace-refresh");
   const controls=element("div","consumer-controls");
   controls.append(...(recommended.length?[sortControls]:[]));
-  results.replaceChildren(heading, decisionNote, filterBar, galleryHost, ...(schoolPanel.childElementCount?[schoolPanel]:[]),
-    ...(points.length?[geography]:[]), ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
+  results.replaceChildren(heading, decisionNote, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
+    ...(contextPanel.childElementCount?[contextPanel]:[]), controls, countNote, research);
   // Refresh stays accessible without taking up the initial property viewport.
   results.after(refresh);
+  if(geography.open&&geography.isConnected){map.show();drawMap();}
   galleryRefreshes.forEach(refresh=>refresh());
 }
 
@@ -1648,18 +2047,20 @@ async function refreshSavedResults(): Promise<void> {
   const button = $<HTMLButtonElement>("#refresh-results");
   const feedback = $<HTMLSpanElement>("#refresh-status");
   rankingBusy = true;
+  syncFavoriteControls();
   button.disabled = true;
   feedback.textContent = "Refreshing…";
   try {
     const result = await app.callServerTool({
       name: "get_home_workspace", arguments: { sessionId, presentation:"widget" }
-    });
+    },{timeout:15000});
     const latest = (result as ToolResult).structuredContent;
     if (result.isError || !latest || !("kind" in latest) ||
         latest.kind !== "ranked-sourced-properties" || latest.workspace?.sessionId !== sessionId ||
         ranking?.workspace?.sessionId !== sessionId) throw new Error("Unexpected workspace response");
     favoriteFeedback="";
     if (latest.workspace.revision > ranking.workspace.revision) {
+      rankingBusy=false;
       render(result as ToolResult);
       feedback.textContent = "Results updated.";
     } else feedback.textContent = "Up to date.";
@@ -1734,6 +2135,7 @@ function render(result: ToolResult): void {
     const incomingIdentity = response.workspace?.sessionId ??
       response.reviewedAt + ":" + response.properties.map(p => p.source.publisher + ":" + p.source.recordId).join("|");
     if (incomingIdentity !== activeWorkspaceIdentity) {
+      pendingTransaction=undefined;renderedTransaction=undefined;showTransactionStatus();
       activePropertyGroup = "browse";
       favoriteFeedback="";
       activeSort="best-match";
@@ -1749,7 +2151,7 @@ function render(result: ToolResult): void {
     // Hydrate the visible workspace from the same tool output as the ranking.
     // Property facts are never inferred, and no search/provider request is made.
     syncDecisionCriteria(response.criteria);
-    selectMode(response.transactionIntent ?? "both");
+    selectMode(pendingTransaction??response.transactionIntent??"both");
     const knownCities = [...new Set(response.properties.map(item => item.city.trim()).filter(Boolean))];
     city.value = knownCities.length === 1 ? knownCities[0] : "";
     renderSummary();
@@ -1889,6 +2291,8 @@ $<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadS
 app.ontoolresult = value => {
   const result=value as ToolResult, data=result.structuredContent;
   if(data&&"kind" in data&&data.kind==="favorite-mutation-receipt")return;
+  if(rankingBusy&&ranking?.workspace&&(!data||( "kind" in data&&data.kind==="workspace-operation-error")))return;
+  if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
     pendingBootstrap=data;
     if(connected)void loadSavedWidget();

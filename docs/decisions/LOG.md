@@ -370,3 +370,111 @@ Use the existing batch tool and preserve the original report. The discovery
 mode experiment #87 remains unmerged: this version branches from 0.2.64
 develop; 0.2.65 identifies the separate experiment. No imagery or map
 provider changes in this slice.
+
+### Interactive map candidate (0.2.68, #83)
+USGS National Map public-domain Web Mercator topo tiles; Census exact-address
+range-estimate adapter reused from schools. Explicit map lookup, bounded
+session-scoped cache and no workspace mutation or discovery; use canonical
+property IDs. Existing source points take priority and conflicting observations
+are not averaged. Use MCP Apps openLink for a selected address; show the URL
+if host declines. No paid provider or key; actual host tile and geocoder
+availability must be tested. The photo gallery (#89) remains unmerged because
+no authorized listing-photo supply has been verified.
+
+### Map interaction refinement (0.2.69, #83)
+Live host screenshot verifies tiles and nine mapped addresses, not successful navigation. Use one relocatable map panel: initial dock above galleries, inline beside clicked card, explicit return to dock. Marker/address list selection updates preview instead of attempting host scroll. Preview uses existing card facts and the same canonical ID. Reset/expand and theme-aware tile styling remain provider-independent; no changes to ranking, geocoding or persistence. Photo receipt diagnostics distinguish listing page from authorized direct image URL; no unauthorized scraping/proxy added. Simulated interaction tests pass; live host acceptance remains pending.
+
+### Shared control polish (0.2.70, #83)
+Use coherent sizing families and equal segments rather than making unrelated
+actions the same width. Vertically center disclosure labels while retaining
+left alignment, native semantics and wrapping. No functional ranking, data
+or map provider changes. Verify actual embedded light/dark and mobile layout.
+
+### Card map toggle and mode responsiveness (0.2.71, #83)
+Move the map out of the horizontal carousel into its own gallery dock to avoid
+stretching adjacent cards; close via the initiating button or disclosure. The
+transaction segments show a local unranked compatible-record preview immediately,
+without reusing stale recommendation or budget assertions; canonical revisioned
+changes persist serially with latest selection coalesced. Use existing widget
+read projection for UI-only refine calls to avoid duplicate report and debug
+payload; all full source records and report exports remain saved. Local simulated
+rapid taps/stale writes and compact-response integrity covered; real host QA pending.
+
+### Keep cards stable and embed the property map (0.2.72, #83)
+Owner screenshots reject the unranked transition grid and separate gallery
+map dock. Keep the acknowledged carousel DOM mounted throughout transaction
+sync, with immediate segment selection and a visible stale-mode status.
+Mount the map in the exact initiating card's slot and scope its markers
+and address lookup to that property. Retain the inventory map and its property
+previews when not in card mode. No discovery, ranking, persistence or provider
+change; full host latency and embedded visual QA remain to be verified.
+
+### Select and disclosure inset polish (0.2.73, #83)
+Owner screenshots show native select chevrons against the trailing border
+and the diagnostics arrow between title/version. Use a theme-aware CSS
+chevron for native selects with a deliberate right inset and text padding;
+preserve forced-colors native fallback. Inset disclosure controls and align
+the diagnostic chevron to its title while tightening the version subtitle.
+No behavior, data or server change.
+
+### Conditional and on-demand enrichment (0.2.74)
+Separate school research eligibility from automatic intent: plan eligible
+saved homes even without school criteria, but initiate public lookups only
+when an active school criterion authorizes the initial bounded research or
+the user explicitly asks. Selected property IDs must be eligible; requested
+lookup targets that exact property or a bounded next batch. Preserve prior
+ratings, completed grade groups, provider budget and revision guards.
+Accessibility uses reported fact display and a user-initiated targeted
+ChatGPT evidence-attachment request, rather than assuming suitability or
+adding an unverified provider. Future enrichment modules follow this pattern.
+
+### Bounded ordinary discovery and compact receipts (0.2.75, #85)
+Keep ordinary discovery close to native ChatGPT search: one initial batch,
+at most one complementary batch when sparse, inspect a useful shortlist
+(aim 5–10 active numeric-fit homes, not a forced count), preserve all acquired
+facts and disclose incomplete coverage. Explicit comprehensive HomeLens
+research retains the broader contract, loaded on demand through a read-only
+tool; advanced structured compatibility instructions also load on demand.
+The archived optional discoveryMode does not affect canonical evaluation.
+The compact receipt carries the exact canonical text once, all property IDs
+and a revision-bound report link; consumer and full remain compatible.
+No extra host-side automatic school fallback on the bounded path; server-side
+research when a school criterion is active remains bounded, and explicit
+on-demand research remains available. Do not mislabel a session write as
+read-only to bypass host consent. Aggregate JSON byte counts are not tokens
+or end-to-end timing. Keep experimental PR #87 open and unmerged; validate
+the new bounded instructions in the real host before claiming latency gains.
+
+### Explicit card school scope and failed lookup retry (0.2.76, PR #90)
+Host acceptance screenshot shows a distance-unavailable result and absent
+school actions on non-shortlisted cards. Separate card-specific eligibility
+from automatic and bulk priority: any saved property with a reported street,
+city and state can request outstanding grades explicitly (including alternatives
+and historical entries, without changing market status). A failed distance or
+source lookup allows one targeted retry per grade; never automatically requeue
+failures or repeat completed outcomes. Keep exact source evidence and revision
+guards. Census query now assembles street, city, state and reported ZIP rather
+than submitting a comma-suffixed street alone; retain strict exact-match
+validation. Parenthesized grade spans support K–8 coverage across both levels.
+No new providers, external search sweeps, or ratings invented.
+
+### Additive price range and targeted research (0.2.77, PR #90)
+- Adopt explicit atomic USD purchase min/max editing, separate from discovery. Reuse all saved observations including out-of-range homes; bounded additional discovery is user-triggered and additive. Preserve favorites and original criteria reset. Sort only eligible recommendations using the current canonical range.
+- Native ChatGPT targeted research attaches simple attributed facts by existing canonical property ID. Default/compact initial submission skips independent school provider calls; explicit research/legacy and user-triggered card/batch lookup remain available.
+- Default workspace remains process-local. Explicit optional local-only retention survives restarts while preserving the six-hour inactivity/100-entry bound. No mandatory database, no persistence of public-demo/hosted records. Operator must use a private dedicated directory and enable only when authorized for local storage of all submitted evidence. Do not commit its contents. No hosted cross-user durability claims.
+
+### Universal additive research and dual-thumb price slider (0.2.78, PR #90)
+- The same-session, append-and-rerank rule is universal for follow-up research, including new areas, schools, accessibility, amenities and comprehensive research. New relevant authorized candidates are appended, not discarded merely because the current turn is enrichment; previously saved homes and evidence remain. No unsolicited unrelated searches. Initial submission is for initial/explicitly separate searches only.
+- One shared price track, separate accessible handles, exact text fields, clamp crossing, overlap separation, track click and keyboard control. The selected interval is visual; range changes continue to be atomic, provider-free and revision-checked. Pointer movements use $1,000 steps for typical price ranges; exact cents stay available in fields.
+
+### First-pass latency and safe range recovery (0.2.79)
+A range mutation must correlate the workspace, newer revision and exact bounds; an uncertain response warrants one read, not a blind duplicate write. Show progress immediately, retain drafts on errors, and let the user explicitly retry after a concurrent edit. Normal discovery is bounded to one native batch, up to five promising recommendations, and three detail-page checks for blocking numeric/status uncertainty; comprehensive research and all-results/export remain explicit. The full saved inventory and exact report remain available without mandatory file creation on each turn. Separate listing-image authorization from host CSP: allow only operator-selected exact HTTPS origins through HOMELENS_PHOTO_ORIGINS; never derive an allowlist from arbitrary listing payloads. No paid discovery, new photo license or automatic hosted search is implied.
+
+### Favorite acknowledgment and optional connected supplier reuse (0.2.80)
+A missing favorite receipt is not proof of failed mutation. Reconcile once from latest same-session snapshot and hydrate all membership, criteria and inventory; keep last acknowledged state if unavailable. Explicitly advertise read/refine tools for model and app with existing write consent. Reuse already available authorized connected supplier facts instead of repeating property discovery. ChatGPT coordinates apps; HomeLens accepts attributed transferable data only, not private tool output. No required provider install or additional subscription; native discovery remains fallback.
+
+### Cumulative property discovery and source links (0.2.81)
+Use native discovery plus each suitable authorized exposed property supplier by default, one bounded batch per route, source restrictions honored. Retain all relevant transferable source records, deduplicate cards rather than discarding evidence, make member listing links visible and keep separate statuses. Compatible multi-source provisional cards require a known single-home anchor and consistent active listing totals; no synthetic cross-source price or criterion claims. Preserve favorites across unambiguous retained-source card-ID migration, not ambiguous splits. Native search is the fallback if no connected suppliers are accessible.
+
+### User-invoked supplier boundary (0.2.82)
+For the interview project, HomeLens never directly or indirectly invokes connected third-party real-estate apps. Users invoke them independently and can then use HomeLens to consolidate their permitted listing facts with native discovery. All received data receives identical filtering and synthesis; deduplicate property cards, preserve data, provenance, conflicts, and links. Native discovery remains functional without connected apps. This supersedes the autonomous multi-route default proposed in 0.2.81.

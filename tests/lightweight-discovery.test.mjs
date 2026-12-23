@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.66");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.84");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -587,12 +587,14 @@ test("same-address compatible cross-publisher records appear once without resolv
   const response=await client.callTool({name:"submit_discovered_homes",arguments:input});
   assert.ok(!response.isError,JSON.stringify(response));const s=response.structuredContent;
   assert.equal(s.properties.length,listings.length);assert.equal(s.results.length,listings.length);
-  assert.equal(s.propertyResults.length,listings.length-1);
+  assert.equal(s.propertyResults.length,listings.length-3);
   const grouped=s.propertyResults.filter(r=>r.canonicalProperty.possibleDuplicate);
-  assert.equal(grouped.length,1);assert.equal(grouped[0].decision.property.address,"100 Synthetic Road");
-  assert.equal(grouped[0].canonicalProperty.status,"unresolved");assert.equal(grouped[0].canonicalProperty.sourceRecordIds.length,2);
+  assert.equal(grouped.length,2);
+  const pairCard=grouped.find(r=>r.decision.property.address==="100 Synthetic Road"),tripleCard=grouped.find(r=>r.decision.property.address==="600 Synthetic Road");
+  assert.equal(tripleCard.canonicalProperty.sourceRecordIds.length,3);
+  assert.equal(pairCard.canonicalProperty.status,"unresolved");assert.equal(pairCard.canonicalProperty.sourceRecordIds.length,2);
   assert.equal(s.identityResolution.duplicateSourceRecordCount,0);
-  assert.equal(grouped[0].decision.criteria.find(c=>c.criterion.id==="front").status,"unknown");
+  assert.equal(pairCard.decision.criteria.find(c=>c.criterion.id==="front").status,"unknown");
   assert.equal(s.textPresentation.properties.flatMap(p=>p.observations).length,listings.reduce((n,p)=>n+p.facts.length,0));
   assert.match(s.textPresentation.comparison.markdown,/2 \(possible duplicate; identity unresolved\)/);
   const row=s.textPresentation.properties.find(p=>p.address==="100 Synthetic Road");
@@ -605,7 +607,7 @@ test("same-address compatible cross-publisher records appear once without resolv
   const next=await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,
     operations:[{type:"ingest-discovery",listings:[{...listings[1],facts:[{label:"Asking price",value:1250000}]}]}]}});
   assert.ok(!next.isError,JSON.stringify(next));
-  assert.equal(next.structuredContent.propertyResults.length,listings.length);
+  assert.equal(next.structuredContent.propertyResults.length,listings.length-2);
   assert.equal(next.structuredContent.properties.length,listings.length);
  }finally{await client.close();await server.close();}
 });
@@ -708,7 +710,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.66 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.84 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -843,5 +845,51 @@ test("place-reference distance and regional support use known localities, not th
   const debug=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:1});
   assert.deepEqual(debug.archive[0].arguments,input);
   assert.equal(debug.lineage.received,debug.lineage.presentationPreserved);
+ }finally{await client.close();await server.close();}
+});
+
+test("widget range mutation round trip preserves eight saved homes and returns new bounds",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"range-widget",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const start=await call("submit_discovered_homes",{criteria:[criteria[0],{id:"price",field:"askingPrice",comparison:"at-most",threshold:2500000,userText:"Up to $2.5 million",target:"Up to $2.5 million",importance:"must"}],reviewedAt:time,transactionIntent:"buy",listings:Array.from({length:8},(_,i)=>({...listing,address:(i+100)+" Synthetic Rd",source:{...source,url:"https://example.org/range-"+i}}))});
+  const sessionId=start.workspace.sessionId;
+  const args={sessionId,expectedRevision:start.workspace.revision,presentation:"widget",operations:[{type:"set-purchase-price-range",minimum:522000,maximum:2750000}]};
+  const next=await call("refine_home_workspace",args);
+  assert.equal(next.workspace.revision,start.workspace.revision+1);
+  assert.equal(next.properties.length,8);
+  const {priceBounds}=await import("../clients/chatgpt/price-range.ts");
+  assert.deepEqual(priceBounds(next.criteria),{minimum:522000,maximum:2750000});
+  const stale=await client.callTool({name:"refine_home_workspace",arguments:args});
+  assert.equal(stale.structuredContent.code,"STALE_WORKSPACE_REVISION");
+  const refreshed=await call("get_home_workspace",{sessionId,presentation:"widget"});
+  assert.deepEqual(refreshed,next);
+ }finally{await client.close();await server.close();}
+});
+
+test("cumulative four-source discovery groups compatible cards, preserves favorites and all listing URLs",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"multi-source-inventory",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const facts=[{label:"Beds",value:4},{label:"Baths",value:3},{label:"Square feet",value:2100},{label:"Asking price",value:1250000},{label:"Listing status",value:"For sale"}];
+  const make=(publisher,n,known=false)=>({address:n+" Synthetic Road",city:"Example City",state:"CA",source:{publisher,url:"https://example.org/"+publisher+"/"+n,observedAt:time},facts:[...facts,...(known?[{label:"Property type",value:"Single Family Residence"}]:[])]});
+  const first=make("native",100);
+  const start=await call("submit_discovered_homes",{criteria:[criteria[0]],reviewedAt:time,listings:[first,make("native",200,true)]});
+  const card=start.propertyResults.find(r=>r.decision.property.address===first.address);
+  const refine=(s,operations)=>call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations});
+  const starred=await refine(start,[{type:"set-favorite",propertyId:card.canonicalProperty.id,favorite:true}]);
+  const next=await refine(starred,[{type:"ingest-discovery",listings:[make("supplier-a",100,true),make("supplier-b",100),make("supplier-c",100),make("supplier-c",300,true)]}]);
+  assert.equal(next.properties.length,6);
+  assert.equal(next.propertyResults.length,3);
+  const combined=next.propertyResults.find(r=>r.decision.property.address===first.address);
+  assert.equal(combined.canonicalProperty.sourceRecordIds.length,4);
+  assert.deepEqual(next.favorites.propertyIds,[combined.canonicalProperty.id]);
+  const {propertySourceLinks}=await import("../clients/chatgpt/property-source-links.ts");
+  const links=propertySourceLinks({...combined.source,recordId:combined.decision.property.sourceId},combined.canonicalProperty.sourceRecordIds,next.properties,next.results);
+  assert.equal(links.length,4);assert.equal(new Set(links.map(l=>l.url)).size,4);
+  assert.deepEqual((await call("get_home_workspace",{sessionId:next.workspace.sessionId,presentation:"widget"})).favorites,next.favorites);
  }finally{await client.close();await server.close();}
 });

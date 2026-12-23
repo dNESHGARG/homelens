@@ -258,3 +258,125 @@ offline preview generated, 26/26 facts preserved and comparison integrity
 passed. Local browser launch unavailable (Chromium executable absent);
 actual visual/host acceptance remains pending. No live provider requests.
 Next photo (#82), interactive map (#83), then hosted deployment; #85 open.
+
+## HL-037 interactive map (2026-12-22 PT)
+#89 photo infrastructure stays open; actual licensed image feed unavailable.
+New branch from develop #88: hl037-interactive-map, version 0.2.68. #83
+candidate: actual USGS raster basemap with Web Mercator price markers,
+fit/pan/zoom, per-card focus/host openLink, canonical filters/favorites and
+bounded explicit Census address-range estimates (no discovery or workspace
+mutation). 332 tests pass, widget build + plugin package pass, 14/14 facts
+preserved in synthetic three-property map replay. MCP resource CSP read verified.
+Chromium executable is absent here; actual host tile/geocoder requests and
+visual acceptance not verified. #82 photo feed and #83 live host are still
+release blockers; #87 and #89 are unmerged.
+
+### 0.2.69 user-feedback follow-up
+Owner's 0.2.68 screenshots establish live USGS tiles and 9/10 mapped saved addresses. Card Map selection was not visibly navigable in the host; moved the single map inline after the selected card's actions, with a top inventory dock, inline selected-property preview, horizontal address cards, Reset view and Expand map, and no host scroll dependency. Retained favorite filtering and source/estimate distinctions. Added authorized direct photo receipt count to diagnostics: supplied comparison contains listing-page URLs, not direct photos; report alone does not establish original payload image metadata. PR #89 remains separate. Local typecheck, 334 tests (including simulated marker/legend interactions), widget build and package pass; actual host retest pending. No new property search or provider request during this follow-up.
+
+### 0.2.70 shared control polish
+Same #90 branch: equal-width Both/Buy/Rent and match tabs; tokenized standard
+44px and compact 36px control heights, centered button labels, square centered
+gallery arrows, favorite alignment, consistent disclosure chevrons and vertical
+alignment. Narrow host wraps the transaction group. Native disclosure semantics,
+focus, hidden/disabled controls retained. 335 tests, typecheck, widget build
+and package pass locally. Host visual verification still pending.
+
+### 0.2.71 map toggle and responsive transaction switch
+Owner screenshot (0.2.70) confirms live tiles and selected preview but map in
+the carousel card stretched the row; move the one map after its gallery scroller
+into a distinct docking panel. Show on map/Close map toggles with aria-expanded,
+stable width and independent inventory disclosure. Mode clicks immediately show
+compatible saved homes in an explicitly unranked preview while revision-checked
+server writes are serialized and latest taps coalesced. Widget refinement uses
+compact projection, retains original full report on normal API and export.
+36-record synthetic in-memory check (4 samples per transport): full response
+845–849 KB, widget 416–419 KB (about 51% smaller); full 26–74 ms, widget 23–32 ms.
+No claim about actual host latency. Refined equal segment sizing, aligned
+disclosure chips/chevrons, centered compact and normal actions, host-themed map
+toolbar and fixed map toggle width. Local 342 tests, typecheck, build, package
+pass; real embedded visual/time verification still pending. #89 remains separate.
+
+### 0.2.72 owner-feedback correction
+Replace the disruptive mode-switch interim grid with the last acknowledged
+normal gallery and an explicit pending-mode status. Render only on confirmed
+revision; preserve serial/coalesced writes and widget projection. Move
+the map into the exact card after its action row, with compact contained
+layout, no duplicate property preview, and single-address lookup. The
+inventory map retains its original visible-home scope and marker previews.
+Local validation: 343 tests, typecheck, widget build and plugin packaging
+pass. Chromium launcher exists but its executable is absent; no embedded
+visual or host latency claim. PR #90 remains for owner review.
+
+### 0.2.73 select/disclosure visual polish
+Owner screenshots identify flush native dropdown arrows and misaligned
+two-line diagnostics. Shared CSS select chevrons now have a 12px trailing
+inset, reserved text space, compact height, fixed priority widths and native
+forced-colors fallback. Disclosure headings receive comfortable insets,
+and diagnostics arrow aligns with title. 345 local tests, typecheck, widget
+build and packaging passed; embedded light/dark visual retest pending.
+
+### 0.2.74 progressive school and accessibility research
+Automatic school lookup remains restricted to active school criteria and
+the existing bounded batch; no calls for unrelated searches. Keep listing
+school observations and separate on-demand eligibility even without school
+criteria. Card lookup uses exact canonical ID, bulk lookup uses the next
+five eligible homes, completed outcomes are reused, and widget receipts
+avoid duplicate comparison exports. Accessibility disclosures preserve
+source qualifiers; an explicit card action sends targeted research to chat
+for attachment to the existing workspace, not an independent provider.
+No new accessibility compliance inference. Other enrichment modules are
+documented in EXPLORER_UX.md. Local tests, typecheck, build and packaging pass;
+real ChatGPT host/permission and latency confirmation remains pending.
+
+### 0.2.75 latency/usage follow-up (#85 on active PR #90)
+Default discovery instructions are bounded; the full research and advanced
+contracts are loaded explicitly, not repeated in tools/list by default.
+Added compact presentation (legacy consumer/full still supported) and
+an archived optional discoveryMode marker. Log aggregate input/output JSON
+byte sizes and evaluation/school/receipt timing only with HOMELENS_PERF_LOG=1.
+No provider calls added, no database, no misleading consent annotations.
+Local benchmark (synthetic in-memory MCP, 5 repetitions): 10/50/100 compact
+submit bytes 21,965/42,808/68,854 vs consumer 35,649/70,962/110,542;
+compact median 16.5/85/191.1 ms. 348 tests passed, typecheck/build/package
+passed. These exclude host discovery, approvals, TLS,
+school providers and browser. Source claims, archive and exact report preserved.
+Actual ChatGPT token use and latency remain unmeasured; run fresh matched
+native ChatGPT and HomeLens prompts, time to shortlist/answer, capture approval
+count and aggregate perf log. No PR merge without owner approval; #87 remains
+open as requested.
+Projected school task targets retain IDs, address and grade groups in compact
+mode; source evidence remains accessible in the full workspace and report.
+
+### 0.2.76 school acceptance follow-up (PR #90)
+Owner host screenshot from 0.2.74 showed an unavailable distance and missing
+card actions. Individual tasks now cover otherwise excluded saved addresses;
+bulk/automatic remain prioritized, and one explicit retry is available for
+distance/source failures. Census address assembly preserves locality and ZIP
+with exact-match validation (also shared by map). Parenthesized K–8 grade
+span classification corrected. Synthetic provider and MCP regressions added;
+live provider/host retest remains pending. No new discovery or paid API calls.
+
+### 0.2.77 range, additive inventory and contextual research (PR #90)
+Owner requested price minimum/maximum sliders and exact fields, preserving accumulated inventory across expanded searches. Buy-only range changes are atomic and provider-free; explicit find-more action requests same-session ingest-discovery. Targeted canonical-ID fact attachment + compact acknowledgement support native ChatGPT schools/accessibility follow-ups. Default compact discovery avoids automatic server school lookup, preserving explicit research/legacy and card/batch provider checks. Private local-only restart retention is opt-in, with no hosted data persistence or provider license override. Full local check (357 tests, including new process restart, additive price expansion, and provider-call regression) passed; widget build/package and live host acceptance tracked separately. Actual images and full end-to-end host latency remain open. No merge or deployment.
+
+### 0.2.78 universal additive research and shared price control (PR #90)
+Owner clarified all research follow-ups must be additive and requested a single dual-thumb slider. Strengthened default/explicit research contracts, initial tool descriptions and skills to reuse current workspace and append any relevant newly encountered candidates in authorized scope while retaining prior inventory, evidence and favorites. Mixed evidence+discovery regression verifies full inventory and re-rank. Shared track uses pointer capture and two accessible native controls; overlapping handles separate in motion direction; text fields retain exact dollars/cents. 359 tests, typecheck, widget build and packaging pass. Chromium launcher exists but its binary is unavailable here; live drag/touch/keyboard visual validation remains pending. No merge/deploy.
+
+### 0.2.79 price save recovery and first-pass latency (PR #90)
+Live owner screenshot: $522,000–$2,750,000 range edit showed generic save failure and no loading state. An actual in-memory MCP round trip with eight saved synthetic homes passes, including stale revision rejection; hosted failure cause is not established. Widget now validates the revision and exact persisted bounds, reads once after uncertain save, preserves input on failure/concurrent changes, disables conflicting controls and shows accessible busy feedback. No blind retries or automatic fresh search. Explicit find-more hands off to native chat; refresh saved results after completion remains manual. Ordinary discovery now targets up to five initial recommendations, one native batch and at most three blocking detail checks; optional report download on demand, exact full export/inventory still retained. No observed host latency or token quota claim yet. Configurable exact HTTPS photo origins are opt-in via HOMELENS_PHOTO_ORIGINS, in addition to map origin; this is not a photo provider or permission to redistribute photos. Hosted image availability and live range validation remain open. No merge/deploy.
+
+### 0.2.80 favorite reconciliation and connected-app discovery (PR #90)
+Owner reports optimistic heart turns red then reverts and successive favorite count resets. Previous widget discarded missing/unexpected receipts without reading current state. Now reconcile once with authoritative saved workspace, accept exact compact acknowledgment or confirmed full snapshot, keep existing memberships, and never replay an uncertain write. Explicit app visibility plus legacy widget-access compatibility on workspace read/refine tools; write permissions unchanged. Actual MCP regression simulates committed first favorite with lost receipt, then second favorite and stale write; no provider calls. Connected app results already in conversation are reusable only as permitted attributable facts; prefer one authorized exposed structured source rather than duplicating native discovery, allow multiple when explicitly requested. HomeLens does not directly invoke another app or access private metadata; live cross-app authorization and photo rights remain unverified. No merge/deploy.
+
+### 0.2.81 cumulative native and connected supplier inventory (PR #90)
+Owner clarified that the desired default is cumulative native ChatGPT + all suitable exposed authorized real-estate apps, not choosing only one. Bounded one batch per route, parallel where host supports it, reuse existing results, record actual routes, no direct app-to-app access or licensing assumption. The widget now shows each distinct member listing URL and publisher/status on the same property card. Strong identity groups remain canonical; multi-publisher provisional grouping requires one established single-home anchor, compatible address across all groups, matching positive beds/baths/area, asking price and transaction, no conflicting criteria or identity; distinct units or conflicts remain separate. Favorites follow a retained complete source membership when it maps uniquely to a new card; split identities never inherit favorites indiscriminately. Live multi-app handoff and actual image availability still pending; no merge/deploy.
+
+### 0.2.82 user-invoked supplier integration (PR #90)
+Owner clarified HomeLens must NEVER invoke connected third-party real-estate apps, nor instruct the host to invoke them. User independently invokes apps; HomeLens imports only permitted attributed results already available in the conversation. Native search remains standalone; all received facts flow through identical canonical filtering, deduplication, sorting, source links and synthesis. This supersedes the 0.2.81 automatic multi-route discovery instructions, not cumulative inventory/deduplication. Recorded in product spec, ingestion architecture and all default/advanced/research/packaged contracts. Host compliance remains to be live-tested. No merge/deploy.
+
+### 0.2.83 clickable listing status (PR #90)
+Owner requested tapping status/publisher ("For sale · Redfin") to open the listing. Use exact member listing URL by status source/publisher, primary fallback only if publisher is unknown; never synthesize URLs. Accessible anchor and host openLink, direct-anchor fallback if host rejects. Existing View listing remains. Local checks cover source selection; live host navigation pending. No merge/deploy.
+
+### 0.2.84 equal-access listing sources (PR #90)
+Show property status independently from publisher, and every distinct saved member listing directly beneath it as an equally styled clickable source with its reported status. Additional status evidence links are labeled separately rather than pretending to be listing records. Single-listing cards retain View listing; multi-listing cards offer the source choices without a default publisher. Existing saved identity and ranking unchanged; no new research, external provider invocation, merge or deploy.

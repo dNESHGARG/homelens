@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createMapLocator} from "../apps/mcp-server/src/map-locator.ts";
+import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
+import {submitHomeSearch,getHomeWorkspace} from "../packages/application/src/home-workspace.ts";
+import {reviewFixture} from "./fixtures/hl017-case.mjs";
+import {decisionIdentity} from "../packages/application/src/decision-view.ts";
+import {fitMap,project,visibleTiles,usgsTopo} from "../clients/chatgpt/property-map.ts";
+import {Client} from "@modelcontextprotocol/client";
+import {InMemoryTransport} from "@modelcontextprotocol/server";
+const source={publisher:"Synthetic test geocoder",recordId:"fixture",url:"https://example.org/geocode",observedAt:"2026-12-22T00:00:00Z"};
+const point={latitude:37.8,longitude:-122.2,match:"exact",source};
+const fixture=()=>{const input=reviewFixture();input.properties.forEach(p=>delete p.dossier.coordinates);return submitHomeSearch(input).structuredContent;};
+test("map lookup only accepts canonical saved IDs, caches exact address estimates and does not mutate workspace",async()=>{
+ const s=fixture(),id=decisionIdentity(s.propertyResults[0]);let calls=0;
+ const locator=createMapLocator([{id:"fixture",async geocode(q){calls++;assert.ok(q.streetAddress);assert.ok(q.city);assert.ok(q.state);return point;}}]);
+ await assert.rejects(locator.locate(s,["invented"]));assert.equal(calls,0);
+ const a=await locator.locate(s,[id]);assert.equal(a[0].status,"located");assert.equal(a[0].point.kind,"address-estimate");
+ assert.deepEqual(await locator.locate(s,[id]),a);assert.equal(calls,1);
+ assert.equal(getHomeWorkspace({sessionId:s.workspace.sessionId}).structuredContent.workspace.revision,s.workspace.revision);
+});
+test("reported coordinates take precedence, conflicting addresses/no match never become city-center pins",async()=>{
+ const input=reviewFixture(),p=input.properties[0];p.dossier.coordinates={latitude:point.latitude,longitude:point.longitude,source:p.source};
+ const s=submitHomeSearch(input).structuredContent,id=decisionIdentity(s.propertyResults.find(r=>r.canonicalProperty.representativeSourceId===JSON.stringify([p.source.publisher,p.source.recordId])));
+ const locator=createMapLocator([{id:"none",async geocode(){throw Error("should not call");}}]);
+ assert.equal((await locator.locate(s,[id]))[0].point.kind,"listing-reported");
+ const other=fixture(),otherId=decisionIdentity(other.propertyResults[0]);
+ assert.deepEqual(await createMapLocator([{id:"none",async geocode(){return null;}}]).locate(other,[otherId]),[{id:otherId,status:"unavailable"}]);
+ assert.equal((await createMapLocator([{id:"none",async geocode(){return point;}}],0).locate(other,[otherId]))[0].status,"budget");
+});
+test("explicit MCP map lookup returns session-bound results, rejects stale revisions and arbitrary IDs",async()=>{
+ const s=fixture(),id=decisionIdentity(s.propertyResults[0]);
+ const server=createHomeLensServer(undefined,createMapLocator([{id:"fixture",async geocode(){return point;}}]));
+ const client=new Client({name:"map-test",version:"1"}),[ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const args={sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,propertyIds:[id]};
+  const r=await client.callTool({name:"locate_saved_homes",arguments:args});assert.ok(!r.isError,JSON.stringify(r));assert.equal(r.structuredContent.locations[0].id,id);
+  assert.equal(r.structuredContent.revision,s.workspace.revision);
+  const stale=await client.callTool({name:"locate_saved_homes",arguments:{...args,expectedRevision:999}});assert.ok(stale.isError);
+  const bad=await client.callTool({name:"locate_saved_homes",arguments:{...args,propertyIds:["unknown"]}});assert.ok(bad.isError);
+ }finally{await client.close();await server.close();}
+});
+test("Web Mercator fitting, north-up coordinates and bounded USGS tile projection",()=>{
+ const a={latitude:37.8,longitude:-122.2},b={latitude:38,longitude:-121.9};
+ assert.ok(project(a).x<project(b).x&&project(a).y>project(b).y);
+ const v=fitMap([a,b],640,320);assert.ok(v.zoom>=2&&v.zoom<=15);
+ for(const p of [a,b]){const q=project(p),scale=256*2**v.zoom;assert.ok(Math.abs(q.x-v.x)*scale<=320);assert.ok(Math.abs(q.y-v.y)*scale<=160);}
+ const tiles=visibleTiles(v,640,320);assert.ok(tiles.length>0&&tiles.length<=48);
+ assert.match(usgsTopo.url(v.zoom,tiles[0].x,tiles[0].y),/^https:\/\/basemap\.nationalmap\.gov\/arcgis\/rest\/services\/USGSTopo\/MapServer\/tile\/\d+\/\d+\/\d+$/);
+});
+
+test("marker and horizontal address buttons select the exact property; reset and expand remain interactive",async()=>{
+ const {renderPropertyMap}=await import("../clients/chatgpt/property-map.ts");
+ class FakeNode{
+  constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.handlers={};this.className="";this.isConnected=true;this.clientWidth=640;this.clientHeight=320;this.classList={add:(c)=>{this.className+=" "+c;},toggle:(c)=>{const set=new Set(this.className.split(" "));const on=!set.has(c);on?set.add(c):set.delete(c);this.className=[...set].join(" ");return on;}};}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;}
+  setAttribute(k,v){this.attributes[k]=v;}
+  addEventListener(k,fn){this.handlers[k]=fn;}
+  click(){this.handlers.click?.();}
+ }
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>new FakeNode(tag)};
+ try{
+  const host=new FakeNode("div"),selected=[];
+  const map=renderPropertyMap(host,usgsTopo,id=>selected.push(id));
+  const records=[{...point,kind:"address-estimate",publisher:"fixture",id:"home-a",label:"$500,000",address:"100 Test Rd"},{...point,latitude:37.9,kind:"address-estimate",publisher:"fixture",id:"home-b",label:"$700,000",address:"200 Test Rd"}];
+  map.update(records);map.show();
+  const [viewport,,,preview,legend]=host.children;
+  const [,pins,controls]=viewport.children;
+  assert.equal(preview,map.selectionHost);
+  assert.equal(legend.children.length,2);
+  pins.children[0].click();assert.deepEqual(selected,["home-a"]);
+  assert.equal(legend.children[0].attributes["aria-pressed"],"true");
+  legend.children[1].click();assert.deepEqual(selected,["home-a","home-b"]);
+  assert.equal(legend.children[1].attributes["aria-pressed"],"true");
+  controls.children.find(n=>n.textContent==="Reset view").click();assert.equal(pins.children.length,2);
+  controls.children.find(n=>n.textContent==="Expand map").click();assert.match(viewport.className,/expanded/);
+  map.resetView();assert.equal(pins.children.length,2);
+ }finally{globalThis.document=previous;}
+});
