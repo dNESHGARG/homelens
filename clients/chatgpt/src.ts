@@ -52,7 +52,7 @@ type RankingOutput = {
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
-  workspace?: { sessionId: string; revision: number; persistence: "process-local"|"local-disk"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
+  workspace?: { sessionId: string; revision: number; persistence: "process-local"|"local-disk"|"redis"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
   transactionIntent?: "buy" | "rent" | "both";
   sourceCorroboration?: {
     propertyAddress: string; propertySourceId: string; propertyPublisher: string;
