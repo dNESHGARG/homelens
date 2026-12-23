@@ -146,7 +146,7 @@ let rankingBusy = false;
 let syncPriceControls: (()=>void)|undefined;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let mapWorkspaceId="";
-let mapExpanded=false;
+let mapExpanded=true;
 let mapEstimates=new Map<string,MapLocation>();
 let activePropertyGroup: PropertyGroup = "browse";
 let favoriteFeedback = "";
@@ -1788,7 +1788,7 @@ function renderRanking(): void {
       return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:String(numbers.get(id)??""),facts,photo:photo&&allowedPhoto(photo)?photo:undefined}]:[];
     });
     mapSummary.textContent=inlineMapId?"Location on map":"Property locations · "+markers.length+" of "+visibleResults.length+" mapped";
-    map.update(markers,focus);
+    map.update(markers,focus,Boolean(inlineMapId));
     const scope=inlineMapId?[inlineMapId]:[...mapRecords.keys()];
     const remaining=scope.filter(id=>!known.has(id)).length;
     mapLocate.hidden=!mapSession||!remaining;
@@ -1836,10 +1836,16 @@ function renderRanking(): void {
     if(openInventory){if(selectedMapId)selectMap(selectedMapId);map.show();drawMap(selectedMapId);map.resetView();}
     else {map.hide();selectedMapId=undefined;cardLocations.forEach(l=>l.card.classList.remove("map-selected"));external.hidden=true;map.selectionHost.hidden=true;drawMap();}
   }
-  geography.addEventListener("toggle",()=>{
-    if(!inlineMapId)mapExpanded=geography.open;
-    if(geography.open){map.show();drawMap(selectedMapId);}
-    else if(inlineMapId)releaseInlineMap(overviewWasOpen);
+  // Only the user's disclosure click changes the saved overview preference.
+  // Native toggle events are asynchronous and can arrive from detached maps
+  // during a host remount, refresh or move into/out of a property card.
+  mapSummary.addEventListener("click",event=>{
+    event.preventDefault();
+    if(!geography.isConnected)return;
+    if(inlineMapId){releaseInlineMap(overviewWasOpen);return;}
+    mapExpanded=!geography.open;
+    geography.open=mapExpanded;
+    if(mapExpanded){map.show();drawMap(selectedMapId);}
     else map.hide();
   });
   geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
@@ -2006,7 +2012,7 @@ function renderRanking(): void {
   results.replaceChildren(heading, ...(activePropertyGroup==="browse"?[decisionNote]:[]), criteriaSummary, controls, filterBar, galleryHost, ...(visibleResults.length?[mapDock]:[]),
     ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, ...(developerDiagnosticsEnabled?[research]:[]));
   syncFavoriteControls();
-  if(geography.open&&geography.isConnected){map.show();drawMap();}
+  if(geography.isConnected){geography.open=mapExpanded;if(mapExpanded){map.show();drawMap();}}
   galleryRestores.forEach(restore=>restore());
   galleryRefreshes.forEach(refresh=>refresh());
   const previousMap=previousCards.find(p=>p.mapOpen);

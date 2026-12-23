@@ -68,6 +68,7 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
   let scrollTimer:ReturnType<typeof setTimeout>|undefined;
   const cards=new Map<string,HTMLButtonElement>();
   let scrollTarget:string|undefined;
+  let railInteracted=false;
   function syncRail(id?:string,scroll=false){
     for(const [key,card] of cards)card.setAttribute("aria-pressed",String(key===id));
     const card=id&&cards.get(id);
@@ -85,6 +86,7 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
     syncRail(id,scroll);draw();onSelect(id);
   }
   function renderRail(){
+    railInteracted=false;
     legend.replaceChildren();cards.clear();
     for(const marker of markers){
       const card=btn("","Show "+marker.address,()=>selectMarker(marker.id,true,true));
@@ -105,17 +107,20 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
     syncRail(selected,true);
   }
   legend.addEventListener("scroll",()=>{
+    if(!railInteracted)return;
     if(scrollTimer)clearTimeout(scrollTimer);
     scrollTimer=setTimeout(()=>{
-      if(!active||!legend.clientWidth)return;
+      if(!active||!legend.clientWidth||!railInteracted)return;
       const mid=legend.scrollLeft+legend.clientWidth/2;
       const nearest=[...cards].sort((a,b)=>Math.abs(a[1].offsetLeft+a[1].offsetWidth/2-mid)-Math.abs(b[1].offsetLeft+b[1].offsetWidth/2-mid))[0];
       if(scrollTarget){scrollTarget=undefined;return;}
       if(nearest&&nearest[0]!==selected)selectMarker(nearest[0],true,false);
     },130);
   });
-  legend.addEventListener("pointerdown",()=>{scrollTarget=undefined;});
-  legend.addEventListener("wheel",()=>{scrollTarget=undefined;},{passive:true});
+  const markRailInteraction=()=>{scrollTarget=undefined;railInteracted=true;};
+  legend.addEventListener("pointerdown",markRailInteraction);
+  legend.addEventListener("wheel",markRailInteraction,{passive:true});
+  legend.addEventListener("keydown",markRailInteraction);
   const pan=(dx:number,dy:number)=>{const world=TILE*2**view.zoom;view={...view,x:Math.max(0,Math.min(1,view.x+dx/world)),y:Math.max(0,Math.min(1,view.y+dy/world))};draw();};
   const zoom=(delta:number)=>{view.zoom=Math.min(maxZoom,Math.max(minZoom,view.zoom+delta));draw();};
   controls.append(btn("+","Zoom in",()=>zoom(1)),btn("−","Zoom out",()=>zoom(-1)),btn("Fit all","Fit all properties",()=>{view=fitMap(markers,width(),height());draw();}));
@@ -163,10 +168,10 @@ export function renderPropertyMap(host:HTMLElement,provider:TileProvider=usgsTop
   return {
     selectionHost,
     resetView(){view=fitMap(markers,width(),height());draw();},
-    update(items:readonly MapMarker[],focus?:string){
+    update(items:readonly MapMarker[],focus?:string,focusZoom=true){
       markers=items.filter(mapPointValid);selected=markers.some(m=>m.id===focus)?focus:undefined;if(active)renderRail();
       const point=markers.find(p=>p.id===focus);
-      view=point?{...project(point),zoom:15}:fitMap(markers,width(),height());
+      view=point&&focusZoom?{...project(point),zoom:15}:fitMap(markers,width(),height());
       draw();
     },
     show(){active=true;renderRail();draw();},

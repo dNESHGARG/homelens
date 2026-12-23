@@ -314,7 +314,12 @@ test("first paint consumes the same-revision prepared widget snapshot when deliv
 test("canonical inline overview keeps one map after galleries, scan-through rows, evidence and refinement",()=>{
   assert.match(src,/element\("div","map-dock"\)/);
   assert.doesNotMatch(src,/element\("div","map-dock expanded-only"\)/);
+  assert.match(src,/let mapExpanded=true/);
   assert.match(src,/mapEstimates.clear\(\);mapExpanded=true/);
+  assert.match(src,/geography.open=mapExpanded;if\(mapExpanded\)\{map.show\(\);drawMap\(\);\}/);
+  assert.match(src,/mapSummary.addEventListener\("click",event=>/);
+  assert.doesNotMatch(src,/geography.addEventListener\("toggle"/);
+  assert.match(src,/map.update\(markers,focus,Boolean\(inlineMapId\)\)/);
   assert.match(src,/galleryHost, \.\.\.\(visibleResults.length\?\[mapDock\]:\[\]\)/);
   assert.match(src,/compact-property-index/);
   assert.match(src,/row.addEventListener\("click",\(\)=>\{focus\(cardIndex\)/);
