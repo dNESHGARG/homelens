@@ -14,6 +14,8 @@ import { extractEvidence } from "./evidence-extractor.ts";
 import { appendRawEvidence, rawEvidenceBatchSchema, rawEvidenceReceipt } from "./raw-evidence.ts";
 import { isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, MARKET_STATUS_RESEARCH_ID } from "./claim-semantics.ts";
 import { dwellingDescription } from "./dwelling-context.ts";
+import { createScopedWorkspaceRepository } from "../../data/src/scoped-workspace-repository.ts";
+import { createRedisWorkspaceStore, type RedisWorkspaceConfig } from "../../data/src/redis-workspace-repository.ts";
 import { createLocalWorkspaceRepository } from "../../data/src/local-workspace-repository.ts";
 import { createMemoryWorkspaceRepository, type WorkspaceRepository } from "../../data/src/workspace-repository.ts";
 import { normalizeWorkspace, selectWorkspaceInput, sourceIdentity, type CanonicalWorkspaceState } from "./workspace-state.ts";
@@ -26,7 +28,7 @@ import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
  * A bounded, process-local workspace by default. Optional private local
- * development retention survives a restart; hosted multi-replica persistence is not supported.
+ * development retention and explicitly authorized encrypted Redis retention survive a restart.
  * Session IDs are opaque and revision checks prevent silent stale overwrites.
  */
 type InvestigationAttempt = {
@@ -41,7 +43,7 @@ type Workspace = {
   discoveryLimitation?: string;
 };
 type StoredWorkspace=Workspace & { snapshot: ReturnType<typeof output> };
-let persistence:"process-local"|"local-disk"="process-local";
+let persistence:"process-local"|"local-disk"|"redis"="process-local";
 export const workspacePersistence=()=>persistence;
 let sessions:WorkspaceRepository<StoredWorkspace> = createMemoryWorkspaceRepository<StoredWorkspace>();
 /** Called once at local server startup, only with explicit retention opt-in. */
@@ -49,7 +51,17 @@ export function configureLocalWorkspaceRetention(directory:string){
   const repository=createLocalWorkspaceRepository<StoredWorkspace,Workspace>(directory,
     ({snapshot:_,...state})=>state,
     (id,state)=>({...state,snapshot:output(id,state)}));
-  persistence="local-disk";sessions=repository;
+  persistence="local-disk";sessions=repository;scopedRun=undefined;
+}
+let scopedRun:ReturnType<typeof createScopedWorkspaceRepository<StoredWorkspace,Workspace>>["run"]|undefined;
+export function configureRedisWorkspaceRetention(config:RedisWorkspaceConfig){
+  const scoped=createScopedWorkspaceRepository(createRedisWorkspaceStore<Workspace>(config),
+    ({snapshot:_,...state}:StoredWorkspace)=>state,
+    (id,state)=>({...state,snapshot:output(id,state)}));
+  persistence="redis";sessions=scoped.repo;scopedRun=scoped.run;
+}
+export async function runWorkspaceOperation<R>(id:string|undefined,operation:()=>Promise<R>|R):Promise<R>{
+  return scopedRun?scopedRun(id,operation):operation();
 }
 type DossierClaim = z.infer<typeof dossierClaimSchema>;
 function enrichesFeatureWording(older:DossierClaim,newer:DossierClaim):boolean {

@@ -74,6 +74,12 @@ test("marker and property preview rail select the exact property; fit and expand
   assert.equal(legend.children.length,2);
   assert.equal(legend.children[0].children[0].children[0].textContent,"$500,000");
   assert.equal(controls.children.length,4);
+  // Layout/programmatic rail movement must not hijack the default overview.
+  legend.handlers.scroll();
+  await new Promise(resolve=>setTimeout(resolve,160));
+  assert.deepEqual(selected,[]);
+  map.update(records,"home-a",false);
+  assert.equal(pins.children.length,2);
   pins.children[0].click();assert.deepEqual(selected,["home-a"]);
   assert.equal(legend.children[0].attributes["aria-pressed"],"true");
   legend.children[1].click();assert.deepEqual(selected,["home-a","home-b"]);

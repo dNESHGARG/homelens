@@ -63,7 +63,7 @@ test("HL-028 makes editing optional and consolidates research behind a single di
   assert.match(src,/let requirementsExpanded = false/);
   assert.match(src,/criteriaDisclosure\.open = requirementsExpanded/);
   assert.match(src,/current\.criteria\.length <= 5/);
-  assert.match(src,/results\.replaceChildren\(heading, criteriaSummary, \.\.\.\(activePropertyGroup==="browse"&&!recommended.length\?\[decisionNote\]:\[\]\), controls, filterBar, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\), galleryHost/);
+  assert.match(src,/results\.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"\?\[decisionNote\]:\[\]\), criteriaSummary, controls, filterBar, galleryHost, \.\.\.\(visibleResults\.length\?\[mapDock\]:\[\]\)/);
   assert.match(css,/\.criteria-disclosure\.criteria-compact \.compact-evidence-list\{/);
   assert.match(css,/overflow-x:auto/);
   assert.match(src,/const research = element\("details", "research-hub"\)/);
@@ -192,7 +192,7 @@ test("selected property map and evidence stay inside their owning carousel card"
   assert.match(src,/if\(inlineMapId&&id!==inlineMapId\)return \[\]/);
   assert.match(src,/if\(inlineMapId\)\{preview.hidden=true;return;\}/);
   assert.match(src,/dock\.append\(geography\)/);
-  assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(false\);return;\}/);
+  assert.match(src,/if\(inlineMapId===id\)\{releaseInlineMap\(overviewWasOpen\);return;\}/);
   assert.match(src,/open\?"Close map":"Show on map"/);
   assert.match(src,/mapDock\.append\(geography\)/);
   assert.match(src,/renderPropertyMap\(mapHost,usgsTopo,selectMap\)/);
@@ -302,4 +302,39 @@ test("inline results keep an active criteria summary and hide only advanced work
   assert.match(src,/controls.append\(fav\)/);
   assert.match(src,/applyWorkspaceDensity\(app.getHostContext\(\),result.mode\)/);
   assert.match(src,/localFullControls=!localFullControls/);
+});
+
+test("first paint consumes the same-revision prepared widget snapshot when delivered, with legacy fallback",()=>{
+  assert.match(src,/result\._meta\?\.homeLensWidgetData/);
+  assert.match(src,/initial\.workspace\.revision===data\.workspace\.revision/);
+  assert.match(src,/render\(\{structuredContent:initial\}\)/);
+  assert.match(src,/if\(connected\)void loadSavedWidget\(\)/);
+});
+
+test("canonical inline overview keeps one map after galleries, scan-through rows, evidence and refinement",()=>{
+  assert.match(src,/element\("div","map-dock"\)/);
+  assert.doesNotMatch(src,/element\("div","map-dock expanded-only"\)/);
+  assert.match(src,/let mapExpanded=true/);
+  assert.match(src,/mapEstimates.clear\(\);mapExpanded=true/);
+  assert.match(src,/geography.open=mapExpanded;if\(mapExpanded\)\{map.show\(\);drawMap\(\);\}/);
+  assert.match(src,/mapSummary.addEventListener\("click",event=>/);
+  assert.doesNotMatch(src,/geography.addEventListener\("toggle"/);
+  assert.match(src,/map.update\(markers,focus,Boolean\(inlineMapId\)\)/);
+  assert.match(src,/galleryHost, \.\.\.\(visibleResults.length\?\[mapDock\]:\[\]\)/);
+  assert.match(src,/compact-property-index/);
+  assert.match(src,/row.addEventListener\("click",\(\)=>\{focus\(cardIndex\)/);
+  assert.match(src,/Explore further/);
+  assert.match(src,/explorePrompts\(ranking.criteria,transactionVisible,context\?\.geography\)/);
+  assert.match(src,/card.dataset.cardTone=propertyCardTone/);
+  assert.match(css,/data-card-tone="recommended"/);
+  assert.match(css,/data-card-tone="alternative"/);
+  assert.match(css,/data-card-tone="historical"/);
+  assert.match(css,/compact-property-row\[aria-pressed="true"\]/);
+  assert.match(src,/releaseInlineMap\(overviewWasOpen\)/);
+  assert.match(src,/dock.append\(geography\)/);
+  assert.doesNotMatch(src,/data.presentationContext==="after-summary"/);
+  assert.doesNotMatch(css,/body.after-conversational-summary \.consumer-checks/);
+  assert.doesNotMatch(css,/body.after-conversational-summary \.card-feature-section/);
+  assert.doesNotMatch(src,/detail\.criterion\.importance==="prefer"\?" \(preferred\)"/);
+  assert.match(css,/#summary span\{[^}]+line-height:1.5/);
 });

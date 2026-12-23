@@ -1,3 +1,4 @@
+import {explorePrompts,propertyCardTone} from "./explore-prompts.ts";
 import {selectGalleryCard,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
@@ -51,7 +52,7 @@ type RankingOutput = {
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
-  workspace?: { sessionId: string; revision: number; persistence: "process-local"|"local-disk"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
+  workspace?: { sessionId: string; revision: number; persistence: "process-local"|"local-disk"|"redis"; phase?: "collecting"|"ready"|"partial"; discoveryLimitation?: string };
   transactionIntent?: "buy" | "rent" | "both";
   sourceCorroboration?: {
     propertyAddress: string; propertySourceId: string; propertyPublisher: string;
@@ -121,7 +122,7 @@ type RankingOutput = {
 };
 type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
 type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number};
-type ToolResult = { structuredContent?: FavoriteReceipt | WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
+type ToolResult = { _meta?:{homeLensWidgetData?:unknown}; structuredContent?: FavoriteReceipt | WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error("HomeLens element missing: " + selector);
@@ -146,7 +147,7 @@ let rankingBusy = false;
 let syncPriceControls: (()=>void)|undefined;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let mapWorkspaceId="";
-let mapExpanded=false;
+let mapExpanded=true;
 let mapEstimates=new Map<string,MapLocation>();
 let activePropertyGroup: PropertyGroup = "browse";
 let favoriteFeedback = "";
@@ -700,7 +701,10 @@ function renderRanking(): void {
   sortControls.append(sortLabel,sortSelect);
   const heading = element("strong", "explorer-count", activePropertyGroup==="browse" ? (recommended.length ? recommended.length + (recommended.length===1?" matching home":" matching homes") : "No exact matches yet") : availableSection?.label ?? "Saved homes");
   const fmtAsk=(price:ResolvedAsk)=>new Intl.NumberFormat("en-US",{style:"currency",currency:price.currency!,maximumFractionDigits:0}).format(price.amount!);
-  const decisionNote = element("p","consumer-result-note","Explore alternatives or review all saved homes.");
+  const decisionNote = element("p","consumer-result-note",
+    transactionVisible.length+" saved "+(transactionVisible.length===1?"home":"homes")+" · "+
+    recommended.length+" "+(recommended.length===1?"recommendation":"recommendations")+
+    (recommended.length?" based on listing-reported evidence.":". Alternatives remain available below; uncertain or inactive listings are not recommendations."));
   decisionBrief.append(element("p","helper",view?.presentation?.headline ?? "Ranking is based on reported listing details."));
   const opportunityPolicy = element("p", "helper",view?.policy ??
     "Physical fit, preferences and source-reported opportunity determine order. Availability remains unconfirmed.");
@@ -721,6 +725,8 @@ function renderRanking(): void {
       item.source.recordId === result.decision.property.sourceId);
     const card = element("article", "property-card");
     card.dataset.propertyId=identity(result);
+    const canonicalSection=browsePlan.find(section=>section.ids.includes(identity(result)));
+    card.dataset.cardTone=propertyCardTone(canonicalSection?.id,result.opportunity?.status,recommended.some(r=>identity(r)===identity(result)));
     const media = element("div", "property-media");
     const photo=photoFor(result);
     const renderPhotoFallback=(reason:"blocked"|"failed")=>{
@@ -1051,7 +1057,7 @@ function renderRanking(): void {
       const presentation=checklistStatus(detail.status);
       const label=rankCriterionLabel(criterion??detail.criterion as RankCriterion);
       const shortfall=view?.consumer?.numericTradeoffs?.[identity(result)]?.find(t=>t.criterionId===detail.criterion.id);
-      const text=label+(detail.criterion.importance==="prefer"?" (preferred)":"")+
+      const text=label+
         (detail.status==="contradicted"&&shortfall&&criterion?.field!=="askingPrice"?" ("+shortfall.amount.toLocaleString("en-US")+" "+shortfall.direction+" target)":"");
       const group=grouped.get(presentation.kind)??[];group.push(text);grouped.set(presentation.kind,group);
     }
@@ -1351,6 +1357,7 @@ function renderRanking(): void {
       const id=cards[i]?.dataset.propertyId;if(!id||id===activeId)return;
       if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous)previous.setDetails(false);}
       activeId=id;scroller.dataset.activePropertyId=id;
+      section.querySelectorAll<HTMLButtonElement>(".compact-property-row").forEach(row=>row.setAttribute("aria-pressed",String(row.dataset.propertyId===id)));
     };
     const initialIndex=selectGalleryCard(cards.map(card=>card.dataset.propertyId!),scroller.getAttribute("aria-label")??"",previousCards);
     showPanel(initialIndex);
@@ -1378,6 +1385,25 @@ function renderRanking(): void {
     section.append(header);
     if(description)section.append(element("p","consumer-section-description",description));
     section.append(scroller);
+    // Compact scan-through navigation, not another detailed property card.
+    // Keep canonical order and stable numbers; selecting a row reveals its
+    // existing card with favorites, evidence and actions intact.
+    if(cards.length>1){
+      const indexList=element("div","compact-property-index");
+      indexList.setAttribute("aria-label",label+" property list");
+      items.forEach(item=>{
+        const id=identity(item),cardIndex=cards.findIndex(card=>card.dataset.propertyId===id);
+        if(cardIndex<0)return;
+        const row=element("button","compact-property-row");row.type="button";row.dataset.propertyId=id;row.setAttribute("aria-pressed",String(id===activeId));
+        const address=element("span","compact-property-address",String(numbers.get(id)??"")+" · "+item.decision.property.address);
+        const facts=cards[cardIndex].querySelector(".consumer-facts")?.textContent;
+        if(facts)address.append(element("small","compact-property-facts",facts));
+        row.append(address,element("strong","compact-property-price",item.askingPrice?.status==="resolved"?fmtAsk(item.askingPrice):"Price unavailable"));
+        row.addEventListener("click",()=>{focus(cardIndex);scroller.scrollIntoView({block:"nearest",inline:"nearest",behavior:"smooth"});});
+        indexList.append(row);
+      });
+      section.append(indexList);
+    }
     galleryHost.append(section);
   };
   for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
@@ -1705,7 +1731,7 @@ function renderRanking(): void {
   const geography=element("details","location-panel");geography.id="home-property-map";
   const mapDock=element("div","map-dock");mapDock.append(geography);
   const currentMapWorkspace=ranking.workspace?.sessionId??"";
-  if(mapWorkspaceId!==currentMapWorkspace){mapWorkspaceId=currentMapWorkspace;mapEstimates.clear();mapExpanded=false;}
+  if(mapWorkspaceId!==currentMapWorkspace){mapWorkspaceId=currentMapWorkspace;mapEstimates.clear();mapExpanded=true;}
   geography.open=mapExpanded;
   const mapSummary=element("summary","","Map · "+visibleResults.length+" visible properties");
   const mapHost=element("div","real-map-host");
@@ -1736,7 +1762,7 @@ function renderRanking(): void {
     else {const cached=mapEstimates.get(cacheKey);if(cached)known.set(id,cached);}
   }
   const mapSession=ranking.workspace;
-  let selectedMapId:string|undefined,inlineMapId:string|undefined,loadingMap=false;
+  let selectedMapId:string|undefined,inlineMapId:string|undefined,loadingMap=false,overviewWasOpen=mapExpanded;
   function selectMap(id:string){
     selectedMapId=id;external.hidden=!mapRecords.has(id);externalStatus.hidden=true;
     cardLocations.forEach((location,key)=>location.card.classList.toggle("map-selected",key===id));
@@ -1765,8 +1791,8 @@ function renderRanking(): void {
       const photo=photoFor(r);
       return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:String(numbers.get(id)??""),facts,photo:photo&&allowedPhoto(photo)?photo:undefined}]:[];
     });
-    mapSummary.textContent=inlineMapId?"Location on map":"Map · "+markers.length+" of "+visibleResults.length+" visible properties";
-    map.update(markers,focus);
+    mapSummary.textContent=inlineMapId?"Location on map":"Property locations · "+markers.length+" of "+visibleResults.length+" mapped";
+    map.update(markers,focus,Boolean(inlineMapId));
     const scope=inlineMapId?[inlineMapId]:[...mapRecords.keys()];
     const remaining=scope.filter(id=>!known.has(id)).length;
     mapLocate.hidden=!mapSession||!remaining;
@@ -1814,20 +1840,27 @@ function renderRanking(): void {
     if(openInventory){if(selectedMapId)selectMap(selectedMapId);map.show();drawMap(selectedMapId);map.resetView();}
     else {map.hide();selectedMapId=undefined;cardLocations.forEach(l=>l.card.classList.remove("map-selected"));external.hidden=true;map.selectionHost.hidden=true;drawMap();}
   }
-  geography.addEventListener("toggle",()=>{
-    mapExpanded=geography.open&&!inlineMapId;
-    if(geography.open){map.show();drawMap(selectedMapId);}
-    else if(inlineMapId)releaseInlineMap(false);
+  // Only the user's disclosure click changes the saved overview preference.
+  // Native toggle events are asynchronous and can arrive from detached maps
+  // during a host remount, refresh or move into/out of a property card.
+  mapSummary.addEventListener("click",event=>{
+    event.preventDefault();
+    if(!geography.isConnected)return;
+    if(inlineMapId){releaseInlineMap(overviewWasOpen);return;}
+    mapExpanded=!geography.open;
+    geography.open=mapExpanded;
+    if(mapExpanded){map.show();drawMap(selectedMapId);}
     else map.hide();
   });
   geography.append(mapSummary,mapFeedback,mapLocate,external,externalStatus,mapHost);
-  closePropertyMapOnSwipe=id=>{if(inlineMapId===id)releaseInlineMap(false);};
+  closePropertyMapOnSwipe=id=>{if(inlineMapId===id)releaseInlineMap(overviewWasOpen);};
   openPropertyMap=(id,locate=true)=>{
-    if(inlineMapId===id){releaseInlineMap(false);return;}
+    if(inlineMapId===id){releaseInlineMap(overviewWasOpen);return;}
     const dock=cardLocations.get(id)?.mapDock;
     if(!dock)return;
     // Mount the exact selected map inside the owning full-width property card.
-    inlineMapId=id;mapExpanded=false;dock.append(geography);
+    if(!inlineMapId)overviewWasOpen=geography.open;
+    inlineMapId=id;mapExpanded=overviewWasOpen;dock.append(geography);
     syncMapButtons();
     selectMap(id);geography.open=true;map.show();drawMap(id);
     if(locate&&!known.has(id))void locateMap(id);
@@ -1884,6 +1917,27 @@ function renderRanking(): void {
       refine.append(row);
     }
     contextPanel.append(refine);
+  }
+  if(ranking.workspace){
+    const refine=element("section","context-topic");
+    refine.append(element("h3","consumer-section-title","Explore further"));
+    const choices=element("div","context-choices");
+    const feedback=element("p","helper");feedback.setAttribute("role","status");
+    for(const {label,request} of explorePrompts(ranking.criteria,transactionVisible,context?.geography)){
+      const button=element("button","",label);button.type="button";button.disabled=!connected;
+      button.addEventListener("click",async()=>{
+        const workspace=ranking?.workspace;if(!workspace)return;
+        button.disabled=true;
+        try{
+          const sent=await app.sendMessage({role:"user",content:[{type:"text",text:request+" Workspace "+workspace.sessionId+" revision "+workspace.revision+"."}]});
+          if(sent.isError)throw Error("Message not accepted");
+          feedback.textContent="Requested in chat.";
+        }catch{feedback.textContent="Could not send request. Ask in chat instead.";}
+        finally{button.disabled=false;}
+      });
+      choices.append(button);
+    }
+    refine.append(choices,feedback);contextPanel.append(refine);
   }
   function makeSchoolAction(propertyId?:string){
     const group=element("div","school-batch-controls");
@@ -1956,10 +2010,10 @@ function renderRanking(): void {
     fav.addEventListener("click",()=>{activePropertyGroup=activePropertyGroup==="favorites"?"browse":"favorites";renderRanking();});controls.append(fav);
     const status=element("p","favorite-status",favoriteFeedback);status.setAttribute("role","status");controls.append(status);
   }
-  results.replaceChildren(heading, criteriaSummary, ...(activePropertyGroup==="browse"&&!recommended.length?[decisionNote]:[]), controls, filterBar, ...(visibleResults.length?[mapDock]:[]), galleryHost,
+  results.replaceChildren(heading, ...(activePropertyGroup==="browse"?[decisionNote]:[]), criteriaSummary, controls, filterBar, galleryHost, ...(visibleResults.length?[mapDock]:[]),
     ...(contextPanel.childElementCount?[contextPanel]:[]), countNote, ...(developerDiagnosticsEnabled?[research]:[]));
   syncFavoriteControls();
-  if(geography.open&&geography.isConnected){map.show();drawMap();}
+  if(geography.isConnected){geography.open=mapExpanded;if(mapExpanded){map.show();drawMap();}}
   galleryRestores.forEach(restore=>restore());
   galleryRefreshes.forEach(refresh=>refresh());
   const previousMap=previousCards.find(p=>p.mapOpen);
@@ -2335,6 +2389,19 @@ app.ontoolresult = value => {
   if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
     pendingBootstrap=data;
+    // New hosts can deliver the saved snapshot in the same tool result,
+    // avoiding a second read during first paint. Older hosts may omit metadata.
+    const initial=result._meta?.homeLensWidgetData as RankingOutput|undefined;
+    if(initial?.kind==="ranked-sourced-properties"&&initial.workspace?.sessionId===data.workspace.sessionId&&initial.workspace.revision===data.workspace.revision&&
+       !(ranking?.workspace?.sessionId===data.workspace.sessionId&&ranking.workspace.revision>data.workspace.revision)){
+      try{
+        ++loadSequence;
+        render({structuredContent:initial});
+        clearLoadingTimer();
+        pendingBootstrap=undefined;
+        return;
+      }catch{/* Fall back to the existing revision-safe read. */}
+    }
     if(connected)void loadSavedWidget();
     return;
   }

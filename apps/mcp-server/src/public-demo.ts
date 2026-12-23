@@ -2,7 +2,8 @@ import { hostHeaderValidation, originValidation } from "@modelcontextprotocol/ex
 import type { RequestHandler } from "express";
 
 /** Explicitly opt into anonymous, bounded demo hosting. Never treat an opaque
- * workspace ID as a user identity or persist buyer data beyond the process. */
+ * workspace ID as a user identity. Retention is off unless explicitly configured
+ * for authorized demo participants (see README); this guard is not authentication. */
 export function hostedDemoConfig(env: Readonly<Record<string, string | undefined>> = process.env) {
   if (env.HOMELENS_PUBLIC_DEMO !== "1") return undefined;
   const hostname = env.RENDER_EXTERNAL_HOSTNAME?.trim();

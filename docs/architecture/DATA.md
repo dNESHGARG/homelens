@@ -147,3 +147,6 @@ with explicit grade span, optional assignment, numeric miles and 1–10
 rating. Reject ambiguous fields or multiple schools; retain original value
 and source. A named elementary K–6 school does not establish middle-school
 coverage. Other generic school prose is retained as context only.
+
+### Optional hosted workspace persistence — 0.2.105
+The memory and private local-disk defaults are unchanged. Authorized demo operators may explicitly enable the Redis REST adapter; an asynchronous request scope hydrates a single canonical workspace, stages existing synchronous domain operations, then commits via atomic revision CAS before any success receipt. Failed operations do not commit; stale or ambiguous acknowledgements must trigger a read rather than repeating discovery. No new property/provider lookup or AI call is introduced. The canonical state (including authorized archives) is compressed and encrypted, with derived snapshots rebuilt on read. Six-hour sliding expiry, 100 active workspaces, 1.5 MB encoded record bound; full stores reject new sessions. No fallback to process-local storage on Redis errors. The opaque UUID is a bearer capability only; public production requires authenticated tenancy and appropriate source/user rights, retention notices and deletion controls. See README for explicit operator opt-in and secret configuration.

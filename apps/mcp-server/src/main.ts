@@ -1,4 +1,5 @@
-import {configureLocalWorkspaceRetention} from "../../../packages/application/src/home-workspace.ts";
+import {workspaceRedisConfig} from "../../../packages/data/src/redis-workspace-repository.ts";
+import {configureLocalWorkspaceRetention,configureRedisWorkspaceRetention} from "../../../packages/application/src/home-workspace.ts";
 import {createMapLocator} from "./map-locator.ts";
 import {createCensusGeocoder} from "../../../packages/providers/src/census-geocoder.ts";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
@@ -14,7 +15,9 @@ import { hostedDemoConfig, hostedDemoGuards } from "./public-demo.ts";
 const { host, port } = loadServerConfig();
 const publicDemo = hostedDemoConfig();
 if (process.env.RENDER === "true" && !publicDemo) throw new Error("Render requires explicit public demo configuration");
-// Explicit single-user local opt-in. Do not persist hosted user/source data.
+// Explicit operator opt-in; hosted retention remains disabled by default.
+const redisConfig=workspaceRedisConfig(process.env);
+if(redisConfig)configureRedisWorkspaceRetention(redisConfig);
 if(process.env.HOMELENS_LOCAL_WORKSPACE_DIR){
   if(publicDemo||host!=="127.0.0.1"||process.env.RENDER==="true")throw new Error("Local workspace retention requires a private loopback server");
   configureLocalWorkspaceRetention(process.env.HOMELENS_LOCAL_WORKSPACE_DIR);

@@ -182,3 +182,26 @@ HOMELENS_LOCAL_WORKSPACE_DIR=.homelens-data/workspaces npm run dev
 ```
 
 Use the same directory and session ID after restarting. Canonical observations, criteria, favorites and revision survive local restarts; no duplicate ranked snapshot is stored. Entries expire after six hours of inactivity (pruned on access), with a maximum of 100. The files are private local JSON, not encrypted; delete the dedicated directory to remove them and do not share or commit it. This opt-in is rejected in hosted/public demo mode and does not recover previously lost process-local sessions. Run only one server process against a directory.
+
+### Hosted workspace continuity (optional Redis)
+For the authorized hosted demo, use a dedicated Upstash Redis database (free tier if sufficient). This fixes lost sessions after Render restarts or instance changes; no property searches or LLM calls are added. It is disabled by default. Only enable if you have permission to retain **all** submitted source data and have informed demo participants about the retention. The anonymous demo uses an unlisted bearer workspace ID, not authenticated user accounts; do not enable this mode for unrestricted production use or data with incompatible provider terms.
+
+1. Create a dedicated Redis database and obtain its HTTPS REST URL and read/write REST token. Do not paste secrets into chat, commit them, or expose them in widget code.
+2. Generate a stable private encryption key locally: `openssl rand -base64 32`.
+3. In the Render service's Environment settings, add:
+
+| Variable | Value |
+| --- | --- |
+| `HOMELENS_WORKSPACE_REDIS` | `1` |
+| `HOMELENS_WORKSPACE_RETENTION_AUTHORIZED` | `1` only after the authorization/notice above |
+| `HOMELENS_WORKSPACE_REDIS_URL` | Redis REST HTTPS URL |
+| `HOMELENS_WORKSPACE_REDIS_TOKEN` | Redis read/write REST token |
+| `HOMELENS_WORKSPACE_ENCRYPTION_KEY` | Stable generated key |
+| `HOMELENS_WORKSPACE_REDIS_NAMESPACE` | Optional; default `homelens:workspace:v1` |
+
+Keep the same database, namespace and key across Render redeploys. Unset local-directory retention. A configuration error prevents startup rather than silently falling back. Check the runtime receipt for persistence `redis` after redeployment. New sessions survive restarts; already lost process-local sessions cannot be recovered.
+
+The store encrypts and compresses canonical state/authorized archives using AES-256-GCM, omits duplicate derived snapshots, and HMACs IDs in Redis keys. Records expire after six hours of inactivity; max 100 active sessions and 1.5 MB encoded size each, with a 12 MiB decompression bound. Full capacity rejects writes without evicting active sessions. Reads renew expiry; mutations atomically check revision before replacing data. If an acknowledgement is lost, read before retrying; never repeat discovery automatically. Changing the encryption key or namespace makes existing saved sessions inaccessible. Redis service fees/quotas and provider backup retention are governed by the chosen plan; the app does not purchase capacity or enforce a provider-wide billing limit.
+
+Local automated tests exercise the REST protocol with a synthetic in-memory double (including lost acknowledgements, stale revisions, expiry, and new MCP connections). No live Redis call is required for development; actual provider execution and Render restart recovery require a later authorized smoke test.
+

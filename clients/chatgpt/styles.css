@@ -497,8 +497,8 @@ body.consumer-ranking #expand-view{padding:6px 8px;font-size:11px}
 body.consumer-ranking .mode button{min-height:36px;padding:6px 10px}
 body.consumer-ranking .result-layout > section:first-child{padding:0}
 body.consumer-ranking .result-layout > section:first-child > .panel-header{display:none}
-body.consumer-ranking #summary{margin:0 0 4px;gap:0}
-body.consumer-ranking #summary span{background:transparent;padding:0;font-size:13px;color:var(--muted)}
+body.consumer-ranking #summary{margin:0 0 4px;gap:0;min-height:24px;overflow:visible}
+body.consumer-ranking #summary span{display:block;background:transparent;padding:2px 0;font-size:13px;line-height:1.5;min-height:24px;overflow:visible;overflow-wrap:anywhere;color:var(--muted)}
 body.consumer-ranking #summary span:not(:first-child){display:none}
 body.consumer-ranking .notice{padding:0;background:transparent;margin:10px 0 0;line-height:1.4;font-size:11px}
 body.consumer-ranking .explorer-count{font-size:21px;letter-spacing:-.035em;margin:5px 0 0}
@@ -945,9 +945,57 @@ select:disabled{cursor:not-allowed;opacity:.6}
 :root[data-workspace-density="compact"] .consumer-controls>.gallery-controls{flex:0 1 auto;gap:6px;min-width:0}
 :root[data-workspace-density="compact"] .consumer-controls>.gallery-controls>label{font-size:12px;white-space:nowrap}
 :root[data-workspace-density="compact"] .consumer-controls .property-sort{max-width:100%;min-width:0}
-:root[data-workspace-density="compact"] .map-dock>.location-panel:not([open]){
-  margin:0 0 8px;padding:0;border:0;background:transparent
+/* One canonical overview map below the galleries in either density.
+   A selected property temporarily moves the same map into its owning card. */
+.compact-property-index{display:none}
+:root[data-workspace-density="compact"] .compact-property-index{
+  display:grid;margin:4px 0 12px;border:1px solid var(--line);border-radius:10px;
+  max-height:240px;overflow-y:auto
 }
-:root[data-workspace-density="compact"] .map-dock>.location-panel:not([open])>summary{
-  padding:5px 0;min-height:32px;font-size:12px
+.compact-property-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  text-align:left;padding:9px 12px;min-height:44px;border:0;border-radius:0;
+  background:transparent;color:var(--ink);font-size:13px;white-space:normal
 }
+.compact-property-row+.compact-property-row{border-top:1px solid var(--line)}
+.compact-property-row:hover{background:var(--panel)}
+.compact-property-address{min-width:0;overflow-wrap:anywhere;flex:1}
+.compact-property-facts{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.compact-property-price{flex-shrink:0;font-size:13px;white-space:nowrap}
+@media(max-width:400px){.compact-property-row{gap:6px;padding:8px}.compact-property-price{font-size:12px}}
+
+
+/* Final decision-card polish: semantic borders follow canonical groups, not
+   ambiguous evidence. Neutral historical records never appear recommended. */
+#results.ranked-explorer .consumer-section .property-carousel{padding:3px 0 12px}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card{
+  --card-tone:var(--line);
+  border:1px solid color-mix(in srgb,var(--card-tone) 58%,var(--line));
+  border-radius:18px;
+  background:color-mix(in srgb,var(--card-tone) 2%,var(--bg));
+  box-shadow:0 3px 10px color-mix(in srgb,var(--ink) 7%,transparent);
+}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="recommended"]{--card-tone:var(--hl-good);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="alternative"]{--card-tone:var(--hl-unknown);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="uncertain"]{--card-tone:var(--hl-market);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="stretch"]{--card-tone:var(--hl-uncertain);border-inline-start:3px solid var(--card-tone)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card[data-card-tone="historical"]{--card-tone:var(--muted)}
+.consumer-ranking #results.ranked-explorer .property-carousel .property-card.map-selected{outline:2px solid var(--ink);outline-offset:-3px}
+.consumer-ranking .property-carousel .property-card-content{padding:17px 18px}
+.consumer-ranking .property-carousel .consumer-fit{padding-top:11px;margin-top:11px}
+.consumer-ranking .property-carousel .card-feature-section{padding-top:11px;margin-top:11px}
+.consumer-ranking .consumer-section-list{gap:24px;margin-top:14px}
+.consumer-ranking .consumer-section-description{margin:5px 0 10px}
+.consumer-ranking .compact-property-index .compact-property-row{
+  justify-content:space-between;text-align:left;padding:10px 12px;gap:12px;
+}
+.compact-property-index .compact-property-address{text-align:left}
+.compact-property-index .compact-property-price{text-align:right}
+.compact-property-index .compact-property-row[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--ink) 5%,var(--bg));
+  box-shadow:inset 3px 0 var(--ink);
+}
+.consumer-context .context-topic>.context-choices{margin-top:1px;gap:8px}
+.consumer-context .context-topic>.context-choices button{padding:9px 13px;text-align:left;min-height:42px}
+@media(max-width:480px){.consumer-ranking .property-carousel .property-card-content{padding:14px 13px}}
+@media(forced-colors:active){.consumer-ranking #results.ranked-explorer .property-carousel .property-card{border:1px solid CanvasText;box-shadow:none}}
