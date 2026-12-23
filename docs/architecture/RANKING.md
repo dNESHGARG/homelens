@@ -47,3 +47,12 @@ Weight order stability, tie breaking, unknown handling, zero weights, hard invar
 
 ### Preference-aware browse projection (#72)
 The submitted criterion importance is authoritative; saved edits use revision-checked operations. Do not infer priorities from feature names in the evaluator. Must-have fit and actionable status still gate recommendations. Split the recommended group into all-preferences-supported (including no preferences) and preference gaps. Preserve reasons distinguishing unknown, contradiction and conflict. Partial qualitative evidence may break equal-fit Best Match ties for active recommended or unverified candidates, without changing support or membership. The canonical browse projection remains disjoint; widget sorting preserves membership and text/report use the same projection.
+
+### Availability vs. transaction compatibility
+Generic active does not contradict a specific active sale, rental or explicit
+both report. Only a reported and unambiguous transaction-type observation in
+the same source snapshot/event can refine a generic active status; price,
+search intent, historical or unverified type cannot. Preserve all originals.
+Do not infer both from separate sale and rent reports; explicit conflicts and
+active-versus-terminal disagreements remain nonactionable under existing
+event chronology safeguards.

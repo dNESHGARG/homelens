@@ -1,7 +1,7 @@
 import { chatgptDebugSchema } from "./chatgpt-debug.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { semanticKey, marketValue } from "./claim-semantics.ts";
+import { semanticKey, compatibleMarketStatuses, interpretMarketObservation } from "./claim-semantics.ts";
 import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema, discoveryAuditSchema } from "./sourced-evidence.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema } from "./search-context.ts";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
@@ -104,6 +104,8 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
     key="askingPrice";category="price";
   }else if(["listingstatus","marketstatus","status"].includes(labelKey)){
     key="listingStatus";category="market";
+  }else if(labelKey==="transactiontype"){
+    key="transactionType";category="market";
   }else if(["monthlyrent","advertisedrent","baserent"].includes(labelKey)){
     key="monthlyRent";category="rental";
   }else if(["propertytype","propertyscope","hometype"].includes(labelKey)){
@@ -124,7 +126,11 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
 function normalizeListing(listing:Listing){
   const source=sourceSchema.parse({...listing.source,recordId:listing.source.recordId??"url:"+digest(listing.source.url)});
   const statuses=listing.facts.filter(f=>["listingstatus","marketstatus","status"].includes(semanticKey(f.label))&&f.qualifier!=="historical");
-  const salePriceContext=statuses.length>0&&statuses.every(f=>f.qualifier==="reported"&&marketValue(f.value)==="sale-reported");
+  const transactionClaims=listing.facts.filter(f=>semanticKey(f.label)==="transactiontype").map(f=>({...f,key:"transactionType",category:"market",source}));
+  const interpreted=statuses.map(f=>interpretMarketObservation({...f,key:"listingStatus",category:"market",source},transactionClaims));
+  const reconciled=compatibleMarketStatuses(interpreted.map(s=>s.value));
+  const salePriceContext=statuses.length>0&&statuses.every(f=>f.qualifier==="reported")&&
+    interpreted.every(s=>s.value!==null&&s.value!=="unknown"&&!s.conflict)&&reconciled.length===1&&reconciled[0]==="sale-reported";
   const occurrences=new Map<string,number>();
   const claims=listing.facts.map(f=>{
     const key=digest(f),n=occurrences.get(key)??0;occurrences.set(key,n+1);return normalizeFact(f,source,n,salePriceContext);

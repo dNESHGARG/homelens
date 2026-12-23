@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.86");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.87");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -710,7 +710,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.86 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.87 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -892,4 +892,40 @@ test("cumulative four-source discovery groups compatible cards, preserves favori
   assert.equal(links.length,4);assert.equal(new Set(links.map(l=>l.url)).size,4);
   assert.deepEqual((await call("get_home_workspace",{sessionId:next.workspace.sessionId,presentation:"widget"})).favorites,next.favorites);
  }finally{await client.close();await server.close();}
+});
+
+test("two revisions reconcile Active with Active for sale without discarding facts or genuine conflicts",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"active-refinement-regression",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
+  const facts=[{label:"Beds",value:4},{label:"Baths",value:3},{label:"Asking price",value:895000,units:"USD"}];
+  const statuses=["Active","Active","Active","Active","Active","Active","Active","Current status unconfirmed","Reported active five months ago; current status unconfirmed","Sold","Sold"];
+  const listings=statuses.map((status,i)=>({address:(100+i)+" Synthetic Status Rd",city:"Example City",state:"CA",source:{...source,recordId:"status-"+i,url:source.url+"/status/"+i},facts:[...facts,{label:"Listing status",value:status}]}));
+  const start=await call("submit_discovered_homes",{criteria:[criteria[0],{id:"baths",field:"bathrooms",comparison:"at-least",threshold:3,importance:"must",userText:"3 bathrooms",target:"3 bathrooms"},{id:"price",field:"askingPrice",comparison:"at-most",threshold:1750000,importance:"must",userText:"Under $1.75M",target:"Under $1.75M"}],reviewedAt:time,transactionIntent:"buy",transactionIntentConfirmedByUser:true,listings});
+  assert.equal(start.decisionView.counts.recommended,0);
+  const operations=listings.slice(0,7).map(l=>({type:"attach-property-research",propertyId:start.propertyResults.find(r=>r.source.recordId===l.source.recordId).canonicalProperty.id,source:l.source,facts:[{label:"Listing status",value:"Active for sale"},{label:"Transaction type",value:"sale"}]}));
+  const next=await call("refine_home_workspace",{sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision,operations});
+  assert.equal(next.workspace.revision,start.workspace.revision+1);
+  assert.equal(next.properties.length,11);assert.equal(next.decisionView.counts.recommended,7);
+  for(const l of listings.slice(0,7)){
+   const r=next.results.find(r=>r.source.recordId===l.source.recordId);
+   assert.equal(r.opportunity.status,"sale-reported");assert.equal(r.opportunity.actionable,true);
+   assert.deepEqual(r.opportunity.statusReports.map(s=>s.value),["Active","Active for sale"]);
+   const p=next.properties.find(p=>p.source.recordId===l.source.recordId);
+   assert.ok(p.dossier.claims.some(c=>c.key==="transactionType"&&c.value==="sale"));
+   assert.equal(p.dossier.claims.length,6);
+  }
+  assert.equal(next.marketStatusAudit.counts.conflicting,0);
+  assert.equal(next.results.filter(r=>r.opportunity.status==="sold").length,2);
+  assert.equal(next.results.filter(r=>r.opportunity.status==="unknown").length,2);
+ }finally{await client.close();await server.close();}
+});
+
+test("bare Price is a sale asking amount only with compatible explicit sale context",()=>{
+ const base={...listing,facts:[{label:"Listing status",value:"Active"},{label:"Price",value:895000,units:"USD"}]};
+ const claims=(x)=>normalizeLightweightBatch({listings:[x]}).properties[0].dossier.claims;
+ assert.equal(claims(base)[1].key,"sourceFact");
+ for(const context of [{label:"Listing status",value:"Active for sale"},{label:"Transaction type",value:"sale"}])assert.equal(claims({...base,facts:[...base.facts,context]})[1].key,"askingPrice");
+ assert.equal(claims({...base,facts:[...base.facts,{label:"Transaction type",value:"rental"}]})[1].key,"sourceFact");
 });

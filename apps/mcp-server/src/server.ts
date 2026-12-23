@@ -326,7 +326,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     const s=showHomeWorkspace(input).structuredContent;
     return {content:[{type:"text" as const,text:"HomeLens saved workspace available: "+s.textPresentation.inventory.length+
       " property entries, "+s.decisionView.counts.recommended+" recommended, "+s.favorites.propertyIds.length+
-      " favorites; revision "+s.workspace.revision+". The interactive view loads the saved data independently. No new search."}],
+      " favorites; revision "+s.workspace.revision+". The interactive view loads the saved data independently. Host rendering is not confirmed by this receipt; do not claim it opened if the host reports a failure. No new search."}],
       structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,
         propertyEntries:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended}};
   }catch(error){return workspaceError(input,error);}});

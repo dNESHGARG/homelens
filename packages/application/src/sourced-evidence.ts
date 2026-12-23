@@ -6,7 +6,7 @@ import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathro
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, reportedPropertyClassification, isSimpleHouseCriterion } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, compatibleMarketStatuses, interpretMarketObservation, transactionValue, reportedPropertyClassification, isSimpleHouseCriterion } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -465,10 +465,10 @@ export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourc
   const claims=all.filter(isMarketStatusClaim);
   const relevant=claims.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
   const unknownKeys=all.filter(c=>isUnknownMarketStatusKey(c) && (c.qualifier==="reported" || c.qualifier==="conflicting"));
-  const classified=relevant.map(claim=>({claim, availability:marketValue(claim.value)}));
+  const classified=relevant.map(claim=>({claim, availability:marketValue(claim.value), interpreted:interpretMarketObservation(claim,all)}));
   const unrecognized=classified.filter(x=>x.availability===null);
-  const unique=[...new Set(classified.map(x=>x.availability).filter(x=>x!==null && x!=="unknown"))];
-  const explicitConflict=relevant.some(c=>c.qualifier==="conflicting" || claimSemantic(c)==="statusConflict");
+  const unique=compatibleMarketStatuses(classified.map(x=>x.interpreted.value));
+  const explicitConflict=relevant.some(c=>c.qualifier==="conflicting" || claimSemantic(c)==="statusConflict")||classified.some(x=>x.interpreted.conflict);
   const hasConflict=explicitConflict || unique.length>1;
   const diagnostic=hasConflict?"conflicting":unknownKeys.length?"unrecognized-key":unrecognized.length?"unrecognized-value":
     !claims.length?"missing":!relevant.length?"no-current-report":!unique.length?"unknown-value":"supported";
@@ -477,12 +477,14 @@ export function sourceReportedOpportunity(property: z.infer<typeof suppliedSourc
     (status==="rental-reported" && intent!=="buy");
   // Transaction hints support filtering, never active availability.
   const transactionClaims=all.filter(c=>c.qualifier==="reported" || c.qualifier==="conflicting");
-  const sale=unique.includes("sale-reported") || unique.includes("both-reported") || transactionClaims.some(isAskingPrice);
-  const rent=unique.includes("rental-reported") || unique.includes("both-reported") || transactionClaims.some(c=>claimSemantic(c)==="monthlyRent");
+  const kinds=transactionClaims.filter(c=>claimSemantic(c)==="transactionType").map(c=>transactionValue(c.value));
+  const sale=unique.includes("sale-reported") || unique.includes("both-reported") || transactionClaims.some(isAskingPrice)||kinds.includes("sale")||kinds.includes("both");
+  const rent=unique.includes("rental-reported") || unique.includes("both-reported") || transactionClaims.some(c=>claimSemantic(c)==="monthlyRent")||kinds.includes("rental")||kinds.includes("both");
   const transactionKind=sale&&rent?"both":sale?"sale":rent?"rental":"unknown";
 
   // Recency is transparency metadata only: a report can go stale between checks.
-  const latest = [...relevant].sort((a,b) =>
+  const supporting=classified.filter(x=>x.interpreted.value===status).map(x=>x.claim);
+  const latest = [...(supporting.length?supporting:relevant)].sort((a,b) =>
     b.source.observedAt.localeCompare(a.source.observedAt))[0];
   const ageDays = latest ? Math.max(0, Math.floor(
     (Date.parse(reviewedAt) - Date.parse(latest.source.observedAt)) / 86400000)) : null;
