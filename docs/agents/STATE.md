@@ -598,3 +598,5 @@ uses two independent MCP clients, creates distinct sessions, verifies no inherit
 criteria, geography, inventory or favorites, edits second session and confirms
 first unchanged. Explicit selected-session read still works. Contract assertions
 cover all four search variants. Candidate 0.2.114; no live discovery or deployment.
+
+HL-054 (0.2.115) adds compact listing previews, status badge normalization and bounded saved room review. Test new imports and host review on mobile after deployment.
