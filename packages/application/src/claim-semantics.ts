@@ -43,6 +43,9 @@ export function marketValue(value:unknown):MarketValue|null {
     if(statuses.includes("active-reported")&&statuses.includes("both-reported"))return "both-reported";
   }
   if(/^(for sale (?:or|and) rent|for rent (?:or|and) sale)$/.test(v))return "both-reported";
+  // Explicit current listing banners may include the dwelling type and days on market.
+  if(/^(?:(?:house|home|condo|condominium|townhouse|property|land|lot) )?for sale(?: (?:for )?\d+ days?(?: on (?:the )?market)?)?$/.test(v))return "sale-reported";
+  if(/^(?:(?:house|home|apartment|condo|condominium|townhouse|property) )?for (?:rent|lease)(?: (?:for )?\d+ days?(?: on (?:the )?market)?)?$/.test(v))return "rental-reported";
   if(/^(for sale|active sale|listed for sale|active for sale|active \(for sale\)|for sale \(active\)|for sale active|active listing for sale)$/.test(v))return "sale-reported";
   if(/^(for rent|house for rent|home for rent|apartment for rent|listed for rent|available for rent|for lease|active rental|active for rent|active \(for rent\)|for rent \(active\)|for rent active|active listing for rent)$/.test(v))return "rental-reported";
   if(/^(active|active listing|currently listed)$/.test(v))return "active-reported";
