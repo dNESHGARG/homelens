@@ -48,7 +48,7 @@ export function marketValue(value:unknown):MarketValue|null {
   if(/^(?:(?:house|home|apartment|condo|condominium|townhouse|property) )?for (?:rent|lease)(?: (?:for )?\d+ days?(?: on (?:the )?market)?)?$/.test(v))return "rental-reported";
   if(/^(for sale|active sale|listed for sale|active for sale|active \(for sale\)|for sale \(active\)|for sale active|active listing for sale)$/.test(v))return "sale-reported";
   if(/^(for rent|house for rent|home for rent|apartment for rent|listed for rent|available for rent|for lease|active rental|active for rent|active \(for rent\)|for rent \(active\)|for rent active|active listing for rent)$/.test(v))return "rental-reported";
-  if(/^(active|active listing|currently listed)$/.test(v))return "active-reported";
+  if(/^(active|active listing|currently listed|available)$/.test(v))return "active-reported";
   if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
   // The exact source label "Sold for" denotes a reported completed sale, not an asking price.
   if(v==="sold for"||/^sold for\s+\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))return "sold";

@@ -2243,7 +2243,6 @@ const revisionObserver= new IntersectionObserver(entries=>{
   widgetInView=entries.some(entry=>entry.isIntersecting);
   if(widgetInView)void checkSavedRevision();
 });
-revisionObserver.observe(document.documentElement);
 async function checkSavedRevision():Promise<void>{
   const requested=ranking?.workspace;
   if(!requested||!connected||rankingBusy||revisionCheckInFlight||!widgetInView||document.visibilityState!=="visible")return;
@@ -2257,10 +2256,33 @@ async function checkSavedRevision():Promise<void>{
   }catch{/* Keep current cards; manual Refresh remains available. */}
   finally{revisionCheckInFlight=false;}
 }
-const revisionInterval=window.setInterval(()=>void checkSavedRevision(),15000);
-document.addEventListener("visibilitychange",()=>void checkSavedRevision());
-window.addEventListener("focus",()=>void checkSavedRevision());
-window.addEventListener("pagehide",()=>{window.clearInterval(revisionInterval);revisionObserver.disconnect();},{once:true});
+let revisionInterval:number|undefined;
+function startRevisionWatching(){
+  if(revisionInterval!==undefined||document.visibilityState!=="visible")return;
+  revisionObserver.observe(document.documentElement);
+  revisionInterval=window.setInterval(()=>void checkSavedRevision(),15000);
+}
+function stopRevisionWatching(){
+  if(revisionInterval!==undefined)window.clearInterval(revisionInterval);
+  revisionInterval=undefined;
+  revisionObserver.disconnect();
+  widgetInView=false;
+}
+function resumeVisibleWorkspace(){
+  if(document.visibilityState!=="visible")return;
+  startRevisionWatching();
+  if(!connected)return;
+  // The host may restore a zero/stale iframe size even at the same revision.
+  // Reannounce the existing layout before any network read.
+  notifyLayout();
+  if(pendingBootstrap&&!document.body.classList.contains("workspace-ready"))void loadSavedWidget();
+  else void checkSavedRevision();
+}
+document.addEventListener("visibilitychange",()=>document.visibilityState==="visible"?resumeVisibleWorkspace():stopRevisionWatching());
+window.addEventListener("focus",resumeVisibleWorkspace);
+window.addEventListener("pageshow",resumeVisibleWorkspace);
+window.addEventListener("pagehide",stopRevisionWatching);
+startRevisionWatching();
 
 async function refreshSavedResults(): Promise<void> {
   if (!ranking?.workspace || !connected || rankingBusy) return;
@@ -2279,6 +2301,7 @@ async function refreshSavedResults(): Promise<void> {
     const outcome=classifyWorkspaceRefresh(requested,ranking?.workspace,latest);
     favoriteFeedback="";
     render(result as ToolResult);
+    notifyLayout();
     feedback.textContent = outcome==="updated"?"Results updated.":"Results refreshed." + (developerDiagnosticsEnabled?" · Saved revision "+latest.workspace!.revision:"");
   } catch {
     feedback.textContent = "Could not reload saved results. Previous results are unchanged.";
@@ -2499,8 +2522,9 @@ let loadingTimer:ReturnType<typeof setTimeout>|undefined;
 // Explicitly notify the host after paint as a supplement to SDK auto-sizing.
 // Prevent a loading-only iframe from being left at a stale/zero height.
 function notifyLayout(){
-  if(!connected)return;
+  if(!connected||document.visibilityState!=="visible")return;
   requestAnimationFrame(()=>{
+    if(document.visibilityState!=="visible"||window.innerWidth<=0)return;
     const root=document.documentElement,old=root.style.height;
     root.style.height="max-content";
     const height=Math.max(100,Math.ceil(root.getBoundingClientRect().height));
@@ -2521,6 +2545,7 @@ function startLoadingTimer(){
 async function loadSavedWidget():Promise<void>{
   const bootstrap=pendingBootstrap;
   if(!connected||!bootstrap||loadingSession===bootstrap.workspace.sessionId)return;
+  const previousReady=ranking?.workspace?.sessionId===bootstrap.workspace.sessionId&&document.body.classList.contains("workspace-ready")?ranking:undefined;
   loadingSession=bootstrap.workspace.sessionId;
   const sequence=++loadSequence;
   loadingStatus("Loading saved HomeLens properties…");
@@ -2538,8 +2563,14 @@ async function loadSavedWidget():Promise<void>{
   }catch{
     if(sequence!==loadSequence)return;
     clearLoadingTimer();
-    document.body.classList.remove("workspace-ready","saved-comparison-mode");
-    loadingStatus("Could not load the saved HomeLens workspace. Retry without searching again.",true);
+    // A transient read error must not hide a previously rendered same-session snapshot.
+    if(previousReady&&ranking===previousReady){
+      $<HTMLSpanElement>("#refresh-status").textContent="Could not refresh. Previous results are unchanged.";
+      notifyLayout();
+    }else{
+      document.body.classList.remove("workspace-ready","saved-comparison-mode");
+      loadingStatus("Could not load the saved HomeLens workspace. Retry without searching again.",true);
+    }
   }finally{if(loadingSession===bootstrap.workspace.sessionId)loadingSession=undefined;}
 }
 $<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadSavedWidget());
@@ -2567,7 +2598,14 @@ app.ontoolresult = value => {
   if(rankingBusy&&ranking?.workspace&&(!data||( "kind" in data&&data.kind==="workspace-operation-error")))return;
   if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
-    if(ranking?.workspace?.sessionId===data.workspace.sessionId&&ranking.workspace.revision>data.workspace.revision&&document.body.classList.contains("workspace-ready"))return;
+    if(ranking?.workspace?.sessionId===data.workspace.sessionId&&ranking.workspace.revision>=data.workspace.revision&&document.body.classList.contains("workspace-ready")){
+      // A restored host can replay the original bootstrap. Keep the current
+      // snapshot instead of loading it again or replacing it with stale data.
+      mountRecovery.result();
+      if(pendingBootstrap?.workspace.sessionId===data.workspace.sessionId)pendingBootstrap=undefined;
+      resumeVisibleWorkspace();
+      return;
+    }
     mountRecovery.result();
     pendingBootstrap=data;
     // New hosts can deliver the saved snapshot in the same tool result,
@@ -2590,7 +2628,11 @@ app.ontoolresult = value => {
   if(!data&&pendingBootstrap){if(connected)void loadSavedWidget();return;}
   ++loadSequence;
   pendingBootstrap=undefined;
-  if(!data){clearLoadingTimer();loadingStatus("HomeLens did not receive structured results. Reopen the saved workspace in ChatGPT.");return;}
+  if(!data){
+    clearLoadingTimer();
+    if(ranking?.workspace&&document.body.classList.contains("workspace-ready")){resumeVisibleWorkspace();return;}
+    loadingStatus("HomeLens did not receive structured results. Reopen the saved workspace in ChatGPT.");return;
+  }
   try{render(result);clearLoadingTimer();notifyLayout();}
   catch{clearLoadingTimer();document.body.classList.remove("workspace-ready","saved-comparison-mode");loadingStatus("HomeLens could not display the results. Reopen the saved workspace in ChatGPT.");}
 };
