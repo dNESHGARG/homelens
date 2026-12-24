@@ -1,6 +1,6 @@
 # HomeLens — reviewer handoff
 
-**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.110 (cleanup; hosted 0.2.109 verified)**
+**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.111 (routing clarification; hosted acceptance pending)**
 
 ## Product synopsis
 
@@ -68,6 +68,10 @@ relative to the identified reference point, not a driving or commute guarantee.
 
 1. Connect the reviewer-authorized hosted HomeLens plugin, using instructions
    provided privately to the reviewer (not this document as an access grant).
+   ChatGPT may display custom plugin version 1.0.0; confirm the actual server
+   with `get_homelens_runtime` (no discovery or workspace required). Expected
+   HomeLens 0.2.111 after candidate deployment. Do not continue if tools cannot
+   be invoked; verify connection and host permissions first.
 2. Start a new conversation: find houses in Northern California at or below
    $1.75M with 3+ bedrooms and bathrooms, preferring front and rear gardens.
 3. Inspect the widget, evidence, listing links and overview map. Add an explicitly
@@ -105,8 +109,9 @@ results remain discussable without another action.
 - [ ] Send reviewer connection instructions and demo limitations privately after
   successful verification. Public listing submission is a separate decision.
 
-Do not publish or deploy merely because local tests passed. Hosted 0.2.109 runtime and release commit are verified. Independent reviewer access,
-cleanup deployment and final workspace re-evaluation remain open.
+Do not publish or deploy merely because local tests passed. Hosted 0.2.110 was deployed from main (owner screenshot); the fresh custom MCP
+installation did not invoke HomeLens tools. HL-050 clarifies the supplier restriction.
+Live invocation and independent reviewer acceptance remain release gates.
 
 ## Known limitations and improvement roadmap
 
@@ -124,7 +129,7 @@ Eligible homes meet mandatory requirements; preference-complete homes additional
 support every active preference. Candidates needing mandatory verification are
 not recommendations. Owner screenshots confirmed a same-version 0.2.108 restart preserved the session,
 revision 11, 100 saved entries and 88 eligible entries. Hosted 0.2.109 runtime verified;
-we have not compared every individual evidence field or verified the cleanup deployment.
+we have not compared every individual evidence field or verified the latest runtime.
 
 No claim of comprehensive inventory, current availability, confirmed school
 assignment, accessibility certification, production privacy/security or public
