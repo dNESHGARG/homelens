@@ -111,7 +111,7 @@ test("offline MCP: 7→28→43 records, research and radius edit preserve canoni
  }finally{await client.close();await server.close();}
 });
 
-test("100-record workspace labels eligibility separately, warns about multi-residence totals and deduplicates findings",async()=>{
+test("100-record workspace labels eligibility separately, warns about multi-residence totals and deduplicates findings",async t=>{
  const server=createHomeLensServer(),client=new Client({name:"presentation-fixture",version:"1"});
  const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
  try{
@@ -124,6 +124,17 @@ test("100-record workspace labels eligibility separately, warns about multi-resi
   assert.equal(s.properties.length,100);
   assert.deepEqual(s.textPresentation.workspaceCapacity,{limit:100,used:100,remaining:0});
   assert.deepEqual(s.textPresentation.preferenceSummary,{eligible:27,allPreferencesSupported:0,preferencesUnconfirmedOrNotMet:27});
+  const state=await client.callTool({name:"get_home_workspace_state",arguments:{sessionId:s.workspace.sessionId}});
+  const full=await client.callTool({name:"get_home_workspace",arguments:{sessionId:s.workspace.sessionId}});
+  assert.ok(!state.isError && !full.isError);
+  assert.equal(state.structuredContent.propertyEntries,100);
+  assert.equal(state.structuredContent.canonicalRecommendationCount,27);
+  assert.equal(state.structuredContent.workspace.revision,s.workspace.revision);
+  assert.deepEqual(state.structuredContent.criteria,s.criteria);
+  const bytes=r=>Buffer.byteLength(JSON.stringify(r));
+  t.diagnostic("100-record serialized state response "+bytes(state)+" bytes; detailed read "+bytes(full)+" bytes");
+  assert.ok(bytes(state)<6000);
+  assert.ok(bytes(state)<bytes(full)/100);
   const card=s.textPresentation.properties.find(p=>p.source.recordId==="fixture-0");
   assert.match(card.multiResidenceNotice,/Multiple residences reported/);
   assert.equal(card.researchFindings.filter(f=>f.text.includes(wording)).length,1);
@@ -172,5 +183,53 @@ test("HL-048: main-residence refinement preserves single-home headline fit witho
   for(const i of [1,2,3,5])for(const field of ["beds","baths"])assert.equal(status(s,i,field),"unknown",i+" "+field);
   assert.equal(status(s,6,"baths"),"contradicted");
   assert.match(s.results.find(r=>r.source.recordId==="fixture-0").decision.criteria.find(c=>c.criterion.id==="beds").caveat,/Source reports a single home/);
+ }finally{await client.close();await server.close();}
+});
+
+test("HL-051 lightweight state read supports a revision-checked multi-criterion edit and preserves all saved evidence",async t=>{
+ const server=createHomeLensServer(),client=new Client({name:"state-fixture",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r).slice(0,1000));return r;};
+  const listings=Array.from({length:7},(_,i)=>make(i,"State fixture"));
+  const initial=(await call("submit_discovered_homes",{criteria:[must],reviewedAt:time,listings})).structuredContent;
+  const sessionId=initial.workspace.sessionId;
+  const state=await call("get_home_workspace_state",{sessionId});
+  const full=await call("get_home_workspace",{sessionId});
+  const data=state.structuredContent;
+  assert.equal(data.kind,"home-workspace-state");
+  assert.deepEqual(Object.keys(data).sort(),["kind","workspace","runtimeReceipt","transactionIntent","criteria","propertyEntries","sourceRecords","canonicalRecommendationCount","preferenceSummary"].sort());
+  assert.equal(data.workspace.sessionId,sessionId);
+  assert.equal(data.workspace.revision,initial.workspace.revision);
+  assert.equal(data.runtimeReceipt.version,"0.2.112");
+  assert.deepEqual(data.criteria,full.structuredContent.criteria);
+  assert.deepEqual(data.preferenceSummary,full.structuredContent.textPresentation.preferenceSummary);
+  assert.equal(data.propertyEntries,7);
+  assert.equal(data.sourceRecords,7);
+  assert.equal(data.canonicalRecommendationCount,initial.decisionView.counts.recommended);
+  assert.deepEqual(state,(await call("get_home_workspace_state",{sessionId})));
+  assert.deepEqual(full.structuredContent.properties,initial.properties);
+  const bytes=r=>Buffer.byteLength(JSON.stringify(r));
+  t.diagnostic("7-record serialized state response "+bytes(state)+" bytes; detailed read "+bytes(full)+" bytes");
+  assert.ok(bytes(state)<6000);
+  assert.ok(bytes(state)<bytes(full)/20);
+  const operations=[radius,school,access].map(criterion=>({type:"add",criterion}));
+  const update=(await call("refine_home_workspace",{sessionId,expectedRevision:data.workspace.revision,operations,presentation:"compact"})).structuredContent;
+  const next=(await call("get_home_workspace_state",{sessionId})).structuredContent;
+  assert.equal(next.workspace.revision,data.workspace.revision+1);
+  assert.equal(update.workspace.revision,next.workspace.revision);
+  assert.equal(next.propertyEntries,7);
+  assert.deepEqual(next.criteria.map(c=>c.id),[must.id,radius.id,school.id,access.id]);
+  const details=(await call("get_home_workspace",{sessionId})).structuredContent;
+  assert.deepEqual(details.properties,full.structuredContent.properties);
+  const stale=await client.callTool({name:"refine_home_workspace",arguments:{sessionId,expectedRevision:data.workspace.revision,operations}});
+  assert.equal(stale.structuredContent.code,"STALE_WORKSPACE_REVISION");
+  assert.equal(stale.structuredContent.saved,false);
+  assert.equal((await call("get_home_workspace_state",{sessionId})).structuredContent.workspace.revision,next.workspace.revision);
+  const missing=await client.callTool({name:"get_home_workspace_state",arguments:{sessionId:"00000000-0000-4000-8000-000000000000"}});
+  assert.equal(missing.structuredContent.code,"WORKSPACE_UNAVAILABLE");
+  assert.equal(missing.structuredContent.saved,false);
+  const tool=(await client.listTools()).tools.find(t=>t.name==="get_home_workspace_state");
+  assert.deepEqual(tool.annotations,{readOnlyHint:true,destructiveHint:false,openWorldHint:false});
  }finally{await client.close();await server.close();}
 });
