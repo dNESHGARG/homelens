@@ -1,7 +1,7 @@
 import { chatgptDebugSchema } from "./chatgpt-debug.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { semanticKey, compatibleMarketStatuses, interpretMarketObservation } from "./claim-semantics.ts";
+import { semanticKey, compatibleMarketStatuses, interpretMarketObservation, marketValue } from "./claim-semantics.ts";
 import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema, discoveryAuditSchema } from "./sourced-evidence.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema } from "./search-context.ts";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
@@ -171,7 +171,7 @@ function isTransaction(f:Fact){
 }
 function isStatus(f:Fact){
   const label=semanticKey(f.label);
-  if(["listingtype","listingcategory"].includes(label))return typeof f.value==="string"&&/^(for sale|for rent|for lease)$/i.test(f.value.trim());
+  if(["listingtype","listingcategory"].includes(label))return ["sale-reported","rental-reported","both-reported"].includes(marketValue(f.value)??"");
   return statusLabels.includes(label);
 }
 function saleContext(facts:Fact[],source:z.infer<typeof sourceSchema>,price:Fact){
