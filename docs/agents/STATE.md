@@ -544,3 +544,20 @@ supplier rights, ranking, persistence or schema. Version 0.2.111.
 Typecheck, all 415 offline tests (including direct MCP runtime call and
 routing-contract assertions) and widget build passed. Live custom-connector
 invocation and independent reviewer access remain unverified.
+
+### HL-051 — lightweight workspace state read (issue #106)
+Owner verified initial custom MCP discovery on 0.2.111, but subsequent combined
+and split preference/radius edits repeatedly failed retrieving the revision.
+An independent hosted read recovered the original seven records from Redis;
+backend read worked, large host response suspected but causal link unverified.
+Added get_home_workspace_state, preserving detailed and widget reads. It carries
+the exact editable criteria, session/revision, runtime/persistence, transaction
+and canonical counts without property dossiers, report generation or duplicate
+inventory. Route criteria-only changes to state read when current state is
+uncertain, then apply revision-checked refine_home_workspace. Offline seven-record
+regression confirms a multi-criterion radius/schools/accessibility edit preserves
+all facts and stale writes fail. Serialized MCP response sizes: 1,070 vs 183,863
+bytes (7 records); 2,044 vs 3,670,533 bytes (100 records). These are synthetic
+fixtures and serialized response sizes, not measured model tokens or network
+latency. 416/416 tests, typecheck and widget build passed. Candidate 0.2.112;
+live custom-connector retest remains required.

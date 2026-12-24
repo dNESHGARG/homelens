@@ -589,3 +589,14 @@ new discovery to authorized built-in public web search or already-produced
 permitted results independently obtained by the user. Do not invoke third-party
 supplier apps on behalf of HomeLens. This is instruction clarification, not a
 change to access controls, data rights, evaluation, or persistence.
+
+## HL-051 — Lightweight state reads before criteria-only refinements
+Fresh custom-connector follow-ups repeatedly failed before obtaining the saved
+revision, while an independent hosted read recovered the seven-record workspace.
+That read returned approximately 289 KB of structured JSON; large payload is a
+plausible contributing factor, not a proven cause of the host continuation error.
+Expose a read-only get_home_workspace_state tool projecting exact criteria,
+session/revision, persistence, transaction intent and canonical counts from the
+same saved snapshot. Criteria-only edits use this tool when current state is
+uncertain; detailed evidence, property identities, widget and exports retain
+existing reads. No data deletion, new discovery, or changes to revision checks.
