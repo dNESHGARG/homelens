@@ -33,6 +33,15 @@ export type MarketValue="sale-reported"|"rental-reported"|"both-reported"|"activ
 export function marketValue(value:unknown):MarketValue|null {
   if(typeof value!=="string") return null;
   const v=value.trim().toLowerCase().replace(/[–—-]/g," ").replace(/\s+/g," ");
+  // A compound status badge may explicitly combine Active with the transaction.
+  // Accept only complete, compatible tokens; never split terminal or negated prose into a positive status.
+  const parts=v.split(/\s*[;·|]\s*/);
+  if(parts.length===2){
+    const statuses=parts.map(marketValue);
+    if(statuses.includes("active-reported")&&statuses.includes("sale-reported"))return "sale-reported";
+    if(statuses.includes("active-reported")&&statuses.includes("rental-reported"))return "rental-reported";
+    if(statuses.includes("active-reported")&&statuses.includes("both-reported"))return "both-reported";
+  }
   if(/^(for sale (?:or|and) rent|for rent (?:or|and) sale)$/.test(v))return "both-reported";
   if(/^(for sale|active sale|listed for sale|active for sale|active \(for sale\)|for sale \(active\)|for sale active|active listing for sale)$/.test(v))return "sale-reported";
   if(/^(for rent|house for rent|home for rent|apartment for rent|listed for rent|available for rent|for lease|active rental|active for rent|active \(for rent\)|for rent \(active\)|for rent active|active listing for rent)$/.test(v))return "rental-reported";
@@ -123,7 +132,15 @@ export function reportedPropertyClassification(claim:{key?:string;category?:stri
   const label=semanticKey(claim.label);
   const typed=["propertytype","propertyscope","hometype"].includes(semanticKey(claim.key??""))||["propertytype","propertyscope","hometype"].includes(label);
   const wrapped=/^(?:property type|home type)\s*:\s*(.+)$/i.exec(value)?.[1]??/^(.+?)\s+(?:property type|home type)$/i.exec(value)?.[1];
-  if(typed)return wrapped??value;
+  if(typed){
+    const classification=wrapped??value;
+    // A provider may concatenate a broad residential category and a specific
+    // subtype, or repeat the same subtype. Keep the submitted claim untouched.
+    const parts=classification.split(/\s*;\s*/).map(p=>p.replace(/\s+listing category$/i,"").trim());
+    const specific=parts.filter(p=>!/^residential$/i.test(p));
+    if(parts.length>1&&specific.length&&specific.every(p=>explicitPropertyScope(p)==="single-home"))return "Single Family Residence";
+    return classification;
+  }
   // Bare "Type" is ambiguous. Only exact recognized dwelling classifications
   // in generic rows qualify; never use this heuristic for property identity.
   if(label==="type"&&["sourcefact",""].includes(semanticKey(claim.key??""))){

@@ -77,10 +77,25 @@ export function workspaceStateReceipt(result:WorkspaceResult){
   const canonicalRecommendationCount=s.decisionView.counts.recommended;
   return {content:[{type:"text" as const,text:"HomeLens "+VERSION+" · session "+sessionId+" · saved revision "+revision+
       " · "+propertyEntries+" saved property entries · "+canonicalRecommendationCount+" eligible. Read only; no discovery or changes. "+
-      "Use workspace.sessionId, workspace.revision and criteria for criteria-only refine_home_workspace (presentation=compact). For evidence or individual properties, read get_home_workspace."}],
+      "Use workspace.sessionId, workspace.revision and criteria for criteria-only refine_home_workspace (presentation=compact). For canonical individual facts or exclusions use get_home_workspace with presentation=summary; use presentation=full for detailed dossiers."}],
     structuredContent:{kind:"home-workspace-state" as const,workspace:{sessionId,revision,persistence,phase},runtimeReceipt,
       transactionIntent:s.transactionIntent,criteria:s.criteria,propertyEntries,sourceRecords:s.textPresentation.retainedSourceRecords,
       canonicalRecommendationCount,preferenceSummary:s.textPresentation.preferenceSummary}};
+}
+
+/** Bounded canonical read-back: one row per saved entry, no duplicated raw evidence,
+ * extraction ledgers or export text. Full dossier inspection remains available. */
+export function workspaceSummaryReceipt(result:WorkspaceResult){
+  const state=workspaceStateReceipt(result).structuredContent, s=result.structuredContent;
+  const propertyIndex=s.textPresentation.inventory.map(row=>({
+    id:row.id,address:row.address,sourceUrl:row.source.url,marketStatus:row.marketStatus,
+    price:row.price,bedrooms:row.bedrooms,bathrooms:row.bathrooms,squareFeet:row.area,propertyType:row.propertyType,
+    section:row.section,mustsSupported:row.mustsSupported,mustsTotal:row.mustsTotal,
+    eligibility:s.textPresentation.properties.find(p=>p.id===row.id)?.eligibility,
+    criteria:s.textPresentation.properties.find(p=>p.id===row.id)?.criteria.map(c=>({label:c.label,status:c.status,explanation:c.explanation}))
+  }));
+  return {content:[{type:"text" as const,text:"HomeLens canonical saved-property summary · revision "+state.workspace.revision+" · "+state.propertyEntries+" saved entries · "+state.canonicalRecommendationCount+" eligible. Individual facts and exclusion reasons are in propertyIndex. No new search or mutation."}],
+    structuredContent:{...state,kind:"home-workspace-summary" as const,propertyIndex}};
 }
 
 /** Criteria-only writes need a commit receipt, not a repeated inventory or report. */
@@ -89,7 +104,7 @@ export function workspaceMutationReceipt(result:WorkspaceResult,previousRevision
   const s=state.structuredContent;
   return {content:[{type:"text" as const,text:"Saved HomeLens workspace "+s.workspace.sessionId+
     " · revision "+previousRevision+" → "+s.workspace.revision+" · "+s.propertyEntries+
-    " saved property entries · "+s.canonicalRecommendationCount+" eligible. Refresh saved results. No new property discovery."}],
+    " saved property entries · "+s.canonicalRecommendationCount+" eligible. The visible widget checks for newer saved revisions automatically; Refresh remains available as a fallback. No new property discovery."}],
     structuredContent:{...s,kind:"home-workspace-mutation-receipt" as const,saved:true,previousRevision,
       radiusScreenings:result.structuredContent.textPresentation.radiusScreenings}};
 }
@@ -157,7 +172,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
     " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. "+s.textPresentation.preferenceSummary.eligible+" eligible meeting must-haves; "+s.textPresentation.preferenceSummary.allPreferencesSupported+" with all preferences supported. Workspace capacity: "+s.textPresentation.workspaceCapacity.used+"/"+s.textPresentation.workspaceCapacity.limit+" tracked source identities; "+s.textPresentation.workspaceCapacity.remaining+" remaining. Favorites: "+s.favorites.propertyIds.length+" saved for this search session only. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
   const visualInstruction="Authorized direct photos received for "+s.visualHandoff.authorizedPhotos+" of "+s.visualHandoff.retainedRecords+" saved source records; missing or unavailable images must use source links, never substitute imagery. Use only canonical recommendations; numeric fit does not override uncertain or terminal listing status.";
   const reportInstruction=presentation==="compact"?
-    "Complete report saved: "+report.filename+" ("+report.propertyEntries+" property entries). For ordinary follow-ups, briefly explain the saved changes, eligible versus all-preferences-supported counts from preferenceSummary, workspaceCapacity where relevant, and attributed findings. The legacy recommendation count is eligibility, not preference completeness. Preserve supported, unconfirmed, not met and conflicting statuses and source links. Never create a competing shortlist, map or separate radius evaluation; do not present unsaved findings as canonical. Keep the existing widget available via Refresh; offer the full saved report on request. Do not materialize another file, fetch the comparison, or repeat the entire inventory unless the user requests it. For explicit export/all-results requests use the exact revision-bound resource; never regenerate or claim a nonexistent file.":
+    "Complete report saved: "+report.filename+" ("+report.propertyEntries+" property entries). For ordinary follow-ups, briefly explain the saved changes, eligible versus all-preferences-supported counts from preferenceSummary, workspaceCapacity where relevant, and attributed findings. The legacy recommendation count is eligibility, not preference completeness. Preserve supported, unconfirmed, not met and conflicting statuses and source links. Never create a competing shortlist, map or separate radius evaluation; do not present unsaved findings as canonical. The visible existing widget checks for newer saved revisions automatically; Refresh is a fallback. Offer the full saved report on request. Do not materialize another file, fetch the comparison, or repeat the entire inventory unless the user requests it. For explicit export/all-results requests use the exact revision-bound resource; never regenerate or claim a nonexistent file.":
     "Complete report: "+report.filename+" ("+report.propertyEntries+" property entries; resource "+report.uri+"). For each initial or refined search, provide the user a verified downloadable copy of the exact saved comparison when the host supports file creation or resource downloads. Use the attached resource or get_home_comparison with this session and revision; never regenerate or sample the report. If the host cannot deliver a file, display the complete canonical inventory table instead and say download is unavailable. Do not omit the report or claim a file was created without confirmation.";
   const debugBlocks:{type:"text";text:string}[]=[];
   if(includeLatestDebug&&presentation!=="compact"&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
