@@ -42,3 +42,17 @@ Demonstrate a real-US-property request -> explicit source handoff -> validated a
 ## Future extensions (not release promises)
 
 Provider adapters, property/unit identity reconciliation, user-controlled persistence, periodic source refresh, maps/commutes, neighborhood enrichment, financial estimation and additional host clients. Preserve interfaces that allow later additions; do not build speculative infrastructure now.
+
+## Multi-source decision workflow
+
+Use Zillow or Redfin separately (where the user's account and provider permissions
+allow) to discover additional homes; select HomeLens on the next message to
+import permitted previously returned facts into the same workspace. HomeLens does
+not call connected property apps, inherit credentials, or reconstruct missing
+data. Preserve source records, duplicates/conflicts and the 100-source-identity
+capacity boundary. A portal supplies inventory and its own search experience;
+ordinary ChatGPT can synthesize listings and revise its answers. HomeLens adds a
+canonical versioned state, deterministic mandatory eligibility and preference
+evaluation, attributable retained observations and synchronized comparison UI.
+These are workflow differences, not claims that competitors lack features or
+that HomeLens has better inventory or measured decision quality.

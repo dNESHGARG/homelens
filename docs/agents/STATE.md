@@ -518,3 +518,16 @@ retained, and no direct main-residence count takes precedence. This is
 source-reported fit, not independent verification of physical layout.
 Unknown scope and apparent multi-residence totals remain unconfirmed. No
 default whole-property behavior change, new search, or widget controls.
+
+### HL-049 — release cleanup (issue #106)
+Started from synchronized 0.2.109 develop/main. Remove compiler-confirmed
+unused state, imports, local and type; combine duplicate imports; remove
+redundant empty default cloning and research-highlight filtering whose
+result was only used when no preview exists. Enforce unused-local/parameter
+checks in TypeScript. Preserve ranking, UI output, source contracts and
+storage. Clarify permitted external-provider handoff and comparative positioning;
+no new live discovery or hosted changes.
+TypeScript (including noUnused checks), 415/415 offline tests and widget build
+passed. Test source-shape assertions updated to preserve the no-fictional-default
+and shared-classifier invariants. No runtime deployment; 0.2.110 is optional
+cleanup candidate, 0.2.109 remains verified live.

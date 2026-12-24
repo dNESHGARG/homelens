@@ -12,7 +12,6 @@ import { multiResidenceNotice } from "./dwelling-context.ts";
 import { purchaseBudgetDifference, groupComparisonEvidence, evidenceGroupPreview } from "./comparison-insights.ts";
 
 type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredContent"];
-type Claim = NonNullable<Snapshot["properties"][number]["dossier"]>["claims"][number];
 const clean = (s:unknown) => String(s).replace(/[\r\n\t]+/g," ").trim();
 
 function buildModel(s:Snapshot,discoveryLimitation?:string) {
