@@ -493,11 +493,14 @@ Hosted 0.2.107 owner screenshots: Redis reported active; 11→12→100 saved
 source records; 88 eligible before schools/accessibility became mandatory,
 then zero eligible with 88 in the verification group. This is not 88
 recommendations. 0.2.108 adds distinct eligibility/preference-complete
-counts, explicitly labels unconfirmed must-have candidates as not
-recommended, shows import capacity, deduplicates attributed findings,
+counts, explicitly describes unconfirmed must-have candidates as not
+recommended under “Worth a Closer Look”, shows import capacity, deduplicates attributed findings,
 and bounds collapsed highlights while retaining dossier evidence.
 Multi-residence totals now carry a warning, without altering whole-property
 criteria semantics; the active card controls carousel height.
 Offline synthetic 100-record regression and all 413 tests/typecheck/widget
 build passed. No live discovery or hosted changes; visual check, Redis
 restart/recovery and reviewer access still pending.
+
+HL-047 visual polish: 20px gallery headings (18px narrow), semantic theme colors,
+muted counts and explicit non-recommendation subtitle. No ranking changes.

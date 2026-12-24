@@ -139,7 +139,8 @@ test("100-record workspace labels eligibility separately, warns about multi-resi
   assert.equal(updated.textPresentation.preferenceSummary.eligible,0);
   assert.equal(updated.decisionView.browse.some(b=>b.id==="top"||b.id==="recommended-details"),false);
   const verification=updated.decisionView.browse.find(b=>b.id==="closer-look");
-  assert.match(verification.label,/Not Recommendations/);
+  assert.equal(verification.label,"Worth a Closer Look");
+  assert.match(verification.description,/Not recommendations/);
   assert.ok(s.decisionView.browse.find(b=>b.id==="recommended-details").ids.every(id=>verification.ids.includes(id)));
  }finally{await client.close();await server.close();}
 });

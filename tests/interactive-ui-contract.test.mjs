@@ -158,7 +158,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
 
 test("consumer browse sections independently scroll while original inventory and payload stay inspectable",()=>{
   const projection=readFileSync(new URL("../packages/application/src/decision-view.ts",import.meta.url),"utf8");
-  for(const label of ["Top Recommendations","Needs Verification — Not Recommendations","Great Alternatives","If You Stretch Your Budget","Availability Unclear","Off Market","Excluded Properties"])assert.ok(projection.includes(label));
+  for(const label of ["Top Recommendations","Worth a Closer Look","Great Alternatives","If You Stretch Your Budget","Availability Unclear","Off Market","Excluded Properties"])assert.ok(projection.includes(label));
   assert.match(src,/for\(const section of gallerySections\)renderGallery/);
   assert.match(src,/const gallerySections=withHistoricalGalleryLast\(/);
   assert.match(src,/view\?\.consumer\?\.budgetOverages/);
@@ -361,4 +361,11 @@ test("compact cards bound research previews and resize to the active property",(
   assert.match(src,/Workspace full/);
   assert.match(src,/new ResizeObserver\(syncHeight\)/);
   assert.match(src,/observer of galleryHeightObservers.splice\(0\)/);
+});
+
+test("decision section headings use semantic theme colors without replacing explicit labels",()=>{
+  assert.match(src,/section\.dataset\.sectionId=id/);
+  for(const id of ["top","recommended-details","closer-look","known-mismatch","historical-reference"])assert.ok(css.includes('[data-section-id="'+id+'"] .consumer-section-title'));
+  assert.match(css,/consumer-section \.consumer-section-title\{font-size:20px/);
+  assert.match(css,/max-width:480px\)\{\.consumer-section \.consumer-section-title\{font-size:18px/);
 });

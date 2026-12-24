@@ -224,7 +224,7 @@ export function buildBrowseSections(
     orderedRecommendations.filter(id=>!details.has(id)));
   add("recommended-details","Eligible · Preferences Not Established","Meet your must-haves; one or more preferences are unconfirmed or not met.",
     orderedRecommendations.filter(id=>details.has(id)));
-  add("closer-look","Needs Verification — Not Recommendations","One or more must-haves are unconfirmed. These homes need further research.",consumer?.sections["closer-look"]??[]);
+  add("closer-look","Worth a Closer Look","Not recommendations — one or more must-haves still need verification.",consumer?.sections["closer-look"]??[]);
   add("alternatives","Great Alternatives","Consider the trade-offs before widening your search.",consumer?.sections.alternatives??[]);
   add("stretch-budget","If You Stretch Your Budget","Meet your other must-haves, but exceed your purchase budget.",consumer?.sections["stretch-budget"]??[]);
   const remainder: [PrimaryGroup,string,string][]=[

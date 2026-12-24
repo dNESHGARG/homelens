@@ -1380,8 +1380,9 @@ function renderRanking(): void {
   const cardLocations=new Map<string,{card:HTMLElement;scroller:HTMLElement;section:HTMLElement;mapDock:HTMLElement}>();
   const galleryRefreshes:(()=>void)[]=[];
   const galleryRestores:(()=>void)[]=[];
-  const renderGallery=(label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
+  const renderGallery=(id:string,label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
     const section=element("section","consumer-section");
+    section.dataset.sectionId=id;
     const title=element("h3","consumer-section-title",label);
     const header=element("div","gallery-controls");
     title.append(element("span","section-count"," · "+items.length));
@@ -1461,7 +1462,7 @@ function renderRanking(): void {
     }
     galleryHost.append(section);
   };
-  for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
+  for(const section of gallerySections)renderGallery(section.id,section.label,section.description,section.items);
   if(!visibleResults.length)galleryHost.append(element("p","helper",activePropertyGroup==="favorites"?"No favorites yet. Choose Recommendations and select a heart to save a home.":"No saved properties in this view."));
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
