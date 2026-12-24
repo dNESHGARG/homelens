@@ -602,3 +602,6 @@ cover all four search variants. Candidate 0.2.114; no live discovery or deployme
 HL-054 (0.2.115) adds compact listing previews, status badge normalization and bounded saved room review. Test new imports and host review on mobile after deployment.
 
 HL-055 (0.2.116) covers explicit provider status and purchase price handoff. Host interpretation still needs live validation.
+
+
+HL-058 (0.2.118 candidate, #122/#93/#38): unify source-reported availability with canonical mandatory criteria, normalize compatible composite status and property classifications, bounded canonical summary/read-back and import receipt, visible widget revision synchronization. Existing saved production revision confirmed read-only: four stored records, source-reported room counts present, zero eligible due to availability evaluation and compound badge/classification parsing. No records mutated or searches performed; no new tests. Owner review, existing local check/widget build and one live saved-workspace validation pending; checkout blocked by TLS certificate validation.

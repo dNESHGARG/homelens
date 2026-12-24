@@ -2212,6 +2212,33 @@ function showTab(tab: string): void {
     element("p", "", descriptions[tab] || descriptions.exact)
   );
 }
+// Host conversational mutations do not necessarily deliver a tool result to an
+// already mounted iframe. Check only the small saved revision receipt when
+// visible; fetch the full widget projection only after a newer revision.
+let revisionCheckInFlight=false, widgetInView=false;
+const revisionObserver= new IntersectionObserver(entries=>{
+  widgetInView=entries.some(entry=>entry.isIntersecting);
+  if(widgetInView)void checkSavedRevision();
+});
+revisionObserver.observe(document.documentElement);
+async function checkSavedRevision():Promise<void>{
+  const requested=ranking?.workspace;
+  if(!requested||!connected||rankingBusy||revisionCheckInFlight||!widgetInView||document.visibilityState!=="visible")return;
+  revisionCheckInFlight=true;
+  try{
+    const result=await app.callServerTool({name:"get_home_workspace_state",arguments:{sessionId:requested.sessionId}},{timeout:10000});
+    const state=result.structuredContent as {kind?:string;workspace?:{sessionId:string;revision:number}}|undefined;
+    if(!result.isError&&state?.kind==="home-workspace-state"&&state.workspace?.sessionId===requested.sessionId&&
+       Number.isSafeInteger(state.workspace.revision)&&ranking?.workspace?.sessionId===requested.sessionId&&state.workspace.revision>ranking.workspace.revision)
+      await refreshSavedResults();
+  }catch{/* Keep current cards; manual Refresh remains available. */}
+  finally{revisionCheckInFlight=false;}
+}
+const revisionInterval=window.setInterval(()=>void checkSavedRevision(),15000);
+document.addEventListener("visibilitychange",()=>void checkSavedRevision());
+window.addEventListener("focus",()=>void checkSavedRevision());
+window.addEventListener("pagehide",()=>{window.clearInterval(revisionInterval);revisionObserver.disconnect();},{once:true});
+
 async function refreshSavedResults(): Promise<void> {
   if (!ranking?.workspace || !connected || rankingBusy) return;
   const requested = ranking.workspace;
@@ -2506,6 +2533,13 @@ app.ontoolinput=value=>{
 };
 app.ontoolresult = value => {
   const result=value as ToolResult, data=result.structuredContent;
+  const receipt=value as {structuredContent?:{kind?:string;workspace?:{sessionId:string;revision:number}}};
+  const update=receipt.structuredContent;
+  if(update?.kind&&["home-workspace-state","home-workspace-summary","home-workspace-mutation-receipt","home-workspace-import-receipt","property-research-receipt","home-compact-receipt"].includes(update.kind)){
+    if(!revisionCheckInFlight&&update.workspace&&ranking?.workspace?.sessionId===update.workspace.sessionId&&update.workspace.revision>ranking.workspace.revision)
+      void refreshSavedResults();
+    return;
+  }
   if(data&&"kind" in data&&data.kind==="favorite-mutation-receipt")return;
   if(rankingBusy&&ranking?.workspace&&(!data||( "kind" in data&&data.kind==="workspace-operation-error")))return;
   if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
