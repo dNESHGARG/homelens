@@ -8,6 +8,16 @@ import { discoveryPassesSchema } from "./discovery-receipt.ts";
 import { rawEvidenceBatchSchema, type RawEvidence } from "./raw-evidence.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 
+/** Safe, actionable import failures. No raw source values or URLs in errors. */
+type ImportErrorCode="IMPORT_DUPLICATE_LISTING"|"IMPORT_SOURCE_IDENTITY_CONFLICT"|"IMPORT_PHOTO_CONFLICT"|"IMPORT_COORDINATES_CONFLICT"|"IMPORT_CLAIM_CAPACITY";
+export class DiscoveryImportError extends Error {
+  readonly code:ImportErrorCode;
+  readonly listingIndex:number;
+  readonly field:string;
+  constructor(code:ImportErrorCode,listingIndex:number,field:string,message:string){
+    super(message);this.code=code;this.listingIndex=listingIndex;this.field=field;
+  }
+}
 const digest=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const publicUrl=sourceSchema.shape.url.refine(url=>{const u=new URL(url);return !u.username&&!u.password;},"URL must not contain credentials");
 const factSchema=z.object({
@@ -188,10 +198,20 @@ function normalizeListing(listing:Listing){
 }
 export function normalizeLightweightBatch(raw:z.input<typeof lightweightBatchSchema>){
   const data=lightweightBatchSchema.parse(raw);
-  const normalized=data.listings.map(normalizeListing);
+  const normalized=data.listings.map((listing,index)=>{
+    try{return normalizeListing(listing);}
+    catch(error){
+      if(error instanceof z.ZodError)throw new z.ZodError(error.issues.map(issue=>({...issue,path:["listings",index,...issue.path]})));
+      throw error;
+    }
+  });
   const properties=normalized.map(n=>n.property);
-  if(new Set(properties.map(p=>sourceIdentity(p.source))).size!==properties.length)
-    throw new Error("Duplicate listing identity in this batch; combine facts for the same record and observation time.");
+  const seen=new Set<string>();
+  for(const [index,p] of properties.entries()){
+    const id=sourceIdentity(p.source);
+    if(seen.has(id))throw new DiscoveryImportError("IMPORT_DUPLICATE_LISTING",index,"source.recordId","Duplicate listing identity in this batch; combine facts for the same record and observation time.");
+    seen.add(id);
+  }
   return {properties,rawEvidence:rawEvidenceBatchSchema.parse(normalized.flatMap(n=>n.raw)),
     searchContext:data.searchContext,discoveryPasses:data.discoveryPasses};
 }

@@ -1,3 +1,4 @@
+import { DiscoveryImportError } from "../../../packages/application/src/lightweight-discovery.ts";
 import { propertyRadius } from "../../../packages/application/src/property-radius.ts";
 import { reviewableObservation, sameAssessmentRecord } from "../../../packages/application/src/qualitative-assessment.ts";
 import { sourceIdentity } from "../../../packages/application/src/workspace-state.ts";
@@ -229,12 +230,24 @@ export function getSavedInputDebug(input:z.infer<typeof getDiscoveryDebugInputSc
   return {content:[{type:"text" as const,text:"HomeLens accepted argument archive and fact lineage · revision "+result.workspace.revision+" · exact caller-submitted JSON values only, not hidden search or final host reply.\n"+JSON.stringify(result,null,2)}],
     structuredContent:{kind:"home-input-debug" as const,...result,runtimeReceipt}};
 }
+// Only known schema keys and numeric indices may be included in a validation
+// receipt. Never expose Zod messages, input values, unknown keys or stack traces.
+const validationFields=new Set("operations listings properties source publisher recordId url observedAt address city state facts label value units qualifier sourceText assessment criterionId userText target polarity effectiveDate listingEventId excerpt mediaType content retentionAuthorized photo sourceUrl attribution displayAuthorized coordinates latitude longitude dossier claims discoveryPasses candidates searchContext criteria field threshold comparison importance sessionId expectedRevision presentation type".split(" "));
 export function workspaceError(input:{sessionId:string;expectedRevision?:number},error:unknown) {
   const reason=error instanceof Error?error.message:"";
-  const code=["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED","SCHOOL_RESEARCH_SCOPE","SCHOOL_PROVIDER_DISABLED","FAVORITE_SCOPE","FAVORITE_PROPERTY_UNKNOWN"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED";
+  const importError=error instanceof DiscoveryImportError?error:null;
+  const validation=error instanceof z.ZodError?error.issues.slice(0,5).map(issue=>({
+    path:issue.path.map(part=>typeof part==="number"?part:typeof part==="string"&&validationFields.has(part)?part:"field"),code:issue.code})):null;
+  const code=importError?.code??(validation?"WORKSPACE_VALIDATION_FAILED":["WORKSPACE_UNAVAILABLE","STALE_WORKSPACE_REVISION","DISCOVERY_INCOMPLETE","DISCOVERY_IN_PROGRESS","DISCOVERY_PASS_REQUIRED","DEBUG_ARCHIVE_CAPACITY","CHATGPT_DEBUG_REQUIRED","SCHOOL_RESEARCH_SCOPE","SCHOOL_PROVIDER_DISABLED","FAVORITE_SCOPE","FAVORITE_PROPERTY_UNKNOWN","RAW_EVIDENCE_ID_COLLISION","RAW_EVIDENCE_CAPACITY"].find(c=>reason.startsWith(c+":"))??"WORKSPACE_OPERATION_FAILED");
   let currentRevision:number|null=null;
   try {currentRevision=getHomeWorkspace({sessionId:input.sessionId}).structuredContent.workspace.revision;}catch{}
-  const message= code==="WORKSPACE_OPERATION_FAILED"?"HomeLens could not complete the operation. Review the requested changes and retry against the current revision.":reason;
-  return {isError:true,content:[{type:"text" as const,text:code+" — "+message+" No changes saved. "+(currentRevision===null?"Workspace unavailable in this runtime.":"Current saved revision: "+currentRevision+".")}],
-    structuredContent:{kind:"workspace-operation-error" as const,success:false,saved:false,code,message,sessionId:input.sessionId,expectedRevision:input.expectedRevision??null,currentRevision,runtimeReceipt}};
+  const details=importError?{listingIndex:importError.listingIndex,field:importError.field}:validation?{issues:validation}:undefined;
+  const message=importError?"Listing "+(importError.listingIndex+1)+" ("+importError.field+"): "+importError.message:
+    validation?"Validation failed: "+validation.map(issue=>(issue.path.join(".")||"workspace")+" ("+issue.code+")").join("; "):
+    code==="WORKSPACE_OPERATION_FAILED"?"HomeLens could not complete the operation. Review the requested changes and retry against the current revision.":reason;
+  // If receipt generation fails after a write, avoid claiming it was rolled back.
+  const uncertain=code!=="STALE_WORKSPACE_REVISION"&&input.expectedRevision!==undefined&&currentRevision!==null&&currentRevision!==input.expectedRevision;
+  const status=uncertain?"Saved revision differs from expected; read current workspace state before retrying.":"No changes saved.";
+  return {isError:true,content:[{type:"text" as const,text:code+" — "+message+" "+status+" "+(currentRevision===null?"Workspace unavailable in this runtime.":"Current saved revision: "+currentRevision+".")}],
+    structuredContent:{kind:"workspace-operation-error" as const,success:false,saved:uncertain?null:false,code,message,...(details?{details}:{}),sessionId:input.sessionId,expectedRevision:input.expectedRevision??null,currentRevision,runtimeReceipt}};
 }

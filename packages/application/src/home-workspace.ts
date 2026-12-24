@@ -4,7 +4,7 @@ import { buildSchoolResearchPlan, applySchoolResearch, schoolResearchOperation, 
 import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
 import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
 import { buildTextPresentation } from "./text-presentation.ts";
-import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch, propertyResearchSchema, normalizePropertyResearch } from "./lightweight-discovery.ts";
+import { lightweightBatchSchema, lightweightSearchInputSchema, normalizeLightweightBatch, propertyResearchSchema, normalizePropertyResearch, DiscoveryImportError } from "./lightweight-discovery.ts";
 import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema, updateSearchContext } from "./search-context.ts";
 import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord, reviewableObservation } from "./qualitative-assessment.ts";
 import { discoveryHandoff } from "./discovery-handoff.ts";
@@ -744,20 +744,26 @@ function reduceWorkspace(current: Workspace, operations: Exclude<z.infer<typeof 
       const {type:_,...batch}=operation;
       const incoming=normalizeLightweightBatch(batch);
       rawEvidence=appendRawEvidence(rawEvidence,incoming.rawEvidence);
-      for(const p of incoming.properties){
+      for(const [index,p] of incoming.properties.entries()){
         const prior=next.properties.find(item=>sourceIdentity(item.source)===sourceIdentity(p.source));
         if(!prior){next.properties.push(p);continue;}
-        if(prior.source.url!==p.source.url || prior.address.trim().toLowerCase()!==p.address.trim().toLowerCase() ||
-          prior.city!==p.city || prior.state!==p.state)throw new Error("Conflicting source identity; no discovery changes saved");
+        const identityField=prior.source.url!==p.source.url?"source.url":prior.address.trim().toLowerCase()!==p.address.trim().toLowerCase()?"address":
+          prior.city!==p.city?"city":prior.state!==p.state?"state":null;
+        if(identityField)throw new DiscoveryImportError("IMPORT_SOURCE_IDENTITY_CONFLICT",index,identityField,"Existing source identity has a different listing URL or address; retain the original identity and do not overwrite it.");
         const claims=[...(prior.dossier?.claims??[])];
         for(const c of p.dossier?.claims??[]){
           if(!claims.some(existing=>existing.observationId===c.observationId))claims.push(c);
         }
-        if(p.photo&&prior.photo&&JSON.stringify(p.photo)!==JSON.stringify(prior.photo))throw new Error("Existing photo cannot be overwritten");
+        if(claims.length>80)throw new DiscoveryImportError("IMPORT_CLAIM_CAPACITY",index,"facts","Combined source facts exceed the saved record limit; send fewer new observations without removing existing evidence.");
+        if(p.photo&&prior.photo&&JSON.stringify(p.photo)!==JSON.stringify(prior.photo))throw new DiscoveryImportError("IMPORT_PHOTO_CONFLICT",index,"photo","Existing photo cannot be overwritten; omit the replacement photo to append facts only.");
         if(p.photo&&!prior.photo)prior.photo=p.photo;
-        if(p.dossier?.coordinates&&prior.dossier?.coordinates&&JSON.stringify(p.dossier.coordinates)!==JSON.stringify(prior.dossier.coordinates))
-          throw new Error("Existing coordinates cannot be overwritten");
-        prior.dossier={...prior.dossier,claims,...(p.dossier?.coordinates?{coordinates:p.dossier.coordinates}:{})};
+        const existingPoint=prior.dossier?.coordinates,incomingPoint=p.dossier?.coordinates;
+        // A repeated observation of the exact same point is not an overwrite.
+        // Preserve the first attributed point, including its source timestamp.
+        if(existingPoint&&incomingPoint&&(existingPoint.latitude!==incomingPoint.latitude||existingPoint.longitude!==incomingPoint.longitude||
+          sourceIdentity(existingPoint.source)!==sourceIdentity(incomingPoint.source)||existingPoint.source.url!==incomingPoint.source.url))
+          throw new DiscoveryImportError("IMPORT_COORDINATES_CONFLICT",index,"coordinates","Existing coordinates cannot be overwritten; omit the replacement point to append facts only.");
+        prior.dossier={...prior.dossier,claims,...(incomingPoint&&!existingPoint?{coordinates:incomingPoint}:{})};
       }
       if(incoming.searchContext)next.searchContext=updateSearchContext(next.searchContext,incoming.searchContext);
       if(incoming.discoveryPasses?.length)next.discoveryPasses=discoveryPassesSchema.parse([...(next.discoveryPasses??[]),...incoming.discoveryPasses]);
