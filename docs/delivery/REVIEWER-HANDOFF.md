@@ -107,7 +107,8 @@ results remain discussable without another action.
 - [x] HL-060 changed-file TypeScript syntax and targeted smoke checks passed. Owner reports the latest release appears to work. This is not a full recorded acceptance suite.
 - [ ] Release-branch local typecheck, deterministic tests, build, package, and recorded offline replay.
 - [ ] Confirm the existing authorized Redis configuration and runtime persistence. Restart/concurrent-write checks only where needed and approved; do not reset or reconfigure the working demo.
-- [ ] Verify deployment SHA and MCP/resource health using `npm run smoke:hosted`.
+- [x] Hosted runtime read confirmed version 0.2.120, exact deployment SHA `441188af7b304fb6f3b77ebf94bdce871a1b52e0` and Redis persistence; no search or workspace required.
+- [ ] Verify complete MCP/resource health using `npm run smoke:hosted` if not already checked on the approved release.
 - [ ] Limited Instant host check: actual widget mount, gallery navigation, map/card
   synchronization, automatic and explicit follow-up invocation, revision parity and
   access from an independently authorized reviewer account.
@@ -136,7 +137,7 @@ Eligible homes meet mandatory requirements; preference-complete homes additional
 support every active preference. Candidates needing mandatory verification are
 not recommendations. Owner screenshots confirmed a same-version 0.2.108 restart preserved the session,
 revision 11, 100 saved entries and 88 eligible entries. Hosted 0.2.109 runtime verified;
-we have not compared every individual evidence field or independently verified the 0.2.120 runtime/commit.
+we have not compared every individual evidence field. The 0.2.120 hosted runtime and exact release commit are now verified; independent reviewer access remains pending.
 
 No claim of comprehensive inventory, current availability, confirmed school
 assignment, accessibility certification, production privacy/security or public
