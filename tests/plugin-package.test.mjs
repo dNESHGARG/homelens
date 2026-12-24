@@ -104,6 +104,7 @@ test("direct MCP connection gets the same contract as packaged skill without sta
     assert.equal(runtime.structuredContent.version,manifest.version);
     const {tools} = await client.listTools();
     assert.ok(defaultContract.length < 11000);
+    assert.match(defaultContract,/get_home_workspace_state before criteria-only edits/);
     assert.ok(tools.find(t=>t.name==="submit_home_search").description.length < 600);
     assert.ok(tools.find(t=>t.name==="submit_discovered_homes").description.length < 600);
     for(const name of ["submit_discovered_homes","submit_home_search","get_homelens_research_contract","refine_home_workspace"]){
@@ -119,7 +120,7 @@ test("direct MCP connection gets the same contract as packaged skill without sta
       assert.equal(read.structuredContent,undefined);
     }
     assert.equal(tools.some(t=>t.name==="start_home_workspace" || t.name==="begin_home_workspace"), false);
-    assert.deepEqual(tools.map(t=>t.name).sort(), ["check_nearby_schools","locate_saved_homes","get_homelens_runtime","get_homelens_research_contract","get_home_discovery_debug","get_home_input_debug","get_home_comparison","submit_discovered_homes","submit_home_search","compare_property_evidence","evaluate_property_evidence","get_home_workspace","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
+    assert.deepEqual(tools.map(t=>t.name).sort(), ["check_nearby_schools","locate_saved_homes","get_homelens_runtime","get_homelens_research_contract","get_home_discovery_debug","get_home_input_debug","get_home_comparison","submit_discovered_homes","submit_home_search","compare_property_evidence","evaluate_property_evidence","get_home_workspace","get_home_workspace_state","rank_sourced_properties","refine_home_workspace","review_sourced_properties","show_home_workspace"].sort());
     assert.match(contract,/No separate begin, complete, or show call/);
     assert.match(contract,/canonical snapshot/);
     assert.doesNotMatch(readFileSync(new URL("../clients/chatgpt/index.html",import.meta.url),"utf8"),/Enhanced preview/);

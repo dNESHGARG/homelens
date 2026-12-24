@@ -68,6 +68,20 @@ function reportLink(report:ReturnType<typeof comparisonExport>["report"]) {
   return {type:"resource_link" as const,uri:report.uri,name:report.filename,mimeType:report.mimeType,
     title:"Complete HomeLens comparison",description:"Exact saved comparison for revision "+report.revision+"; every saved property entry and criterion column.",size:report.bytes};
 }
+/** Revision and editable criteria only; no report generation or listing evidence payload. */
+export function workspaceStateReceipt(result:WorkspaceResult){
+  const s=result.structuredContent;
+  const {sessionId,revision,persistence,phase}=s.workspace;
+  const propertyEntries=s.textPresentation.inventory.length;
+  const canonicalRecommendationCount=s.decisionView.counts.recommended;
+  return {content:[{type:"text" as const,text:"HomeLens "+VERSION+" · session "+sessionId+" · saved revision "+revision+
+      " · "+propertyEntries+" saved property entries · "+canonicalRecommendationCount+" eligible. Read only; no discovery or changes. "+
+      "Use workspace.sessionId, workspace.revision and criteria for criteria-only refine_home_workspace (presentation=compact). For evidence or individual properties, read get_home_workspace."}],
+    structuredContent:{kind:"home-workspace-state" as const,workspace:{sessionId,revision,persistence,phase},runtimeReceipt,
+      transactionIntent:s.transactionIntent,criteria:s.criteria,propertyEntries,sourceRecords:s.textPresentation.retainedSourceRecords,
+      canonicalRecommendationCount,preferenceSummary:s.textPresentation.preferenceSummary}};
+}
+
 export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false, presentation:"widget-preparation"|"compact"|"consumer"|"full"="full", reviewInitial=false) {
   const s=result.structuredContent;
   // Bounded one-time host review of already captured observations. No network

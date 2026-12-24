@@ -1,6 +1,6 @@
 # HomeLens — reviewer handoff
 
-**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.111 (routing clarification; hosted acceptance pending)**
+**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.112 (lightweight workspace reads; hosted acceptance pending)**
 
 ## Product synopsis
 
@@ -70,7 +70,7 @@ relative to the identified reference point, not a driving or commute guarantee.
    provided privately to the reviewer (not this document as an access grant).
    ChatGPT may display custom plugin version 1.0.0; confirm the actual server
    with `get_homelens_runtime` (no discovery or workspace required). Expected
-   HomeLens 0.2.111 after candidate deployment. Do not continue if tools cannot
+   HomeLens 0.2.112 after candidate deployment. Do not continue if tools cannot
    be invoked; verify connection and host permissions first.
 2. Start a new conversation: find houses in Northern California at or below
    $1.75M with 3+ bedrooms and bathrooms, preferring front and rear gardens.
@@ -89,6 +89,7 @@ relative to the identified reference point, not a driving or commute guarantee.
    current listing count; live inventory and discovery vary.
 
 Explicitly select HomeLens for actions that need fresh data or saved-state changes.
+For criteria-only changes, read the lightweight workspace state if the current revision or criteria are uncertain, then refine the existing session. Detailed property evidence remains available through the full workspace read.
 The host may automatically invoke an installed plugin when relevant; neither
 automatic selection nor presentation compliance is guaranteed. Previous chat
 results remain discussable without another action.
@@ -111,7 +112,7 @@ results remain discussable without another action.
 
 Do not publish or deploy merely because local tests passed. Hosted 0.2.110 was deployed from main (owner screenshot); the fresh custom MCP
 installation did not invoke HomeLens tools. HL-050 clarifies the supplier restriction.
-Live invocation and independent reviewer acceptance remain release gates.
+0.2.111 initial custom-plugin discovery subsequently succeeded and the saved workspace was independently recovered in Redis. Conversational revision retrieval still failed. HL-051 adds a compact state read; live follow-up and independent reviewer acceptance remain release gates.
 
 ## Known limitations and improvement roadmap
 
