@@ -157,8 +157,14 @@ export function reportedPropertyClassification(claim:{key?:string;category?:stri
 }
 
 export function houseCriterionClass(value:string):"single"|"multi"|"either"|null {
-  const v=value.trim().replace(/\s+/g," ");
-  if(/^single[- ]family (?:homes?|houses?|residences?)(?: (?:rather than|not|instead of) (?:a )?(?:condos?|condominiums?))?$/i.test(v))return "single";
-  if(/^(?:multi|multiple)[- ]?family (?:homes?|houses?|residences?)$/i.test(v))return "multi";
+  const v=value.trim().replace(/\s+/g," ").replace(/^(?:property type|home type)(?:\s*[:=]\s*|\s+is\s+)/i,"");
+  // Synonymous compound criteria are still one type, not separate amenities.
+  const parts=v.split(/\s*[/;|]\s*/);
+  if(parts.length>1){
+    const classes=parts.map(houseCriterionClass);
+    return classes[0]!==null&&classes.every(c=>c===classes[0])?classes[0]:null;
+  }
+  if(/^single[- ]?family(?: (?:homes?|houses?|residences?|dwellings?|properties))?(?: (?:rather than|not|instead of) (?:a )?(?:condos?|condominiums?))?$/i.test(v))return "single";
+  if(/^(?:multi|multiple)[- ]?family(?: (?:homes?|houses?|residences?|dwellings?|properties))?$/i.test(v))return "multi";
   return /^houses?$/i.test(v)?"either":null;
 }

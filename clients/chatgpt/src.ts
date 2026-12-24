@@ -1019,10 +1019,12 @@ function renderRanking(): void {
           facts.garageSpaces!=null?facts.garageSpaces+" garage spaces":null].filter(Boolean);
         if(labels.length)technical.append(element("p","property-facts",labels.join(" · ")));
         // Prefer the source headline for whole-property display, never substitute main-unit numbers.
+        const displayBeds=totals&&Object.hasOwn(totals,"bedrooms")?totals.bedrooms:facts.bedrooms;
+        const displayArea=totals&&Object.hasOwn(totals,"squareFeet")?totals.squareFeet:facts.squareFeet;
         const brief = [
-          (totals?.bedrooms ?? facts.bedrooms) != null ? (totals?.bedrooms ?? facts.bedrooms) + " beds" : null,
-          totals?.bathrooms != null ? (result.dwelling?.listingBathroomLayout ? result.dwelling.listingBathroomLayout.equivalent+" bath equivalents ("+result.dwelling.listingBathroomLayout.full+" full, "+result.dwelling.listingBathroomLayout.half+" half; "+totals.bathrooms+" reported)" : totals.bathrooms + " baths" + (result.dwelling?.fullBathrooms != null && result.dwelling.fullBathrooms !== totals.bathrooms ? " ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":result.dwelling.partialBathrooms!=null?", "+result.dwelling.partialBathrooms+" partial":"")+")" : "")) : labels.find(label => label?.includes("bath")) ?? null,
-          (totals?.squareFeet ?? facts.squareFeet) != null ? (totals?.squareFeet ?? facts.squareFeet)!.toLocaleString("en-US") + " sq ft" : null,
+          displayBeds != null ? displayBeds + " beds" : null,
+          totals?.bathrooms != null ? (result.dwelling?.listingBathroomLayout ? result.dwelling.listingBathroomLayout.equivalent+" bath equivalents ("+result.dwelling.listingBathroomLayout.full+" full, "+result.dwelling.listingBathroomLayout.half+" half; "+totals.bathrooms+" reported)" : totals.bathrooms + " baths" + (result.dwelling?.fullBathrooms != null && result.dwelling.fullBathrooms !== totals.bathrooms ? " ("+result.dwelling.fullBathrooms+" full"+(result.dwelling.halfBathrooms!=null?", "+result.dwelling.halfBathrooms+" half":result.dwelling.partialBathrooms!=null?", "+result.dwelling.partialBathrooms+" partial":"")+")" : "")) : totals&&Object.hasOwn(totals,"bathrooms")?null:labels.find(label => label?.includes("bath")) ?? null,
+          displayArea != null ? displayArea.toLocaleString("en-US") + " sq ft" : null,
           facts.garageSpaces != null ? facts.garageSpaces + " garage spaces" : null
         ].filter(Boolean);
         if(brief.length)content.append(element("p","property-facts consumer-facts",brief.join(" · ")));

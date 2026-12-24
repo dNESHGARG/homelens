@@ -1,6 +1,6 @@
 import type {AddressEstimate} from "./map-results.ts";
 import { propertyRadius } from "./property-radius.ts";
-import { geographicPlace, regionReferenceUrl, propertyDistanceToPlace } from "../../data/src/place-reference.ts";
+import { geographicPlace, regionReferenceUrl, propertyDistanceToPlace, stateCode } from "../../data/src/place-reference.ts";
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord, assessmentEvidenceText } from "./qualitative-assessment.ts";
@@ -145,7 +145,7 @@ function numericSourceConflicts(input: SourcedEvidenceInput["properties"][number
     const observations = (input.dossier?.claims ?? [])
       .filter(claim => claimSemantic(claim) === field &&
         claim.category === "physical" && typeof claim.value === "number" &&
-        claim.qualifier !== "unverified")
+        (claim.qualifier === "reported" || claim.qualifier === "conflicting"))
       .map(claim => ({value: claim.value as number, source: claim.source, qualifier:claim.qualifier}));
     const primary = input[field];
     const values = [
@@ -279,24 +279,76 @@ function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],c
   related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
   const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>reportedPropertyClassification(c)!==undefined&&sameAssessmentRecord(c.source,p.source)&&
     (c.qualifier==="reported"||c.qualifier==="conflicting"));
-  const houseClass=(value:string)=>/^(?:single[- ]family(?: (?:home|house|residence|detached|dwelling|property))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(value)?"single":
-    /^(?:(?:multi|multiple)[- ]?family(?: (?:home|house|residence|dwelling|property|building))?|duplex|triplex|fourplex|two[- ]family(?: (?:home|house|residence|dwelling))?)$/i.test(value)?"multi":null;
-  const current=types(input);
-  const supports=(o:ReturnType<typeof types>[number],requested:string)=> {
-    const kind=houseClass(reportedPropertyClassification(o)??"");
-    return o.qualifier==="reported"&&kind!==null&&(requested==="either"||kind===requested);
-  };
+  const houseClass=(value:string)=>/^(?:single[- ]?family(?: (?:home|house|residence|detached|dwelling|property))?|detached single[- ]?family(?: (?:home|house|residence))?)$/i.test(value)?"single":
+    /^(?:(?:multi|multiple)[- ]?family(?: (?:home|house|residence|dwelling|property|building))?|duplex|triplex|fourplex|two[- ]family(?: (?:home|house|residence|dwelling))?)$/i.test(value)?"multi":
+    /^(?:condo(?:minium)?|townhouse|townhome|apartment|vacant (?:land|lot)|land only|manufactured home|mobile home)$/i.test(value)?"other":null;
+  const specific=(p:typeof input)=>types(p).flatMap(o=>{
+    const value=reportedPropertyClassification(o)??"";
+    const kind=houseClass(value);
+    return kind?[{o,kind}]:[];
+  });
+  const current=specific(input);
   if(!current.length)return [];
-  // Generic houses include both single- and multi-family. Explicit type
-  // requests retain their narrower meaning; classification never changes dwelling scope.
-  return criteria.filter(c=>c.field==="qualitative"&&houseCriterionClass(c.userText)!==null&&houseCriterionClass(c.userText)===houseCriterionClass(c.target)&&
-    current.every(o=>supports(o,houseCriterionClass(c.target)!))&&
-    !related.some(p=>types(p).some(o=>!supports(o,houseCriterionClass(c.target)!)))&&
-    !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
-    .flatMap(c=>current.map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",
+  const all=[...current,...related.flatMap(specific)];
+  const conflicting=new Set(all.map(x=>x.kind)).size>1||all.some(x=>x.o.qualifier==="conflicting");
+  // An exact reported classification establishes or refutes the objective
+  // requirement. Broad/unknown types and amenity prose establish neither.
+  return criteria.filter(c=>c.field==="qualitative"&&houseCriterionClass(c.target)!==null&&
+    (houseCriterionClass(c.userText)===houseCriterionClass(c.target)||/^(?:property|home) type$/i.test(c.userText.trim())))
+    .flatMap(c=>current.map(({o,kind})=>({
+      key:criterionAssessmentKey(c),label:o.label,value:kind!=="other"&&(houseCriterionClass(c.target)==="either"||kind===houseCriterionClass(c.target)),
+      qualifier:conflicting?"conflicting":"reported",
       sourceText:"Derived from reported property classification: "+o.label+" = "+String(o.value),
       sameRecordStructured:true,derivedFromObservationId:o.observationId,
       source:{provider:o.source.publisher,recordId:o.source.recordId,observedAt:o.source.observedAt,url:o.source.url}})));
+}
+// A precise city/state requirement uses the same source-reported structured
+// locality shown on the property card. Never use search geography, radius,
+// neighborhood, school district or a substring match to establish locality.
+function objectiveAddressReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][],locationConflict:boolean):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const norm=(v:string)=>v.trim().toLowerCase().replace(/\s+/g," ");
+  type Locality={city?:string;state:string};
+  const ownState=stateCode(input.state);
+  if(!ownState||!input.city.trim())return [];
+  function parse(value:string,defaultState=ownState!):Locality|null {
+    const text=value.trim().replace(/^(?:property\s+)?(?:address\s+)?(?:is\s+)?(?:located\s+)?in\s+/i,"")
+      .replace(/^(?:city|location|state)\s*[:=]\s*/i,"").trim();
+    const parts=text.split(",").map(p=>p.trim());
+    if(parts.length===2){
+      const state=stateCode(parts[1]);
+      // Explicit city/state pairs must resolve to a real place or the exact
+      // attributed listing locality; avoid interpreting arbitrary prose.
+      if(state&&parts[0]&&(geographicPlace(parts[0],state)||norm(parts[0])===norm(input.city)))return {city:norm(parts[0]),state};
+      return null;
+    }
+    if(parts.length!==1)return null;
+    const state=stateCode(text);
+    if(state&&(/^[a-z]{2}$/i.test(text)||norm(text)!==norm(input.city)))return {state};
+    if(norm(text)===norm(input.city)||geographicPlace(text,defaultState))return {city:norm(text),state:defaultState};
+    return null;
+  }
+  const ownCity=norm(input.city);
+  const members=[input,...related];
+  const localityConflict=locationConflict||members.some(p=>norm(p.city)!==ownCity||stateCode(p.state)!==ownState)||
+    members.some(p=>(p.dossier?.claims??[]).some(o=>{
+      if(!sameAssessmentRecord(o.source,p.source)||!["reported","conflicting"].includes(o.qualifier)||o.assessment)return false;
+      const label=o.label.trim().toLowerCase();
+      if(label!=="city"&&label!=="state")return false;
+      if(o.qualifier==="conflicting"||typeof o.value!=="string")return true;
+      return label==="city"?norm(o.value)!==ownCity:stateCode(o.value)!==ownState;
+    }));
+  return criteria.flatMap(c=>{
+    if(c.field!=="qualitative"||propertyRadius(c))return [];
+    const target=parse(c.target), requested=parse(c.userText,target?.state??ownState);
+    if(!target||(!requested&&!/^(?:city|state|location|property location|property address)$/i.test(c.userText.trim()))||
+      requested&&(requested.state!==target.state||requested.city!==target.city))return [];
+    const met=target.state===ownState&&(!target.city||target.city===ownCity);
+    return [{key:criterionAssessmentKey(c),label:"Listing address locality",value:met,
+      qualifier:localityConflict?"conflicting":"reported",sameRecordStructured:true,
+      sourceText:"Listing-reported city and state: "+input.city+", "+input.state+". Address not independently verified.",
+      source:{provider:input.source.publisher,recordId:input.source.recordId,observedAt:input.source.observedAt,url:input.source.url}}];
+  });
 }
 // Exact source-reported geographic classifications only. A city/state address,
 // user-selected search area or proximity preference never proves a broader region.
@@ -378,7 +430,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:re
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: [...propertyRadiusReports(input,criteria,related,locationConflict,estimates), ...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...propertyRadiusReports(input,criteria,related,locationConflict,estimates), ...objectiveTypeReports(input,criteria,related), ...objectiveAddressReports(input,criteria,related,locationConflict), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       const evidenceText=assessmentEvidenceText(c,input.dossier?.claims??[]);
       if(!evidenceText)return [];
@@ -702,7 +754,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
     return {...result, partialEvidence, dwelling, listingTotals, opportunity: opportunities.get(key)!,
       askingPrice:asks.get(key)!, 
       ...(guard?.reasons.length?{reconciliationGuard:guard}:{}),
-      livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : sameRecordNumeric(property,"squareFeet") ?? null};
+      livingArea:disputedArea || dwelling.scope==="proposed-or-land-only" ? null : Object.hasOwn(listingTotals,"squareFeet")?(listingTotals.squareFeet??null):(primary.squareFeet??null)};
   });
   projectedResults.sort((a,b)=>compareCandidates(a,b,"best-match"));
   const audit = summarizeDiscovery(data.properties,data.discoveryAudit);
