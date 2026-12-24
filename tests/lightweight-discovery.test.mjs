@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.114");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.115");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -717,7 +717,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.114 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.115 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -1015,5 +1015,64 @@ test("live-shaped descriptions without quotes trigger one saved-observation revi
   const debug=await call("get_home_input_debug",{sessionId:s.workspace.sessionId,expectedRevision:2});
   assert.equal(debug.structuredContent.archive.length,2);
   assert.equal(debug.structuredContent.archive[0].arguments.listings[0].facts[2].value,description);
+ }finally{await client.close();await server.close();}
+});
+
+test("explicit sale badge refines Active and attributed remarks supply missing room counts",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"badge-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const facts=[{label:"Status",value:"Active"},{label:"Listing badge",value:"For sale"},
+   {label:"Listing remarks",value:"A three-story home offering 3 bedrooms, 3.5 bathrooms, and a deck."}];
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{chatgptResponse:unavailableDebug,
+   criteria:[criteria[0],{...criteria[0],id:"baths",field:"bathrooms",target:"3 bathrooms",userText:"3 bathrooms"}],
+   transactionIntent:"buy",reviewedAt:time,listings:[{...listing,facts}]}});
+  assert.ok(!r.isError,JSON.stringify(r.content).slice(0,400));
+  assert.equal(r.structuredContent.decisionView.counts.recommended,1);
+  const claims=fs=>normalizeLightweightBatch({listings:[{...listing,facts:fs}]}).properties[0].dossier.claims;
+  assert.equal(claims(facts).find(c=>c.key==="listingBathrooms").value,3.5);
+  for(const remark of [{...facts[2],qualifier:"historical"},{...facts[2],value:"Duplex "+facts[2].value}]){
+   assert.equal(claims([remark]).length,1);
+  }
+  assert.equal(claims([facts[2],{label:"Beds",value:2}]).filter(c=>c.key==="listingBedrooms").length,1);
+ }finally{await client.close();await server.close();}
+});
+
+test("room totals survive later layout details and unrelated landscaping potential",async()=>{
+ const remarks="Offering 2,971 square feet of living space, this 3 bedroom, 3 bathroom residence features a flexible layout. A downstairs bedroom and full bathroom plus a loft that could be an additional bedroom. Yard with potential for landscaping.";
+ const records=value=>({...listing,facts:[{label:"Status",value:"Active"},{label:"Listing remarks",value}]});
+ const rooms=value=>normalizeLightweightBatch({listings:[records(value)]}).properties[0].dossier.claims.filter(c=>c.category==="physical").map(c=>c.value);
+ for(const value of [remarks,"This 3-bed, 3-bath house has a patio.","Home with 3 beds and 3 baths.","Home features 3 BR / 3 BA."])assert.deepEqual(rooms(value),[3,3]);
+ for(const value of [remarks+" Also includes an ADU.",remarks+" Actual total: 2 bedrooms.","Proposed home with 3 beds and 3 baths.","Previously marketed with 3 beds and 3 baths."])assert.deepEqual(rooms(value),[]);
+ const server=createHomeLensServer(),client=new Client({name:"remarks-test",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const r=await client.callTool({name:"submit_discovered_homes",arguments:{chatgptResponse:unavailableDebug,
+   criteria:[criteria[0],{...criteria[0],id:"baths",field:"bathrooms",target:"3 bathrooms",userText:"3 bathrooms"}],
+   transactionIntent:"buy",reviewedAt:time,listings:[records(remarks)]}});
+  assert.ok(!r.isError);
+  assert.deepEqual(r.structuredContent.propertyResults[0].decision.criteria.map(c=>c.status),["verified","verified"]);
+  assert.equal(r.structuredContent.decisionView.counts.recommended,0);
+ }finally{await client.close();await server.close();}
+});
+
+test("widget preparation asks the host once for unresolved room totals only",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"room-review",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r.content).slice(0,400));return r.structuredContent};
+  const facts=[{label:"Beds",value:3},{label:"Listing status",value:"For sale"},{label:"Listing remarks",value:"The home has three bedrooms and three bathrooms."}];
+  const args={presentation:"widget-preparation",chatgptResponse:unavailableDebug,criteria:[criteria[0],{...criteria[0],id:"baths",field:"bathrooms",target:"3 bathrooms",userText:"3 bathrooms"}],transactionIntent:"buy",reviewedAt:time};
+  const start=await call("submit_discovered_homes",{...args,listings:[{...listing,facts}]});
+  const task=start.roomReview[0];
+  assert.deepEqual(task.fields,["bathrooms"]);
+  const next=await call("refine_home_workspace",{presentation:"widget-preparation",sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision,operations:[{type:"attach-property-research",propertyId:task.propertyId,source:task.source,facts:[{label:"Bathrooms",value:3,sourceText:"three bathrooms"}]}]});
+  assert.equal(next.roomReview,undefined);
+  assert.equal(next.recommended,1);
+  const clear=await call("submit_discovered_homes",{...args,listings:[{...listing,facts:[...facts,{label:"Baths",value:3}]}]});
+  assert.equal(clear.roomReview,undefined);
  }finally{await client.close();await server.close();}
 });

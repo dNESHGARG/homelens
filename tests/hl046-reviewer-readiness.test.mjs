@@ -201,7 +201,7 @@ test("HL-051 lightweight state read supports a revision-checked multi-criterion 
   assert.deepEqual(Object.keys(data).sort(),["kind","workspace","runtimeReceipt","transactionIntent","criteria","propertyEntries","sourceRecords","canonicalRecommendationCount","preferenceSummary"].sort());
   assert.equal(data.workspace.sessionId,sessionId);
   assert.equal(data.workspace.revision,initial.workspace.revision);
-  assert.equal(data.runtimeReceipt.version,"0.2.114");
+  assert.equal(data.runtimeReceipt.version,"0.2.115");
   assert.deepEqual(data.criteria,full.structuredContent.criteria);
   assert.deepEqual(data.preferenceSummary,full.structuredContent.textPresentation.preferenceSummary);
   assert.equal(data.propertyEntries,7);

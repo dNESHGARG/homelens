@@ -1026,3 +1026,11 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .consumer-section .consumer-section-description{font-size:13px;line-height:1.45}
 @media(max-width:480px){.consumer-section .consumer-section-title{font-size:18px}}
 @media(forced-colors:active){.consumer-section .consumer-section-title{color:CanvasText!important}}
+
+/* Keep the card compact. Details & sources retains the complete saved claim. */
+.card-feature-section:not(.research-preview) .consumer-highlight-list .property-highlights {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
