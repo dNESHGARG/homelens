@@ -82,6 +82,17 @@ export function workspaceStateReceipt(result:WorkspaceResult){
       canonicalRecommendationCount,preferenceSummary:s.textPresentation.preferenceSummary}};
 }
 
+/** Criteria-only writes need a commit receipt, not a repeated inventory or report. */
+export function workspaceMutationReceipt(result:WorkspaceResult,previousRevision:number){
+  const state=workspaceStateReceipt(result);
+  const s=state.structuredContent;
+  return {content:[{type:"text" as const,text:"Saved HomeLens workspace "+s.workspace.sessionId+
+    " · revision "+previousRevision+" → "+s.workspace.revision+" · "+s.propertyEntries+
+    " saved property entries · "+s.canonicalRecommendationCount+" eligible. Refresh saved results. No new property discovery."}],
+    structuredContent:{...s,kind:"home-workspace-mutation-receipt" as const,saved:true,previousRevision,
+      radiusScreenings:result.structuredContent.textPresentation.radiusScreenings}};
+}
+
 export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, includeLatestDebug=false, initialSearch=false, presentation:"widget-preparation"|"compact"|"consumer"|"full"="full", reviewInitial=false) {
   const s=result.structuredContent;
   // Bounded one-time host review of already captured observations. No network

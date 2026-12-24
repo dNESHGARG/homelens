@@ -561,3 +561,22 @@ bytes (7 records); 2,044 vs 3,670,533 bytes (100 records). These are synthetic
 fixtures and serialized response sizes, not measured model tokens or network
 latency. 416/416 tests, typecheck and widget build passed. Candidate 0.2.112;
 live custom-connector retest remains required.
+
+### HL-052 — compact mutation acknowledgement and saved evidence gaps (issue #106)
+Owner's 0.2.112 widget refresh showed the $1.7M cap and all six saved homes,
+with the $1.75M listing failing the updated requirement, despite the host not
+receiving a mutation acknowledgement. Criteria-only compact writes now return
+the revision transition, exact criteria and canonical counts, not inventory
+or a comparison report. Lost acknowledgements require read-back before retry.
+No causal claim about host transport. Existing widget and full reads unchanged.
+An explicit source-reported full-bath count supports a justified lower-bound
+comparison only; do not infer an exact total or main-residence allocation.
+Map viewing remains read-only. Explicit check_saved_home_distances reuses
+bounded exact-address geocodes and commits attributed estimates separately
+from listing evidence, re-evaluating existing radius criteria. No new listing
+discovery, no criterion changes, no promotion of unmatched addresses or
+city-center pins. User can check distances directly from Explore further.
+Validation: 419/419 offline tests, TypeScript and widget build passed. Six-record
+compact receipt 1,951 serialized bytes; lost-ack read-back, stale revision
+rejection, full-bath lower bound/scope and cached exact-address checks covered.
+0.2.113 candidate; no new hosted discovery or workspace mutation in validation.
