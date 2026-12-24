@@ -1,6 +1,6 @@
 # HomeLens — reviewer handoff
 
-**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.109**
+**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.110 (cleanup; hosted 0.2.109 verified)**
 
 ## Product synopsis
 
@@ -72,6 +72,11 @@ relative to the identified reference point, not a driving or commute guarantee.
    $1.75M with 3+ bedrooms and bathrooms, preferring front and rear gardens.
 3. Inspect the widget, evidence, listing links and overview map. Add an explicitly
    selected provider's returned homes to the same HomeLens workspace.
+   Use the Redfin or Zillow app separately in the same conversation, where permitted:
+   ask it to find listings matching the existing criteria. Then explicitly select
+   HomeLens and ask it to add permitted source-attributed results already returned,
+   preserve the workspace, and evaluate using current requirements. HomeLens must
+   not invoke the connected provider or invent inaccessible data.
 4. Add school and accessibility preferences, then require a 15-mile straight-line
    radius from San Francisco. Ask HomeLens to update the existing workspace
    without a fresh search. Inspect partial evidence, eligibility and revision.
@@ -100,9 +105,8 @@ results remain discussable without another action.
 - [ ] Send reviewer connection instructions and demo limitations privately after
   successful verification. Public listing submission is a separate decision.
 
-Do not publish or deploy merely because local tests passed. The current hosted
-version, actual reviewer permissions, and production Redis configuration are not
-established by this candidate.
+Do not publish or deploy merely because local tests passed. Hosted 0.2.109 runtime and release commit are verified. Independent reviewer access,
+cleanup deployment and final workspace re-evaluation remain open.
 
 ## Known limitations and improvement roadmap
 
@@ -118,8 +122,9 @@ established by this candidate.
 The current 100-source-identity limit is disclosed in the widget and receipt.
 Eligible homes meet mandatory requirements; preference-complete homes additionally
 support every active preference. Candidates needing mandatory verification are
-not recommendations. Owner screenshots confirmed Redis mode on 0.2.107;
-restart recovery and this candidate’s hosted appearance remain unverified.
+not recommendations. Owner screenshots confirmed a same-version 0.2.108 restart preserved the session,
+revision 11, 100 saved entries and 88 eligible entries. Hosted 0.2.109 runtime verified;
+we have not compared every individual evidence field or verified the cleanup deployment.
 
 No claim of comprehensive inventory, current availability, confirmed school
 assignment, accessibility certification, production privacy/security or public

@@ -25,7 +25,7 @@ test("user can adjust requirements and buy or rent without hardwired source", ()
 });
 
 test("decision widgets derive criteria from tool results instead of fictional defaults", () => {
-  assert.match(src, /const defaults: Criterion\[\] = \[\]/);
+  assert.match(src, /let search: SearchState = \{ transaction: "buy", city: "", criteria: \[\] \}/);
   assert.match(src, /syncDecisionCriteria\(response\.criteria\)/);
   assert.match(src, /syncDecisionCriteria\(response\.criteria\.map\(item => item\.criterion\)\)/);
   assert.doesNotMatch(src, /Sunset water view|Bay sunset view|3–4/);
@@ -85,7 +85,7 @@ test("the widget loads an external stylesheet with a single canonical compact la
   assert.match(src,/Source records found & saved/);
 });
 test("evidence and fees use tested pure classifiers rather than repeated regexes in card UI",()=>{
-  assert.match(src,/import \{ groupReportedCosts, groupReportedPrices, sameResearchIdentity \}/);
+  assert.match(src,/import \{[^}]*\bgroupReportedCosts\b[^}]*\bgroupReportedPrices\b[^}]*\bsameResearchIdentity\b[^}]*\} from "\.\/property-evidence\.ts"/);
   assert.match(src,/groupReportedCosts\(claims\)/);
   assert.doesNotMatch(src,/hasPositiveFeatureReport\(/);
   assert.match(src,/sameResearchIdentity\(/);

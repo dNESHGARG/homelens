@@ -10,7 +10,7 @@ test("live app has no obsolete preview registration, handler, or dead CTA",()=>{
   const server=read("apps/mcp-server/src/server.ts");
   assert.match(html,/id="city"[^>]+placeholder="Enter a city or region"/);
   assert.doesNotMatch(html,/id="city"[^>]*\bvalue="/);
-  assert.match(ui,/const defaults: Criterion\[\] = \[\]/);
+  assert.match(ui,/let search: SearchState = \{ transaction: "buy", city: "", criteria: \[\] \}/);
   assert.doesNotMatch(server,/preview_home_search|buildSearchPreview|previewInputSchema|provider-not-connected/);
   assert.doesNotMatch(ui,/preview_home_search/);
   assert.doesNotMatch(html,/id="submit"|No live source|No properties loaded/);
