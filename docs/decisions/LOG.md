@@ -600,3 +600,13 @@ session/revision, persistence, transaction intent and canonical counts from the
 same saved snapshot. Criteria-only edits use this tool when current state is
 uncertain; detailed evidence, property identities, widget and exports retain
 existing reads. No data deletion, new discovery, or changes to revision checks.
+
+### HL-052 — separate acknowledgement, minimum evidence and address estimates
+- Criteria-only compact mutation responses carry committed revision and state;
+  after an uncertain acknowledgement read current state before repeating writes.
+- A source's explicit full-bath count is a minimum bound, not the exact total;
+  never infer half baths, dwelling allocation or support from ambiguous text.
+- A map preview does not change eligibility. An explicitly requested radius
+  check may persist server-sourced exact-address estimates, with distinct
+  provenance and approximate straight-line semantics. Retain all listing
+  records and criteria. No implicit lookup during criteria edits.

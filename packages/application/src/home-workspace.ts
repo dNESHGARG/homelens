@@ -1,3 +1,4 @@
+import { mapPointValid,type AddressEstimate,type MapLocation } from "./map-results.ts";
 import { propertyRadius } from "./property-radius.ts";
 import { buildSchoolResearchPlan, applySchoolResearch, schoolResearchOperation, type SchoolResearchEntry } from "./nearby-schools.ts";
 import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
@@ -24,7 +25,7 @@ import { enrichesAskingCurrency, isAskingPrice, reportedPriceAmount, usAskingCur
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { discoveryPassesSchema } from "./discovery-receipt.ts";
-import { buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema, decisionCriterionSchema } from "./sourced-evidence.ts";
+import { sourceSchema, buildRankedSourcedProperties, sourcedRankingInputSchema, accumulatedRankingInputSchema, suppliedSourcePropertySchema, discoveryCandidateSchema, dossierClaimSchema, decisionCriterionSchema } from "./sourced-evidence.ts";
 import type { SourcedRankingInput } from "./sourced-evidence.ts";
 
 /**
@@ -37,6 +38,7 @@ type InvestigationAttempt = {
   outcome: "not-found" | "source-inaccessible"; checkedAt: string
 };
 type Workspace = {
+  addressEstimates?:Record<string,AddressEstimate>;
   favoritePropertyIds: string[];
   state: CanonicalWorkspaceState; originalCriteria: SourcedRankingInput["criteria"];
   revision: number; attempts: InvestigationAttempt[]; schoolResearch: SchoolResearchEntry[]; chatgptDebug:ChatGPTDebugArchive; inputArchive:InputArchive;
@@ -106,7 +108,7 @@ function output(id: string, workspace: Workspace) {
   }).map(e=>e.evidenceId);
   const identityResolution = resolvePropertyIdentity(input.properties,evidenceExtraction.entries);
   const reconciliation = reconcileEvidence(input,evidenceExtraction.entries,identityResolution);
-  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries);
+  const ranked = buildRankedSourcedProperties(input,reconciliation.guards,identityResolution,evidenceExtraction.entries,workspace.addressEstimates);
   const favorites=projectFavorites(workspace.favoritePropertyIds,ranked.structuredContent.propertyResults.map(decisionIdentity));
   const textPresentation=buildTextPresentation(ranked.structuredContent,workspace.discoveryLimitation);
   const schoolResearch=buildSchoolResearchPlan(textPresentation.properties,input,workspace.schoolResearch,workspace.revision);
@@ -315,6 +317,7 @@ function output(id: string, workspace: Workspace) {
       "turn descriptive reports into verified property facts." }],
     structuredContent: {
       ...ranked.structuredContent,
+      addressEstimates:workspace.addressEstimates??{},
       workspace: { sessionId: id, revision: workspace.revision, persistence: workspacePersistence(), phase: workspace.phase, discoveryLimitation: workspace.discoveryLimitation },
       decisionSummary,
       favorites,
@@ -503,7 +506,7 @@ export const refineWorkspaceInputSchema = z.object({
   sessionId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
-  presentation:z.enum(["favorite-receipt","widget","compact","widget-preparation"]).optional(),
+  presentation:z.enum(["favorite-receipt","widget","compact","widget-preparation"]).optional().describe("Use compact for conversational criteria-only edits: small saved mutation receipt, no repeated property inventory. Widget is for UI controls; widget-preparation for initial discovery review."),
   operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, purchasePriceRange, restoreOriginalCriteria, remove, setTransaction, attachClaim, assessSavedObservations, propertyResearchSchema, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
 }).strict();
 export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
@@ -516,6 +519,30 @@ function requireWorkspace(id: string) {
 export function getHomeWorkspace(raw: z.input<typeof getWorkspaceInputSchema>) {
   const data = getWorkspaceInputSchema.parse(raw);
   return requireWorkspace(data.sessionId).snapshot;
+}
+/** Internal server-only transition. Never accept caller-submitted geocodes as
+ * listing coordinates, and never mutate a workspace merely by viewing a map. */
+export function saveWorkspaceAddressEstimates(sessionId:string,expectedRevision:number,locations:readonly MapLocation[]){
+  const current=requireWorkspace(sessionId);
+  if(current.revision!==expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace.");
+  const estimates={...current.addressEstimates};
+  let added=0;
+  const s=current.snapshot.structuredContent;
+  for(const location of locations){
+    const estimate=location.point?.estimate;
+    if(location.status!=="located"||location.point?.kind!=="address-estimate"||!estimate||
+      !mapPointValid(estimate)||!sourceSchema.safeParse(estimate.source).success)continue;
+    const candidate=s.propertyResults.find(r=>decisionIdentity(r)===location.id);
+    const key=candidate?.canonicalProperty.representativeSourceId;
+    const p=s.properties.find(p=>sourceIdentity(p.source)===key);
+    if(!p||!key||p.address!==estimate.address||p.city!==estimate.city||p.state!==estimate.state||estimates[key])continue;
+    estimates[key]=clone(estimate);added++;
+  }
+  if(!added)return {result:current.snapshot,added};
+  const updated={...current,addressEstimates:estimates,revision:current.revision+1};
+  const snapshot=output(sessionId,updated);
+  sessions.replace(sessionId,expectedRevision,{...updated,snapshot});
+  return {result:snapshot,added};
 }
 export const getDiscoveryDebugInputSchema=getWorkspaceInputSchema.extend({expectedRevision:z.number().int().positive()}).strict();
 export function getHomeDiscoveryDebug(raw:z.input<typeof getDiscoveryDebugInputSchema>){
@@ -828,6 +855,6 @@ function reduceWorkspace(current: Workspace, operations: Exclude<z.infer<typeof 
     }
   }
   const valid = accumulatedRankingInputSchema.parse(next);
-  return { state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
+  return { addressEstimates:current.addressEstimates, state: normalizeWorkspace(valid, rawEvidence), originalCriteria: current.originalCriteria,
     revision: current.revision + 1, favoritePropertyIds: [...current.favoritePropertyIds], attempts, schoolResearch:current.schoolResearch, phase, discoveryLimitation,chatgptDebug:current.chatgptDebug,inputArchive:current.inputArchive };
 }

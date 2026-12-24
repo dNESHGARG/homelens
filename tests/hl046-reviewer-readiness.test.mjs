@@ -201,7 +201,7 @@ test("HL-051 lightweight state read supports a revision-checked multi-criterion 
   assert.deepEqual(Object.keys(data).sort(),["kind","workspace","runtimeReceipt","transactionIntent","criteria","propertyEntries","sourceRecords","canonicalRecommendationCount","preferenceSummary"].sort());
   assert.equal(data.workspace.sessionId,sessionId);
   assert.equal(data.workspace.revision,initial.workspace.revision);
-  assert.equal(data.runtimeReceipt.version,"0.2.112");
+  assert.equal(data.runtimeReceipt.version,"0.2.113");
   assert.deepEqual(data.criteria,full.structuredContent.criteria);
   assert.deepEqual(data.preferenceSummary,full.structuredContent.textPresentation.preferenceSummary);
   assert.equal(data.propertyEntries,7);
@@ -231,5 +231,94 @@ test("HL-051 lightweight state read supports a revision-checked multi-criterion 
   assert.equal(missing.structuredContent.saved,false);
   const tool=(await client.listTools()).tools.find(t=>t.name==="get_home_workspace_state");
   assert.deepEqual(tool.annotations,{readOnlyHint:true,destructiveHint:false,openWorldHint:false});
+ }finally{await client.close();await server.close();}
+});
+
+test("HL-052: compact criteria mutation receipt and read-back preserve six saved records",async t=>{
+ const server=createHomeLensServer(),client=new Client({name:"mutation-fixture",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r).slice(0,1200));return r;};
+  const price={id:"price",field:"askingPrice",comparison:"at-most",threshold:1750000,importance:"must",userText:"At most $1,750,000",target:"1750000"};
+  const listings=Array.from({length:6},(_,i)=>make(i,"Mutation fixture"));
+  listings[0].facts.find(f=>f.label==="Asking price").value=1750000;
+  const initial=(await call("submit_discovered_homes",{criteria:[must,price,radius,school,access],reviewedAt:time,listings})).structuredContent;
+  const sessionId=initial.workspace.sessionId;
+  const args={sessionId,expectedRevision:1,presentation:"compact",operations:[{type:"set-numeric-threshold",criterionId:"price",threshold:1700000,userText:"At most $1,700,000",target:"1700000"}]};
+  const receipt=await call("refine_home_workspace",args);
+  assert.equal(receipt.structuredContent.kind,"home-workspace-mutation-receipt");
+  assert.equal(receipt.structuredContent.saved,true);
+  assert.equal(receipt.structuredContent.previousRevision,1);
+  assert.equal(receipt.structuredContent.workspace.revision,2);
+  assert.equal(receipt.structuredContent.propertyEntries,6);
+  assert.ok(!receipt.structuredContent.properties&&!receipt.structuredContent.propertyIndex);
+  const bytes=Buffer.byteLength(JSON.stringify(receipt));t.diagnostic("Mutation receipt: "+bytes+" bytes");assert.ok(bytes<5000);
+  // Simulate a lost acknowledgement: read current state, not a duplicate write.
+  const state=(await call("get_home_workspace_state",{sessionId})).structuredContent;
+  assert.equal(state.workspace.revision,2);assert.equal(state.criteria.find(c=>c.id==="price").threshold,1700000);
+  assert.deepEqual(state.criteria.filter(c=>c.id!=="price"),initial.criteria.filter(c=>c.id!=="price"));
+  const full=(await call("get_home_workspace",{sessionId})).structuredContent;
+  assert.deepEqual(full.properties,initial.properties);assert.equal(status(full,0,"price"),"contradicted");
+  assert.equal((await client.callTool({name:"refine_home_workspace",arguments:args})).structuredContent.code,"STALE_WORKSPACE_REVISION");
+ }finally{await client.close();await server.close();}
+});
+
+test("HL-052: explicit full-bath counts support only justified thresholds, without inventing totals",async()=>{
+ const {normalizeLightweightBatch}=await import("../packages/application/src/lightweight-discovery.ts");
+ const listing=(i,facts)=>({...make(i,"Bath fixture"),facts:[{label:"Listing status",value:"For sale"},...facts]});
+ const properties=normalizeLightweightBatch({listings:[
+  listing(0,[{label:"Bathrooms",value:"3 full"},{label:"Property type",value:"Single Family Home"}]),
+  listing(1,[{label:"Full bathrooms",value:3},{label:"Property type",value:"Single Family Home"}]),
+  listing(2,[{label:"Bathrooms",value:"3 full"},{label:"Property type",value:"Duplex"}]),
+  listing(3,[{label:"Bathrooms",value:"3 full",qualifier:"historical"}]),
+  listing(4,[{label:"Full bathrooms",value:3},{label:"Full bathrooms",value:2}]),
+  listing(5,[{label:"Bathrooms",value:"3 full or partial"}]),
+  listing(6,[{label:"Bathrooms",value:"3 full"},{label:"Property type",value:"Single Family Home"},{label:"Description",value:"Separate guest house"}])
+ ]}).properties;
+ const bath={id:"bath",field:"bathrooms",comparison:"at-least",threshold:3,importance:"must",userText:"3+ bathrooms",target:"3"};
+ const inspect=c=>buildRankedSourcedProperties({properties,criteria:[c],reviewedAt:time}).structuredContent;
+ const s=inspect(bath);
+ for(const i of [0,1,2,6])assert.equal(status(s,i,"bath"),"verified",String(i));
+ for(const i of [3,4,5])assert.notEqual(status(s,i,"bath"),"verified",String(i));
+ assert.equal(s.results.find(r=>r.source.recordId==="fixture-0").decision.criteria[0].actual,undefined);
+ assert.equal(inspect({...bath,threshold:4}).results.find(r=>r.source.recordId==="fixture-0").decision.criteria[0].status,"unknown");
+ assert.equal(status(inspect({...bath,comparison:"at-most"}),0,"bath"),"unknown");
+ assert.equal(status(inspect({...bath,comparison:"at-most",threshold:2}),0,"bath"),"contradicted");
+ const main=inspect({...bath,dwellingScope:"main-residence"});
+ assert.equal(status(main,0,"bath"),"verified");assert.equal(status(main,2,"bath"),"unknown");assert.equal(status(main,6,"bath"),"unknown");
+});
+
+test("HL-052: explicit radius check reuses exact map geocodes, persists estimates separately and preserves criteria",async()=>{
+ const {createMapLocator}=await import("../apps/mcp-server/src/map-locator.ts");
+ let calls=0;
+ const listings=Array.from({length:6},(_,i)=>({...make(i,"Radius fixture"),coordinates:undefined}));
+ const maps=createMapLocator([{id:"fixture",async geocode(q){calls++;const i=listings.findIndex(p=>p.address===q.streetAddress);
+  if(i===5)return null;
+  return {...(i<3?near:far),match:"exact",source:{publisher:"Synthetic geocoder",recordId:"geo-"+i,url:"https://example.org/geo/"+i,observedAt:time}};
+ }}]);
+ const server=createHomeLensServer(undefined,maps),client=new Client({name:"radius-fixture",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r).slice(0,1200));return r.structuredContent;};
+  const initial=await call("submit_discovered_homes",{criteria:[must,radius],reviewedAt:time,listings});
+  const sessionId=initial.workspace.sessionId, args={sessionId,expectedRevision:1};
+  await call("locate_saved_homes",{...args,propertyIds:initial.propertyResults.map(p=>p.canonicalProperty.id)});
+  assert.equal(calls,6);
+  const read=await call("get_home_workspace",{sessionId});
+  assert.equal(read.workspace.revision,1);assert.equal(read.textPresentation.radiusScreenings[0].unknown,6);
+  const receipt=await call("check_saved_home_distances",args);
+  assert.equal(receipt.workspace.revision,2);assert.equal(receipt.addressEstimatesSaved,5);assert.equal(calls,6);
+  const full=await call("get_home_workspace",{sessionId});
+  assert.deepEqual(full.properties,initial.properties);assert.deepEqual(full.criteria,initial.criteria);
+  assert.equal(full.textPresentation.radiusScreenings[0].within,3);
+  assert.equal(full.textPresentation.radiusScreenings[0].outside,2);
+  assert.equal(full.textPresentation.radiusScreenings[0].unknown,1);
+  assert.match(full.results.find(r=>r.source.recordId==="fixture-0").decision.criteria.find(c=>c.criterion.id==="radius").explanation,/exact-address estimate/);
+  assert.equal(Object.keys(full.addressEstimates).length,5);
+  const again=await call("check_saved_home_distances",{sessionId,expectedRevision:2});
+  assert.equal(again.workspace.revision,2);assert.equal(again.addressEstimatesSaved,0);
+  assert.equal((await client.callTool({name:"check_saved_home_distances",arguments:args})).structuredContent.code,"STALE_WORKSPACE_REVISION");
+  const after=await call("refine_home_workspace",{sessionId,expectedRevision:2,operations:[{type:"set-numeric-threshold",criterionId:"beds",threshold:4,userText:"4+ bedrooms",target:"4"}]});
+  assert.deepEqual(after.addressEstimates,full.addressEstimates);assert.deepEqual(after.textPresentation.radiusScreenings,full.textPresentation.radiusScreenings);
  }finally{await client.close();await server.close();}
 });

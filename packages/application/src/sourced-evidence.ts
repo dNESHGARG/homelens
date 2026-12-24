@@ -1,9 +1,10 @@
+import type {AddressEstimate} from "./map-results.ts";
 import { propertyRadius } from "./property-radius.ts";
 import { geographicPlace, regionReferenceUrl, propertyDistanceToPlace } from "../../data/src/place-reference.ts";
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord, assessmentEvidenceText } from "./qualitative-assessment.ts";
-import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathroom-counts.ts";
+import { bathroomBreakdown, bathroomCountKey, bathroomCountValue, listingBathLayout } from "./bathroom-counts.ts";
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
@@ -216,6 +217,26 @@ function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:rea
   for(const [field,total,key] of entries){
     const headline=claims.filter(c=>claimSemantic(c)===key&&(c.qualifier==="reported"||c.qualifier==="conflicting"));
     const extracted=raw.filter(o=>o.key===key&&o.scope==="listing-headline"&&same(o.source));
+    if(field==="bathrooms"&&!total.evidence.length&&!extracted.length&&!related.length&&input.bathrooms===undefined&&
+      !claims.some(c=>claimSemantic(c)==="bathrooms"&&c.qualifier!=="historical")){
+      // An explicit full-bath count is a lower bound, not a total. Interpret
+      // old retained "Bathrooms: 3 full" rows without rewriting original facts.
+      const full=(c:typeof claims[number])=>bathroomCountKey(c)==="fullBathrooms"?bathroomCountValue(c.value):
+        claimSemantic(c)==="listingBathrooms"&&typeof c.value==="string"&&(!c.units||/^(count|baths|bathrooms)$/i.test(c.units))?
+          bathroomCountValue(/^(\d+)\s+full(?:\s+(?:baths?|bathrooms?))?$/i.exec(c.value.trim())?.[1]):undefined;
+      const candidates=claims.filter(c=>c.qualifier!=="historical"&&(bathroomCountKey(c)==="fullBathrooms"||full(c)!==undefined));
+      const counts=[...new Set(candidates.map(full))];
+      const incompatible=claims.some(c=>c.qualifier!=="historical"&&
+        (c.qualifier==="conflicting"&&["fullBathrooms","halfBathrooms","partialBathrooms"].includes(bathroomCountKey(c)??"")||
+        /^(?:bathroom|bath)(?:layout|breakdown)$/i.test(c.label.replace(/\s/g,""))));
+      if(candidates.length&&counts.length===1&&counts[0]!==undefined&&candidates.every(c=>c.qualifier==="reported")&&
+        !incompatible&&headline.every(c=>full(c)!==undefined)&&sameRecordNumeric(input,"bathrooms")===undefined){
+        const source=candidates[0].source;
+        out[field]={status:"reported",lowerBound:counts[0],source:{provider:source.publisher,recordId:source.recordId,observedAt:source.observedAt},
+          mainResidenceFromHeadline:single,caveat:"Source reports "+counts[0]+" full bathrooms; total bathroom count is not established."};
+        continue;
+      }
+    }
     if(!total.evidence.length&&!headline.length&&!extracted.length)continue;
     const primary=sameRecordNumeric(input,field);
     const mainResidenceFromHeadline=single&&primary===undefined&&!total.evidence.length&&related.every(p=>sameRecordNumeric(p,field)===undefined);
@@ -322,29 +343,35 @@ function geographicReferenceReports(input:SourcedEvidenceInput["properties"][num
  * members can expose a conflicting threshold, never supply missing own evidence.
  * Map-only cached geocodes and city estimates are not ranking observations. */
 function propertyRadiusReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
-  related:readonly SourcedEvidenceInput["properties"][number][],locationConflict=false):NonNullable<PropertyRecord["reportedFeatures"]>{
-  const own=input.dossier?.coordinates;
-  if(!own||!sameAssessmentRecord(own.source,input.source))return [];
+  related:readonly SourcedEvidenceInput["properties"][number][],locationConflict=false,estimates:Readonly<Record<string,AddressEstimate>>={}):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const listing=(p:typeof input)=>p.dossier?.coordinates&&sameAssessmentRecord(p.dossier.coordinates.source,p.source)?p.dossier.coordinates:undefined;
+  const groupHasListing=[input,...related].some(p=>p.dossier?.coordinates);
+  const estimate=(p:typeof input)=>{
+    const e=estimates[sourceIdentity(p.source)];
+    return !groupHasListing&&e&&e.address===p.address&&e.city===p.city&&e.state===p.state?e:undefined;
+  };
+  if(!listing(input)&&!estimate(input))return [];
   return criteria.flatMap(c=>{
     const radius=propertyRadius(c);
     if(!radius)return [];
     return [input,...related].flatMap(p=>{
-      const point=p.dossier?.coordinates;
-      if(!point||!sameAssessmentRecord(point.source,p.source))return [];
+      const geocoded=estimate(p);
+      const point=listing(p)??geocoded;
+      if(!point)return [];
       const distance=propertyDistanceToPlace(point,radius.anchor);
       if(!distance)return [];
       const actual=radius.unit==="km"?distance.miles*1.609344:distance.miles;
       const met=actual<=radius.distance;
       return [{key:criterionAssessmentKey(c),label:"Property radius",value:met,qualifier:locationConflict?"conflicting":"reported",
         sameRecordStructured:true,derivation:"property-radius" as const,
-        sourceText:"Approx. "+actual.toFixed(2)+" "+radius.unit+" from saved listing coordinates to "+distance.anchor+
+        sourceText:"Approx. "+actual.toFixed(2)+" "+radius.unit+(geocoded?" from saved exact-address estimate to ":" from saved listing coordinates to ")+distance.anchor+
           " ("+distance.reference+"); "+(met?"within":"outside")+" "+radius.distance+" "+radius.unit+" straight-line radius.",
         source:{provider:point.source.publisher,recordId:point.source.recordId,observedAt:point.source.observedAt,url:point.source.url}}];
     });
   });
 }
 function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:readonly PropertyCriterion[]=[],
-  related:readonly SourcedEvidenceInput["properties"][number][]=[] ,locationConflict=false): PropertyRecord {
+  related:readonly SourcedEvidenceInput["properties"][number][]=[] ,locationConflict=false,estimates:Readonly<Record<string,AddressEstimate>>={}): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
   const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
@@ -353,7 +380,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:re
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: [...propertyRadiusReports(input,criteria,related,locationConflict), ...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...propertyRadiusReports(input,criteria,related,locationConflict,estimates), ...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       const evidenceText=assessmentEvidenceText(c,input.dossier?.claims??[]);
       if(!evidenceText)return [];
@@ -582,7 +609,7 @@ export const accumulatedRankingInputSchema = sourcedRankingInputSchema.safeExten
 ]).size <= MAX_WORKSPACE_CANDIDATES, "Workspace discovery capacity exceeded");
 
 /** Repeatable recomputation from unchanged observations when priorities/weights change. */
-export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>, extraction:readonly ExtractionResult[] = []) {
+export function buildRankedSourcedProperties(input: SourcedRankingInput, suppliedGuards?:Readonly<Record<string,ReconciliationGuard>>, suppliedIdentity?:ReturnType<typeof resolvePropertyIdentity>, extraction:readonly ExtractionResult[] = [], estimates:Readonly<Record<string,AddressEstimate>>={}) {
   const data = accumulatedRankingInputSchema.parse(input);
   // Generic property discovery starts in Buy. An explicit Rent/Both choice
   // is honored; the view selection must not delete or overwrite inventory.
@@ -615,7 +642,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   const decisions = data.properties.map(item => {
     const group=identity.groups.find(g=>g.sourceRecordIds.includes(sourceIdentity(item.source)));
     const related=data.properties.filter(p=>p!==item&&group?.sourceRecordIds.includes(sourceIdentity(p.source)));
-    const record = toRecord(item,criteria,related,group?.diagnostics.includes("cross-source-location-conflict")??false);
+    const record = toRecord(item,criteria,related,group?.diagnostics.includes("cross-source-location-conflict")??false,estimates);
     const scope=dwellingContext(item.dossier?.claims ?? []);
     if(scope.scope==="proposed-or-land-only"){
       // Proposed specifications must not establish current physical attributes.

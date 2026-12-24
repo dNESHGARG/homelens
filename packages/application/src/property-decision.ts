@@ -76,7 +76,7 @@ function validCriterion(c: PropertyCriterion): void {
 }
 
 export type ScopedNumericEvidence = Partial<Record<"bedrooms"|"bathrooms"|"squareFeet", {
-  status:"reported"|"unknown"|"conflicting"; value?:number; source?:PropertyEvidence<number>["source"]; caveat:string; mainResidenceFromHeadline?:boolean; reportedHeadline?:number; bathroomLayout?:{full:number;half:number}
+  status:"reported"|"unknown"|"conflicting"; value?:number; lowerBound?:number; source?:PropertyEvidence<number>["source"]; caveat:string; mainResidenceFromHeadline?:boolean; reportedHeadline?:number; bathroomLayout?:{full:number;half:number}
 }>>;
 
 export function evaluatePropertyDecision(
@@ -114,6 +114,20 @@ export function evaluatePropertyDecision(
       (field==="bedrooms"||field==="bathrooms"||field==="squareFeet") && scoped[field] &&
       (criterion.dwellingScope!=="main-residence"||scoped[field]?.mainResidenceFromHeadline)){
       const total=scoped[field]!;
+      if(total.lowerBound!==undefined){
+        if(reconciledConflicts.includes(field)||reconciledConflicts.includes("listingBathrooms")||invalidFields.includes(field)){
+          details.push({criterion,status:"conflicting",explanation:"Conflicting bathroom observations",evidence:[]});
+        }else if(total.source&&(criterion.comparison==="at-least"&&total.lowerBound>=criterion.threshold||
+          criterion.comparison==="at-most"&&total.lowerBound>criterion.threshold)){
+          const observation=evidenceFor(field,criterion,{value:total.lowerBound,source:total.source});
+          observation.explanation=total.caveat;
+          evidence.push(observation);
+          details.push({criterion,status:observation.polarity==="supports"?"verified":"contradicted",
+            exactValueUnresolved:true,evidence:[observation],explanation:total.caveat});
+        }else details.push({criterion,status:"unknown",explanation:total.caveat,evidence:[],nextAction:"Confirm total bathroom count"});
+        continue;
+      }
+
       const combinedKey=field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea";
       const listingKey=field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea";
       if(total.status!=="reported"||reconciledConflicts.includes(combinedKey)||reconciledConflicts.includes(listingKey)||total.value===undefined||!validPropertyNumber(field,total.value)||!total.source){
