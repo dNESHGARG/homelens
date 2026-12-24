@@ -1089,8 +1089,8 @@ function renderRanking(): void {
     const seenPreview=new Set<string>();
     const previewText=(note:typeof researchFindings[number])=>{
       if(note.kind==="radius"){
-        const match=/^Approx\. ([\d.]+ (?:mi|km)) from saved listing coordinates to (.+?) \(/.exec(note.text);
-        if(match)return "Approx. "+match[1]+" to "+match[2]+" (straight-line)";
+        const match=/^Approx\. ([\d.]+ (?:mi|km)) from saved (?:listing coordinates|exact-address estimate) to (.+?) \(/.exec(note.text);
+        if(match)return "Approx. "+match[1]+" to "+match[2]+(note.text.includes("exact-address estimate")?" (address estimate, straight-line)":" (straight-line)");
       }
       return note.text.replace(/^Retained source-reported summary \(not a quotation\):\s*/i,"");
     };
@@ -1986,6 +1986,24 @@ function renderRanking(): void {
     refine.append(element("h3","consumer-section-title","Explore further"));
     const choices=element("div","context-choices");
     const feedback=element("p","helper");feedback.setAttribute("role","status");
+    if(ranking.textPresentation?.radiusScreenings?.some(r=>r.unknown>0)){
+      const button=element("button","","Check saved home distances");button.type="button";button.disabled=!connected;
+      button.addEventListener("click",async()=>{
+        const workspace=ranking?.workspace;if(!workspace||rankingBusy)return;
+        button.disabled=true;rankingBusy=true;
+        syncFavoriteControls();
+        feedback.textContent="Checking up to ten saved addresses; no new listings.";
+        try{
+          const response=await app.callServerTool({name:"check_saved_home_distances",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}},{timeout:30000});
+          if(response.isError)throw Error("Distance check unavailable");
+        }catch{feedback.textContent="Distance check not confirmed. Refreshing saved results before any retry.";}
+        finally{
+          rankingBusy=false;syncFavoriteControls();button.disabled=false;
+          if(ranking?.workspace?.sessionId===workspace.sessionId)await refreshSavedResults();
+        }
+      });
+      choices.append(button);
+    }
     for(const {label,request} of explorePrompts(ranking.criteria,transactionVisible,context?.geography)){
       const button=element("button","",label);button.type="button";button.disabled=!connected;
       button.addEventListener("click",async()=>{

@@ -37,12 +37,16 @@ export function createMapLocator(geocoders:readonly Geocoder[],dailyLimit=100,cl
       if(known===null)return {id,status:"conflicting"};
       if(known)return {id,status:"located",point:known};
       const p=representative;
+      const saved=snapshot.addressEstimates?.[sourceIdentity(p.source)];
+      if(saved&&saved.address===p.address&&saved.city===p.city&&saved.state===p.state&&mapPointValid(saved))
+        return {id,status:"located",point:{latitude:saved.latitude,longitude:saved.longitude,kind:"address-estimate",
+          publisher:saved.source.publisher,sourceUrl:saved.source.url,estimate:saved}};
       // Reuse previously validated address-geocoded school findings for this exact property.
       const reused=snapshot.schoolResearch.entries.filter(e=>e.propertyId===id&&e.origin==="server").flatMap(e=>e.schools.flatMap(s=>{
         if(s.distance.method!=="straight-line")return [];
         const q=s.distance.propertyPoint;
         if(q.kind!=="address-geocoded"||q.address!==p.address||q.city!==p.city||q.state!==p.state||!mapPointValid(q))return [];
-        return [{latitude:q.latitude,longitude:q.longitude,kind:"address-estimate" as const,publisher:q.source.publisher,sourceUrl:q.source.url}];
+        return [{latitude:q.latitude,longitude:q.longitude,kind:"address-estimate" as const,publisher:q.source.publisher,sourceUrl:q.source.url,estimate:{latitude:q.latitude,longitude:q.longitude,address:p.address,city:p.city,state:p.state,source:q.source}}];
       }));
       const previous=consistentPoints(reused);
       if(previous===null)return {id,status:"conflicting"};
@@ -58,7 +62,7 @@ export function createMapLocator(geocoders:readonly Geocoder[],dailyLimit=100,cl
           try{
             const point=await geocoder.geocode({streetAddress:p.address,address:[p.address,p.city,p.state].join(", "),city:p.city,state:p.state},now);
             if(point?.match==="exact"&&mapPointValid(point)&&sourceSchema.safeParse(point.source).success){
-              const result:MapPoint={latitude:point.latitude,longitude:point.longitude,kind:"address-estimate",publisher:point.source.publisher,sourceUrl:point.source.url};
+              const result:MapPoint={latitude:point.latitude,longitude:point.longitude,kind:"address-estimate",publisher:point.source.publisher,sourceUrl:point.source.url,estimate:{latitude:point.latitude,longitude:point.longitude,address:p.address,city:p.city,state:p.state,source:point.source}};
               return {id,status:"located",point:result};
             }
           }catch{failed=true;}
