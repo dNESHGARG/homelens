@@ -580,3 +580,21 @@ Validation: 419/419 offline tests, TypeScript and widget build passed. Six-recor
 compact receipt 1,951 serialized bytes; lost-ack read-back, stale revision
 rejection, full-bath lower bound/scope and cached exact-address checks covered.
 0.2.113 candidate; no new hosted discovery or workspace mutation in validation.
+
+### HL-053 — independent new-search context (issue #106)
+Owner observed a new East Bay 2-bed/2-bath search inherit the prior chat's
+$1.75M budget and garden preferences. New workspace creation already uses a
+fresh UUID and supplied criteria only; the MCP contracts previously encouraged
+ambiguous reuse of the active search. Clarify default, research, advanced and
+supplier routing and tool schema descriptions: new chats and standalone
+searches start fresh; only explicitly requested reuse may import another
+chat's criteria, inventory or ID. Current-search continuations remain additive.
+The server does not receive an authenticated chat identifier or raw user
+prompt; it cannot independently identify memory-derived criteria submitted
+by the host. Verify the host routing separately; do not claim enforced
+cross-chat authorization or memory isolation from instruction changes alone.
+Validation: 421/421 offline tests, TypeScript and widget build passed; regression
+uses two independent MCP clients, creates distinct sessions, verifies no inherited
+criteria, geography, inventory or favorites, edits second session and confirms
+first unchanged. Explicit selected-session read still works. Contract assertions
+cover all four search variants. Candidate 0.2.114; no live discovery or deployment.

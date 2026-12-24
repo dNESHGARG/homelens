@@ -13,7 +13,7 @@ Native discovery is the default and complete fallback. HomeLens does not require
 
 - Never invoke connected third-party property apps on behalf of HomeLens, including for enrichment, gaps, comprehensive research, fallback, or when the apps are installed or available. The user must independently select/invoke them. If asked to run a supplier, explain the user must invoke it directly.
 - Import relevant authorized source-attributed facts already returned in the conversation. Do not repeat their search, inspect private tool metadata, copy restricted content, or infer permission from installation. Imagery needs separate authorization.
-- Native discovery and user-invoked results may be combined in one cumulative workspace. Preserve every relevant transferable source record, listing URL, conflicts, timestamps and genuine limitations. Deduplicate compatible property cards, not evidence; retain previous criteria and favorites on append.
+- Native discovery and user-invoked results for the current search may be combined in one cumulative workspace. Never carry another chat’s criteria or listings into a new search unless the user explicitly requests reuse. Preserve every relevant transferable source record, listing URL, conflicts, timestamps and genuine limitations. Deduplicate compatible property cards, not evidence; retain previous criteria and favorites on append.
 - Record actual discoveryPasses only where known. Never invent provider calls, evidence, permissions or market coverage.
 
 | User action | HomeLens behavior |

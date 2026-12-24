@@ -201,7 +201,7 @@ test("HL-051 lightweight state read supports a revision-checked multi-criterion 
   assert.deepEqual(Object.keys(data).sort(),["kind","workspace","runtimeReceipt","transactionIntent","criteria","propertyEntries","sourceRecords","canonicalRecommendationCount","preferenceSummary"].sort());
   assert.equal(data.workspace.sessionId,sessionId);
   assert.equal(data.workspace.revision,initial.workspace.revision);
-  assert.equal(data.runtimeReceipt.version,"0.2.113");
+  assert.equal(data.runtimeReceipt.version,"0.2.114");
   assert.deepEqual(data.criteria,full.structuredContent.criteria);
   assert.deepEqual(data.preferenceSummary,full.structuredContent.textPresentation.preferenceSummary);
   assert.equal(data.propertyEntries,7);
@@ -321,4 +321,44 @@ test("HL-052: explicit radius check reuses exact map geocodes, persists estimate
   const after=await call("refine_home_workspace",{sessionId,expectedRevision:2,operations:[{type:"set-numeric-threshold",criterionId:"beds",threshold:4,userText:"4+ bedrooms",target:"4"}]});
   assert.deepEqual(after.addressEstimates,full.addressEstimates);assert.deepEqual(after.textPresentation.radiusScreenings,full.textPresentation.radiusScreenings);
  }finally{await client.close();await server.close();}
+});
+
+test("HL-053: separate chat submissions isolate criteria, geography, listings, favorites and revisions",async()=>{
+ const connect=async name=>{
+  const server=createHomeLensServer(),client=new Client({name,version:"1"});
+  const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+  return {server,client,call:async(name,args)=>{
+   const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r).slice(0,1000));return r.structuredContent;
+  }};
+ };
+ const a=await connect("synthetic-chat-one"), b=await connect("synthetic-chat-two");
+ try{
+  const price={id:"price",field:"askingPrice",comparison:"at-most",threshold:1750000,importance:"must",userText:"Under $1.75M",target:"1750000"};
+  const baths={id:"baths",field:"bathrooms",comparison:"at-least",threshold:3,importance:"must",userText:"At least 3 bathrooms",target:"3"};
+  const first=await a.call("submit_discovered_homes",{criteria:[must,baths,price,q("garden","Front and rear gardens"),q("near","Proximity to San Francisco")],reviewedAt:time,
+    searchContext:{geography:{region:"Northern California",anchor:"San Francisco"}},listings:[make(0,"Chat one")]});
+  await a.call("refine_home_workspace",{sessionId:first.workspace.sessionId,expectedRevision:1,operations:[{type:"set-favorite",propertyId:first.propertyResults[0].canonicalProperty.id,favorite:true}],presentation:"favorite-receipt"});
+  const nextCriteria=[{...must,threshold:2,userText:"At least 2 bedrooms",target:"2"},{...baths,threshold:2,userText:"At least 2 bathrooms",target:"2"}];
+  const second=await b.call("submit_discovered_homes",{criteria:nextCriteria,reviewedAt:time,searchContext:{geography:{region:"East Bay, California"}},listings:[make(1,"Chat two")]});
+  assert.notEqual(first.workspace.sessionId,second.workspace.sessionId);
+  assert.equal(second.workspace.revision,1);
+  assert.deepEqual(second.criteria,nextCriteria);
+  assert.deepEqual(second.searchContext.geography,{region:"East Bay, California"});
+  assert.equal(second.properties.length,1);
+  assert.equal(second.properties[0].source.publisher,"Chat two");
+  assert.deepEqual(second.favorites.propertyIds,[]);
+  const edit={type:"add",criterion:q("schools","Good schools")};
+  const changed=await b.call("refine_home_workspace",{sessionId:second.workspace.sessionId,expectedRevision:1,operations:[edit],presentation:"compact"});
+  assert.equal(changed.workspace.revision,2);
+  assert.deepEqual(changed.criteria,[...nextCriteria,edit.criterion]);
+  const old=await a.call("get_home_workspace",{sessionId:first.workspace.sessionId});
+  assert.deepEqual(old.criteria,first.criteria);
+  assert.deepEqual(old.properties,first.properties);
+  assert.deepEqual(old.searchContext.geography,first.searchContext.geography);
+  assert.equal(old.favorites.propertyIds.length,1);
+  assert.equal(old.workspace.revision,2);
+  // Explicit selection of a prior session remains supported; no implicit latest-session lookup.
+  const resumed=await b.call("get_home_workspace_state",{sessionId:first.workspace.sessionId});
+  assert.deepEqual(resumed.criteria,first.criteria);
+ }finally{await a.client.close();await a.server.close();await b.client.close();await b.server.close();}
 });
