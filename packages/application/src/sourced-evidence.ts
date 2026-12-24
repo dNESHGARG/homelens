@@ -1,4 +1,5 @@
-import { geographicPlace, regionReferenceUrl } from "../../data/src/place-reference.ts";
+import { propertyRadius } from "./property-radius.ts";
+import { geographicPlace, regionReferenceUrl, propertyDistanceToPlace } from "../../data/src/place-reference.ts";
 import { searchContextSchema } from "./search-context.ts";
 import type { ExtractedObservation, ExtractionResult } from "./evidence-extractor.ts";
 import { assessmentKey, criterionAssessmentKey, sameAssessmentRecord, assessmentEvidenceText } from "./qualitative-assessment.ts";
@@ -117,7 +118,8 @@ export const decisionCriterionSchema = z.discriminatedUnion("comparison", [
     importance: z.enum(["must", "prefer", "open"]),
     weight: z.number().finite().min(0).max(100).optional(),
     field: z.enum(["viewDescription", "availability", "qualitative"]).describe("Use qualitative for arbitrary nonnumeric requirements; viewDescription for actual views; availability only for listing availability."),
-    comparison: z.literal("requires-verification")
+    comparison: z.literal("requires-verification"),
+    radius: z.object({anchor:z.string().trim().min(1).max(160),distance:z.number().positive().finite(),unit:z.enum(["mi","km"]),method:z.literal("straight-line")}).strict().optional().describe("Only for an explicit property radius criterion (qualitative field); never infer from a discovery radius or commute requirement.")
   })
 ]);
 
@@ -292,8 +294,33 @@ function geographicReferenceReports(input:SourcedEvidenceInput["properties"][num
         "; 2020 county membership is within the nine-county Bay Area in Northern California. Address itself is not independently verified.",
       source:{provider:"HomeLens derivation (US Census / ABAG)",recordId:place.geoid,observedAt:input.source.observedAt,url:regionReferenceUrl}}));
 }
+/** Only same-record listing-reported points participate. Resolved group
+ * members can expose a conflicting threshold, never supply missing own evidence.
+ * Map-only cached geocodes and city estimates are not ranking observations. */
+function propertyRadiusReports(input:SourcedEvidenceInput["properties"][number],criteria:readonly PropertyCriterion[],
+  related:readonly SourcedEvidenceInput["properties"][number][],locationConflict=false):NonNullable<PropertyRecord["reportedFeatures"]>{
+  const own=input.dossier?.coordinates;
+  if(!own||!sameAssessmentRecord(own.source,input.source))return [];
+  return criteria.flatMap(c=>{
+    const radius=propertyRadius(c);
+    if(!radius)return [];
+    return [input,...related].flatMap(p=>{
+      const point=p.dossier?.coordinates;
+      if(!point||!sameAssessmentRecord(point.source,p.source))return [];
+      const distance=propertyDistanceToPlace(point,radius.anchor);
+      if(!distance)return [];
+      const actual=radius.unit==="km"?distance.miles*1.609344:distance.miles;
+      const met=actual<=radius.distance;
+      return [{key:criterionAssessmentKey(c),label:"Property radius",value:met,qualifier:locationConflict?"conflicting":"reported",
+        sameRecordStructured:true,derivation:"property-radius" as const,
+        sourceText:"Approx. "+actual.toFixed(2)+" "+radius.unit+" from saved listing coordinates to "+distance.anchor+
+          " ("+distance.reference+"); "+(met?"within":"outside")+" "+radius.distance+" "+radius.unit+" straight-line radius.",
+        source:{provider:point.source.publisher,recordId:point.source.recordId,observedAt:point.source.observedAt,url:point.source.url}}];
+    });
+  });
+}
 function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:readonly PropertyCriterion[]=[],
-  related:readonly SourcedEvidenceInput["properties"][number][]=[]): PropertyRecord {
+  related:readonly SourcedEvidenceInput["properties"][number][]=[] ,locationConflict=false): PropertyRecord {
   const source = { provider: input.source.publisher, recordId: input.source.recordId,
     observedAt: input.source.observedAt };
   const numeric = (value: number | undefined) => value === undefined ? undefined : { value, source };
@@ -302,7 +329,7 @@ function toRecord(input: SourcedEvidenceInput["properties"][number], criteria:re
     sourceId: input.source.recordId,
     address: input.address, city: input.city, state: input.state,
     availability: "unknown",
-    reportedFeatures: [...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
+    reportedFeatures: [...propertyRadiusReports(input,criteria,related,locationConflict), ...objectiveTypeReports(input,criteria,related), ...objectiveLocationReports(input,criteria,related), ...geographicReferenceReports(input,criteria,related), ...(input.dossier?.claims ?? []).flatMap(c => {
       if(!c.assessment || !sameAssessmentRecord(c.source,input.source))return [];
       const evidenceText=assessmentEvidenceText(c,input.dossier?.claims??[]);
       if(!evidenceText)return [];
@@ -560,7 +587,7 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   const decisions = data.properties.map(item => {
     const group=identity.groups.find(g=>g.sourceRecordIds.includes(sourceIdentity(item.source)));
     const related=data.properties.filter(p=>p!==item&&group?.sourceRecordIds.includes(sourceIdentity(p.source)));
-    const record = toRecord(item,criteria,related);
+    const record = toRecord(item,criteria,related,group?.diagnostics.includes("cross-source-location-conflict")??false);
     const scope=dwellingContext(item.dossier?.claims ?? []);
     if(scope.scope==="proposed-or-land-only"){
       // Proposed specifications must not establish current physical attributes.

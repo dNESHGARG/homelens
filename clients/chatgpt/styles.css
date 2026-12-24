@@ -866,7 +866,7 @@ select:disabled{cursor:not-allowed;opacity:.6}
 
 /* One home per swipe. The selected card owns its expanded content;
    inactive cards collapse on swipe to avoid a tall neighboring track. */
-#results.ranked-explorer .consumer-section .property-carousel{gap:12px;padding:0 0 10px;scroll-padding:0;align-items:flex-start}
+#results.ranked-explorer .consumer-section .property-carousel{--gallery-gutter:8px;gap:12px;padding:6px var(--gallery-gutter) 14px;scroll-padding-inline:var(--gallery-gutter);align-items:flex-start}
 #results.ranked-explorer .consumer-section .property-carousel .property-card{flex:0 0 100%;width:100%;max-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
 #results.ranked-explorer .consumer-section .property-media:not(.property-media-compact){aspect-ratio:16/9;max-height:420px}
 .selected-property-panel{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
@@ -952,7 +952,7 @@ select:disabled{cursor:not-allowed;opacity:.6}
    A selected property temporarily moves the same map into its owning card. */
 .compact-property-index{display:none}
 :root[data-workspace-density="compact"] .compact-property-index{
-  display:grid;margin:4px 0 12px;border:1px solid var(--line);border-radius:10px;
+  display:grid;margin:4px 8px 12px;padding:4px;border:1px solid var(--line);border-radius:10px;
   max-height:240px;overflow-y:auto
 }
 .compact-property-row{
@@ -970,7 +970,7 @@ select:disabled{cursor:not-allowed;opacity:.6}
 
 /* Final decision-card polish: semantic borders follow canonical groups, not
    ambiguous evidence. Neutral historical records never appear recommended. */
-#results.ranked-explorer .consumer-section .property-carousel{padding:3px 0 12px}
+
 .consumer-ranking #results.ranked-explorer .property-carousel .property-card{
   --card-tone:var(--line);
   border:1px solid color-mix(in srgb,var(--card-tone) 58%,var(--line));
@@ -996,7 +996,7 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .compact-property-index .compact-property-price{text-align:right}
 .compact-property-index .compact-property-row[aria-pressed="true"]{
   background:color-mix(in srgb,var(--ink) 5%,var(--bg));
-  box-shadow:inset 3px 0 var(--ink);
+  border-radius:5px;box-shadow:inset 3px 0 var(--ink);
 }
 .consumer-context .context-topic>.context-choices{margin-top:1px;gap:8px}
 .consumer-context .context-topic>.context-choices button{padding:9px 13px;text-align:left;min-height:42px}

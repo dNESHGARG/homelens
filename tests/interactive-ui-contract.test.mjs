@@ -343,3 +343,12 @@ test("canonical inline overview keeps one map after galleries, scan-through rows
   assert.doesNotMatch(src,/detail\.criterion\.importance==="prefer"\?" \(preferred\)"/);
   assert.match(css,/#summary span\{[^}]+line-height:1.5/);
 });
+
+test("gallery gutters align snap, arrow and map navigation and selected scan rows",()=>{
+  assert.match(css,/--gallery-gutter:8px;gap:12px;padding:6px var\(--gallery-gutter\) 14px;scroll-padding-inline:var\(--gallery-gutter\)/);
+  assert.match(css,/display:grid;margin:4px 8px 12px;padding:4px/);
+  assert.match(src,/left:galleryScrollLeft\(scroller,card\)/);
+  assert.match(src,/scroller.scrollLeft=galleryScrollLeft\(scroller,selected\)/);
+  assert.match(src,/left:galleryScrollLeft\(location.scroller,location.card\)/);
+  assert.match(src,/galleryCardIndex\(cards.map/);
+});

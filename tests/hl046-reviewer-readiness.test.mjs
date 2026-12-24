@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHomeLensServer} from "../apps/mcp-server/src/server.ts";
+import {InMemoryTransport} from "@modelcontextprotocol/server";
+import {Client} from "@modelcontextprotocol/client";
+import {propertyRadius} from "../packages/application/src/property-radius.ts";
+import {propertyDistanceToPlace} from "../packages/data/src/place-reference.ts";
+import {buildRankedSourcedProperties} from "../packages/application/src/sourced-evidence.ts";
+
+const time="2026-12-23T17:00:00Z";
+const must={id:"beds",field:"bedrooms",comparison:"at-least",threshold:3,importance:"must",userText:"3+ bedrooms",target:"3"};
+const radius={id:"radius",field:"qualitative",comparison:"requires-verification",importance:"must",userText:"Within 15 miles of San Francisco",target:"San Francisco",
+ radius:{anchor:"San Francisco, CA",distance:15,unit:"mi",method:"straight-line"}};
+const q=(id,target)=>({id,userText:target,target,field:"qualitative",comparison:"requires-verification",importance:"prefer"});
+const school=q("schools","Highly rated schools"),access=q("access","Full accessibility for elderly family members"),solar=q("solar","Solar panels with battery backup");
+const near={latitude:37.80,longitude:-122.28};
+const far={latitude:37.90,longitude:-121.90};
+const make=(i,publisher)=>({address:(1000+i)+" Synthetic Reviewer Road",city:"Oakland",state:"CA",
+ source:{publisher,recordId:"fixture-"+i,url:"https://example.org/"+publisher+"/"+i,observedAt:time},
+ facts:[{label:"Beds",value:4},{label:"Baths",value:3},{label:"Asking price",value:1250000},
+ {label:"Listing status",value:"For sale"},{label:"Property type",value:"Single Family Residence"}],
+ ...(i<27?{coordinates:near}:i<37?{coordinates:far}:{})});
+const status=(s,i,id)=>s.results.find(r=>r.source.recordId==="fixture-"+i).decision.criteria.find(c=>c.criterion.id===id).status;
+
+test("explicit radius and narrow legacy labels use unambiguous reference, never a discovery scope or commute",()=>{
+ const {radius:_,...legacy}=radius;
+ assert.deepEqual(propertyRadius(legacy),{anchor:"San Francisco",distance:15,unit:"mi",method:"straight-line"});
+ assert.equal(propertyRadius({...legacy,userText:"Close to San Francisco"}),undefined);
+ assert.equal(propertyRadius({...legacy,userText:"Within 15 driving miles of San Francisco"}),undefined);
+ assert.equal(propertyRadius({...legacy,target:"Oakland"}),undefined);
+ assert.ok(propertyDistanceToPlace(near,"San Francisco, CA").miles<15);
+ assert.ok(propertyDistanceToPlace(far,"San Francisco, CA").miles>15);
+ assert.equal(propertyDistanceToPlace(near,"Springfield"),null);
+ assert.equal(propertyDistanceToPlace({latitude:91,longitude:0},"San Francisco, CA"),null);
+});
+
+test("a radius uses own attributable points, ignores unsupported host assertions, and preserves conflicts",()=>{
+ const source={publisher:"fixture",recordId:"a",url:"https://example.org/a",observedAt:time};
+ const make=(p,point,override={})=>({address:"123 Synthetic Road, Oakland, CA 94602",city:"Oakland",state:"CA",source:p,
+ identity:{propertyScope:"single-home"},bedrooms:4,dossier:{claims:[
+ {key:"listingStatus",label:"Status",category:"market",source:p,value:"For sale",qualifier:"reported"},
+ {key:"criterionAssessment",label:"Distance",category:"feature",source:p,value:"Close to town",sourceText:"Close to town",qualifier:"reported",assessment:{criterionId:radius.id,userText:radius.userText,target:radius.target,polarity:"supports"}}
+ ],...(point?{coordinates:{...point,source:p,...override}}:{})}});
+ const inspect=(properties,criterion=radius)=>buildRankedSourcedProperties({properties,criteria:[criterion],reviewedAt:time}).structuredContent;
+ const a=make(source,near),b=make({...source,publisher:"other",recordId:"b",url:"https://example.org/b"},far);
+ assert.equal(inspect([a]).results[0].decision.criteria[0].status,"verified");
+ assert.equal(inspect([make(source,far)]).results[0].decision.criteria[0].status,"contradicted");
+ assert.equal(inspect([make(source)]).results[0].decision.criteria[0].status,"unknown");
+ assert.equal(inspect([make(source,near,{source:{...source,url:"https://example.org/unrelated"}})]).results[0].decision.criteria[0].status,"unknown");
+ assert.equal(inspect([a],{...radius,radius:{...radius.radius,anchor:"Springfield"}}).results[0].decision.criteria[0].status,"unknown");
+ // Points on either side of the limit but within the identity engine's
+ // 500 m agreement tolerance must conflict on eligibility.
+ const boundary=37.77493+15/3958.76*180/Math.PI;
+ const inner=make(source,{latitude:boundary-.001,longitude:-122.41942});
+ const outer=make(b.source,{latitude:boundary+.001,longitude:-122.41942});
+ const conflict=inspect([inner,outer]);
+ assert.ok(conflict.results.every(r=>r.decision.criteria[0].status==="conflicting"),JSON.stringify(conflict.identityResolution));
+ assert.equal(conflict.decisionView.counts.recommended,0);
+ assert.ok(inspect([a,b]).results.every(r=>r.decision.criteria[0].status==="conflicting"));
+ assert.equal(inspect([a,b]).decisionView.counts.recommended,0);
+});
+
+test("offline MCP: 7→28→43 records, research and radius edit preserve canonical workspace and widget findings",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"reviewer-fixture",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r).slice(0,3000));return r.structuredContent;};
+  const listings=Array.from({length:43},(_,i)=>make(i,i<7?"Native fixture":i<28?"Provider A fixture":"Provider B fixture"));
+  let s=await call("submit_discovered_homes",{criteria:[must],reviewedAt:time,listings:listings.slice(0,7)});
+  const sessionId=s.workspace.sessionId;
+  assert.equal(s.properties.length,7);
+  const revise=async(operations,presentation)=>call("refine_home_workspace",{sessionId,expectedRevision:s.workspace.revision,operations,...(presentation?{presentation}:{})});
+  s=await revise([{type:"ingest-discovery",listings:listings.slice(7,28)}]);
+  assert.equal(s.properties.length,28);
+  s=await revise([{type:"ingest-discovery",listings:listings.slice(28)}]);
+  assert.equal(s.properties.length,43);
+  assert.equal(s.propertyResults.length,43);
+  const propertyId=s.propertyResults.find(p=>p.source.recordId==="fixture-0").canonicalProperty.id;
+  s=await revise([{type:"set-favorite",propertyId,favorite:true}]);
+  s=await revise([school,access,solar,radius].map(criterion=>({type:"add",criterion})));
+  assert.equal(s.workspace.sessionId,sessionId);
+  assert.equal(s.decisionView.counts.recommended,27);
+  assert.equal(s.properties.length,43);
+  assert.deepEqual(s.textPresentation.radiusScreenings[0],{criterionId:"radius",radius:radius.radius,scope:"canonical-property-entries",within:27,outside:10,unknown:6,conflicting:0});
+  assert.equal(status(s,0,"radius"),"verified");assert.equal(status(s,27,"radius"),"contradicted");assert.equal(status(s,42,"radius"),"unknown");
+  assert.deepEqual(s.favorites.propertyIds,[propertyId]);
+  const original=structuredClone(s.properties);
+  const partial="Downstairs bedroom and full bathroom; step-free entrance not reported.";
+  const panel="Rooftop solar array; battery storage not specified.";
+  const assessment=(criterion,text)=>({label:criterion.userText,value:text,sourceText:text,assessment:{criterionId:criterion.id,userText:criterion.userText,target:criterion.target,polarity:"unknown"}});
+  const result=await revise([{type:"attach-property-research",propertyId,source:{publisher:"Independent research fixture",url:"https://example.org/research",observedAt:time},
+    facts:[assessment(access,partial),assessment(solar,panel),{label:"Elementary school rating",value:"8/10"},{label:"Monthly HOA dues",value:125,units:"USD"}]}],"compact");
+  assert.equal(result.canonicalRecommendationCount,27);assert.equal(result.propertyEntries,43);
+  const focused=result.properties.find(p=>p.id===propertyId);
+  assert.equal(focused.savedFactCount,4);assert.ok(focused.savedFacts.some(o=>o.label==="Monthly HOA dues"&&o.value===125));
+  const research=focused.researchFindings;
+  for(const text of [partial,panel,"8/10"])assert.ok(research.some(f=>f.text.includes(text)),JSON.stringify(research));
+  s=await call("get_home_workspace",{sessionId});
+  assert.equal(s.workspace.revision,result.workspace.revision);
+  assert.equal(status(s,0,"access"),"unknown");assert.equal(status(s,0,"solar"),"unknown");assert.equal(status(s,0,"schools"),"unknown");
+  assert.equal(s.properties.length,43);assert.deepEqual(s.favorites.propertyIds,[propertyId]);
+  assert.deepEqual(s.properties.slice(1),original.slice(1));
+  const widget=await call("get_home_workspace",{sessionId,presentation:"widget"});
+  assert.equal(widget.workspace.revision,result.workspace.revision);
+  assert.deepEqual(widget.textPresentation.radiusScreenings,s.textPresentation.radiusScreenings);
+  assert.equal(widget.decisionView.counts.recommended,result.canonicalRecommendationCount);
+  assert.deepEqual(widget.textPresentation.properties.find(p=>p.id===propertyId).researchFindings,research);
+  const report=await call("get_home_comparison",{sessionId,expectedRevision:s.workspace.revision});
+  assert.equal(report.comparison.rows.length,43);
+  assert.match(report.markdown,/straight-line radius/);
+ }finally{await client.close();await server.close();}
+});

@@ -1,3 +1,4 @@
+import { propertyRadius } from "./property-radius.ts";
 import { buildSchoolResearchPlan, applySchoolResearch, schoolResearchOperation, type SchoolResearchEntry } from "./nearby-schools.ts";
 import {appendInputArchive,inputArchiveReceipt,type InputArchive} from "./input-archive.ts";
 import { appendChatGPTDebug, chatgptDebugSchema, chatgptDebugReceipt, type ChatGPTDebugArchive } from "./chatgpt-debug.ts";
@@ -568,7 +569,7 @@ export function refineHomeWorkspace(raw: z.input<typeof refineWorkspaceInputSche
       const saved=selectWorkspaceInput(current.state);
       const seen=new Set<string>();
       return op.assessments.flatMap(a=>{
-        const criterion=saved.criteria.find(c=>c.id===a.criterionId&&c.importance!=="open"&&(c.field==="qualitative"||c.field==="viewDescription"));
+        const criterion=saved.criteria.find(c=>c.id===a.criterionId&&c.importance!=="open"&&(c.field==="qualitative"||c.field==="viewDescription")&&!propertyRadius(c));
         if(!criterion)throw new Error("Unknown or non-qualitative criterion for saved observation review");
         const matches=saved.properties.flatMap(p=>(p.dossier?.claims??[]).filter(c=>c.observationId===a.observationId&&reviewableObservation(c)&&sameAssessmentRecord(c.source,p.source)).map(basis=>({p,basis})));
         if(matches.length!==1)throw new Error("Missing, ambiguous or ineligible saved observation");

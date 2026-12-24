@@ -40,7 +40,7 @@ export interface PropertyRecord {
   /** Explicit source claims: not independently verified feature facts. */
   reportedFeatures?: { key: string; label: string; value: string | number | boolean;
     qualifier: string; source: { provider: string; recordId: string; observedAt: string; url: string };
-    sourceText?: string; rawEvidenceId?:string; sameRecordStructured?:boolean; derivedFromObservationId?:string; derivation?:"geographic-reference" }[];
+    sourceText?: string; rawEvidenceId?:string; sameRecordStructured?:boolean; derivedFromObservationId?:string; derivation?:"geographic-reference"|"property-radius" }[];
   lastSale?: PropertyEvidence<{ date: string; priceUsd?: number }>;
   /** No value means unknown, not off-market or active. */
   availability: "unknown";

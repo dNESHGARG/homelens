@@ -45,3 +45,18 @@ export function approximateCityDistance(city:string,state:string,anchor:string,r
   const miles=3958.76*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
   return {miles:Math.round(miles),from:p.name+", "+p.state,to:a[1]+", "+a[0],method:"city reference points; straight-line, not address distance or commute",reference:p.override||a[7]?placeReferenceVersion:"US Census 2025 Gazetteer place internal points"};
 }
+
+/** Distance from an attributed property point to an unambiguous offline place
+ * reference; never fall back to the property's city or a guessed anchor. */
+export function propertyDistanceToPlace(point:{latitude:number;longitude:number},anchor:string){
+  if(!Number.isFinite(point.latitude)||!Number.isFinite(point.longitude)||
+    Math.abs(point.latitude)>90||Math.abs(point.longitude)>180)return null;
+  const parts=anchor.split(",").map(s=>s.trim());
+  const a=parts.length<=2&&parts[0]?lookup(parts[0],parts[1]):null;
+  if(!a?.[6])return null;
+  const rad=(n:number)=>n*Math.PI/180;
+  const dLat=rad(a[3]-point.latitude),dLon=rad(a[4]-point.longitude);
+  const h=Math.sin(dLat/2)**2+Math.cos(rad(point.latitude))*Math.cos(rad(a[3]))*Math.sin(dLon/2)**2;
+  const miles=3958.76*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
+  return {miles,anchor:a[1]+", "+a[0],reference:a[7]?placeReferenceVersion:"US Census 2025 Gazetteer place internal point"};
+}

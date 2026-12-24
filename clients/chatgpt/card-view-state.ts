@@ -12,3 +12,12 @@ export function selectGalleryCard(ids: readonly string[], gallery: string, previ
   const selected=candidates.find(p=>p.schoolsOpen&&p.detailsOpen)??candidates.find(p=>p.mapOpen)??candidates.find(p=>p.detailsOpen)??candidates.find(p=>p.gallery===gallery)??candidates[0];
   return selected?ids.indexOf(selected.propertyId):0;
 }
+
+/** Distance from a card's leading edge to the CSS snap viewport. */
+export function galleryCardDelta(cardLeft:number,viewportLeft:number,inset:number):number {
+  return cardLeft-viewportLeft-inset;
+}
+export function galleryCardIndex(cardLefts:readonly number[],viewportLeft:number,inset:number):number {
+  return cardLefts.reduce((best,left,i)=>Math.abs(galleryCardDelta(left,viewportLeft,inset))<
+    Math.abs(galleryCardDelta(cardLefts[best]!,viewportLeft,inset))?i:best,0);
+}
