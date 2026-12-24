@@ -618,3 +618,7 @@ memory unless requested by the user. Explicit continuations preserve the active
 workspace; explicit prior-session selection remains supported. The host chooses
 the criteria and session ID, so routing guidance and backend state separation
 are distinct from conversation-level access control.
+
+### HL-054 — Listing details and room evidence (0.2.115)
+
+Cap card highlights at three lines and preserve complete saved claims in Details. Keep generic Active separate from explicit sale badges. Prefer structured counts, then conservative paired totals from current remarks. Ask the host to review up to five unresolved records during initial widget preparation. Host interpretation and existing saved inventory still require live validation.

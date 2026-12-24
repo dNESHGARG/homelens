@@ -1203,8 +1203,11 @@ function renderRanking(): void {
       features.append(element("h4","card-section-title","Listing highlights"));
       const featureList=element("ul","consumer-highlight-list");
       for(const fact of highlights.slice(0,2)){
-        featureList.append(element("li", "property-highlights",
-          typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
+        const line=typeof fact.value==="boolean" && fact.category==="feature"
+          ? fact.label + (fact.value?" reported":" reported absent")
+          : fact.label + ": " + renderClaimValue(fact);
+        const short=line.length>155?line.slice(0,154).replace(/\s+\S*$/,"").trimEnd()+"…":line;
+        featureList.append(element("li", "property-highlights",short));
       }
       features.append(featureList);content.append(features);
     }

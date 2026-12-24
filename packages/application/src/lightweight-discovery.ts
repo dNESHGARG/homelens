@@ -31,7 +31,7 @@ const listingSchema=z.object({
     recordId:sourceSchema.shape.recordId.optional().describe("Actual publisher ID if available; otherwise HomeLens assigns a local URL identity."),
     observedAt:sourceSchema.shape.observedAt
   }).strict(),
-  facts:z.array(factSchema).max(80).default([]).describe("Every available attributable fact, including partial/contradictory facts. Optional exact qualitative criterion assessment with authorized original sourceText; no category or observation IDs required."),
+  facts:z.array(factSchema).max(80).default([]).describe("Include explicit For sale or For rent badges as Listing status even when another field says Active. Transfer exact Beds and Baths separately, including fractional baths, even when reported in remarks. Never infer transaction from price or user intent. Preserve partial/contradictory facts. Optional exact qualitative criterion assessment with authorized original sourceText; no category or observation IDs required."),
   excerpt:z.object({
     content:z.string().min(1).max(32768),mediaType:z.enum(["text/plain","application/json","text/html"]),
     retentionAuthorized:z.literal(true)
@@ -107,7 +107,7 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
       typeof fact.value==="string"&&/(?:sq\.?\s*ft\.?|sqft|square feet)$/i.test(fact.value.trim())))units="sq ft";
   }else if(["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"].includes(labelKey)||(labelKey==="price"&&salePriceContext&&fact.qualifier==="reported")){
     key="askingPrice";category="price";
-  }else if(["listingstatus","marketstatus","status"].includes(labelKey)){
+  }else if(statusLabels.includes(labelKey)){
     key="listingStatus";category="market";
   }else if(labelKey==="transactiontype"){
     key="transactionType";category="market";
@@ -129,16 +129,41 @@ function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:
     ...(fact.listingEventId!==undefined?{listingEventId:fact.listingEventId}:{}),
     observationId:"ingest:"+digest([source,fact,occurrence])});
 }
+const statusLabels=["listingstatus","marketstatus","status","listingbadge","statusbadge","listingstatusbadge","listingstatusdisplay"];
+// Only fill missing headline counts from a single explicit, current description.
+function roomFacts(facts:Listing["facts"]):Listing["facts"] {
+  const remarks=facts.filter(f=>["listingremarks","publicremarks","listingdescription"].includes(semanticKey(f.label)));
+  const remark=remarks[0];
+  if(remarks.length!==1||remark.qualifier!=="reported"||typeof remark.value!=="string"||remark.assessment)return [];
+  const text=remark.value;
+  // Limit hypothetical language to the sentence containing the counts.
+  // A later reference to landscaping potential or an extra room isn't a total.
+  if(/\b(?:j?adus?|accessory dwelling|guest[- ]?(?:house|home|cottage)|duplex|triplex|fourplex|multi[- ]?family|units?|in[- ]law suite|(?:second|separate|multiple|two) (?:houses?|homes?|residences?|dwellings?))\b/i.test(text))return [];
+  const mentions=text.match(/\b\d+(?:\.\d+)?[\s-]*(?:bedrooms?|beds?|br|bd|bathrooms?|baths?|ba)\b/gi);
+  if(mentions?.length!==2)return [];
+  const match=/\b(?:offering|offers|features|featuring|boasts|has|includes|this|with)\s+(\d{1,2})[\s-]*(?:bedrooms?|beds?|br|bd)\b\s*(?:,\s*(?:and\s+)?|and\s+|[&/]\s*|\s+)(\d{1,2}(?:\.5)?)[\s-]*(?:bathrooms?|baths?|ba)\b/i.exec(text);
+  if(!match)return [];
+  const sentence=text.split(/(?<=[.!?])\s+/).find(part=>part.includes(match[0]));
+  if(!sentence||/\b(?:not|never|potential|proposed|planned|previously|formerly|could|would|will|up to|possible|option|plans?|converted|future|if|example|model|similar|neighboring|nearby)\b/i.test(sentence))return [];
+  const extra:Listing["facts"]=[];
+  for(const [index,label] of ["Bedrooms","Bathrooms"].entries()){
+    const field=label.toLowerCase();
+    if(facts.some(f=>Object.hasOwn(physical,semanticKey(f.label))&&physical[semanticKey(f.label)].toLowerCase().endsWith(field)))continue;
+    extra.push({label,value:Number(match[index+1]),qualifier:"reported",sourceText:match[0],
+      effectiveDate:remark.effectiveDate,listingEventId:remark.listingEventId});
+  }
+  return facts.length+extra.length<=80?extra:[];
+}
 function normalizeListing(listing:Listing){
   const source=sourceSchema.parse({...listing.source,recordId:listing.source.recordId??"url:"+digest(listing.source.url)});
-  const statuses=listing.facts.filter(f=>["listingstatus","marketstatus","status"].includes(semanticKey(f.label))&&f.qualifier!=="historical");
+  const statuses=listing.facts.filter(f=>statusLabels.includes(semanticKey(f.label))&&f.qualifier!=="historical");
   const transactionClaims=listing.facts.filter(f=>semanticKey(f.label)==="transactiontype").map(f=>({...f,key:"transactionType",category:"market",source}));
   const interpreted=statuses.map(f=>interpretMarketObservation({...f,key:"listingStatus",category:"market",source},transactionClaims));
   const reconciled=compatibleMarketStatuses(interpreted.map(s=>s.value));
   const salePriceContext=statuses.length>0&&statuses.every(f=>f.qualifier==="reported")&&
     interpreted.every(s=>s.value!==null&&s.value!=="unknown"&&!s.conflict)&&reconciled.length===1&&reconciled[0]==="sale-reported";
   const occurrences=new Map<string,number>();
-  const claims=listing.facts.map(f=>{
+  const claims=[...listing.facts,...roomFacts(listing.facts)].map(f=>{
     const key=digest(f),n=occurrences.get(key)??0;occurrences.set(key,n+1);return normalizeFact(f,source,n,salePriceContext);
   });
   const property=suppliedSourcePropertySchema.parse({address:listing.address,city:listing.city,state:listing.state,source,
