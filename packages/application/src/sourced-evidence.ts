@@ -8,7 +8,7 @@ import { bathroomBreakdown, bathroomCountKey, bathroomCountValue, listingBathLay
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, compatibleMarketStatuses, interpretMarketObservation, transactionValue, reportedPropertyClassification, explicitPropertyScope, isSimpleHouseCriterion } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, compatibleMarketStatuses, interpretMarketObservation, transactionValue, reportedPropertyClassification, explicitPropertyScope, houseCriterionClass } from "./claim-semantics.ts";
 import { z } from "zod";
 import { dwellingContext, multiResidenceNotice } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
@@ -281,7 +281,6 @@ function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],c
     (c.qualifier==="reported"||c.qualifier==="conflicting"));
   const houseClass=(value:string)=>/^(?:single[- ]family(?: (?:home|house|residence|detached|dwelling|property))?|detached single[- ]family(?: (?:home|house|residence))?)$/i.test(value)?"single":
     /^(?:(?:multi|multiple)[- ]?family(?: (?:home|house|residence|dwelling|property|building))?|duplex|triplex|fourplex|two[- ]family(?: (?:home|house|residence|dwelling))?)$/i.test(value)?"multi":null;
-  const requestedClass=(value:string)=>/^single[- ]family /i.test(value.trim())?"single":/^(?:multi|multiple)[- ]?family /i.test(value.trim())?"multi":"either";
   const current=types(input);
   const supports=(o:ReturnType<typeof types>[number],requested:string)=> {
     const kind=houseClass(reportedPropertyClassification(o)??"");
@@ -290,10 +289,9 @@ function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],c
   if(!current.length)return [];
   // Generic houses include both single- and multi-family. Explicit type
   // requests retain their narrower meaning; classification never changes dwelling scope.
-  return criteria.filter(c=>c.field==="qualitative"&&isSimpleHouseCriterion(c.userText)&&isSimpleHouseCriterion(c.target)&&
-    requestedClass(c.userText)===requestedClass(c.target)&&
-    current.every(o=>supports(o,requestedClass(c.target)))&&
-    !related.some(p=>types(p).some(o=>!supports(o,requestedClass(c.target))))&&
+  return criteria.filter(c=>c.field==="qualitative"&&houseCriterionClass(c.userText)!==null&&houseCriterionClass(c.userText)===houseCriterionClass(c.target)&&
+    current.every(o=>supports(o,houseCriterionClass(c.target)!))&&
+    !related.some(p=>types(p).some(o=>!supports(o,houseCriterionClass(c.target)!)))&&
     !(input.dossier?.claims??[]).some(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c)))
     .flatMap(c=>current.map(o=>({key:criterionAssessmentKey(c),label:o.label,value:true,qualifier:"reported",
       sourceText:"Derived from reported property classification: "+o.label+" = "+String(o.value),
