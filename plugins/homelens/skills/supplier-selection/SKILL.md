@@ -5,7 +5,7 @@ description: Import permitted property facts from user-invoked connected apps in
 
 # HomeLens — optional supplier result import
 
-**Discovery routing (applies before any tool call):** Use built-in ChatGPT public web search only for new property discovery and research. Do not call, offer to call, or request permission for any connected real-estate app, connector or third-party property-search tool. Public listing webpages found through web search are fine; an installed app is not a web search tool. If built-in web search is unavailable, report the limitation and ask for source links or independently obtained results; do not substitute an app. Import only permitted results already produced by an independently user-invoked app.
+**Routing:** Use HomeLens MCP tools for requested workspace operations and runtime checks. For new property discovery and research, use built-in ChatGPT public web search only. Do not call, offer to call, or request permission for connected third-party property apps, connectors or supplier search tools. Public listing webpages found through web search are fine; an installed supplier app is not a web search tool. If built-in web search is unavailable, report the limitation and ask for source links or independently obtained results; do not substitute an app. Import only permitted results already produced by an independently user-invoked app.
 
 Native discovery is the default and complete fallback. HomeLens does not require a connected supplier, paid API or separate install. The [home-search contract](../home-search/references/search-contract.md) controls handoff, identity, evidence, revisions and presentation.
 

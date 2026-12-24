@@ -1,4 +1,4 @@
-**Discovery routing before any tool call:** Use built-in ChatGPT public web search only, including public listing webpages. Never call or request permission for any connected real-estate app or connector. If web search is unavailable, disclose the limitation; do not substitute an app. Import only permitted results independently produced by the user.
+**Routing:** Use HomeLens MCP tools for requested workspace operations and runtime checks. For discovery use built-in ChatGPT public web search only. Never call or request permission for connected third-party property apps. If web search is unavailable, disclose it; do not substitute an app. Import only permitted user-invoked results.
 
 # HomeLens default discovery — fast first results
 

@@ -531,3 +531,16 @@ TypeScript (including noUnused checks), 415/415 offline tests and widget build
 passed. Test source-shape assertions updated to preserve the no-fictional-default
 and shared-classifier invariants. No runtime deployment; 0.2.110 is optional
 cleanup candidate, 0.2.109 remains verified live.
+
+### HL-050 — clarify custom MCP discovery routing (issue #106)
+Owner reported a successful fresh HomeLens custom-plugin connection (host
+plugin version 1.0.0), but native search prose and an explicit runtime request
+refusal citing connected-real-estate-tool instructions. Suspected ambiguity:
+the generic prohibition included HomeLens itself. Scope restrictions to
+third-party property apps across all five discovery contracts and four exposed
+tool descriptions; explicitly identify HomeLens workspace and runtime tools
+as part of the intended workflow. No changes to host permission checks,
+supplier rights, ranking, persistence or schema. Version 0.2.111.
+Typecheck, all 415 offline tests (including direct MCP runtime call and
+routing-contract assertions) and widget build passed. Live custom-connector
+invocation and independent reviewer access remain unverified.
