@@ -10,8 +10,8 @@ const concise=(value:unknown,max=220)=>String(value).replace(/[\r\n\t]+/g," ").t
 const statuses={verified:"supported",unknown:"unconfirmed",contradicted:"notMet",conflicting:"conflicting"} as const;
 const labels:Record<string,string>={
   top:"Recommended properties",
-  "recommended-details":"Recommended with preference trade-offs",
-  "closer-look":"Promising homes — requirements to confirm",
+  "recommended-details":"Eligible; preferences not established",
+  "closer-look":"Needs verification — not recommendations",
   alternatives:"Worth considering — known trade-offs",
   "stretch-budget":"If you stretch your budget"
 };
@@ -50,7 +50,7 @@ export function buildCompactDiscoveryView(s:Snapshot){
         price:row.price,bedrooms:row.bedrooms,bathrooms:row.bathrooms,area:row.area,budgetDifferences:p.budgetDifferences,
         numericTradeoffs:s.decisionView.consumer.numericTradeoffs[id]??[],
         supportedMusts:row.mustsSupported,totalMusts:row.mustsTotal,criteria,
-        dwellingScope:dwellingDescription(p.dwelling),possibleDuplicate:p.possibleDuplicate,
+        dwellingScope:dwellingDescription(p.dwelling),multiResidenceNotice:p.multiResidenceNotice,possibleDuplicate:p.possibleDuplicate,
         source:{publisher:p.source.publisher,url:p.source.url},favorite:favorites.has(id),highlights,schools,
         ...(authorized?{photo:authorized}:{}),map:map?{...map,pinLabel:String(numbers.get(id))}:null};
     })
@@ -65,7 +65,7 @@ export function buildCompactDiscoveryView(s:Snapshot){
     ...(s.criteria.some(c=>c.importance!=="open"&&/proximity|commute|distance/i.test(c.userText))?[{kind:"commute",label:"Compare locations and commutes"}]:[])
   ].slice(0,4);
   return {revision:s.workspace.revision,transaction:s.transactionIntent,criteria:s.criteria.filter(c=>c.importance!=="open").map(c=>({label:c.userText,importance:c.importance})),
-    sections,propertyCount:cards.length,savedPropertyCount:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,
+    sections,propertyCount:cards.length,savedPropertyCount:s.textPresentation.inventory.length,recommended:s.decisionView.counts.recommended,preferenceSummary:s.textPresentation.preferenceSummary,workspaceCapacity:s.textPresentation.workspaceCapacity,
     map:{propertyCount:cards.length,unavailable:cards.filter(c=>!c.map).length},prompts,
     limitation:s.workspace.discoveryLimitation??null,coverage:"Search coverage may be incomplete."};
 }

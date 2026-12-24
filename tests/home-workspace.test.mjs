@@ -621,7 +621,7 @@ test("focused follow-up saves new cost evidence without widget metadata; explici
     assert.deepEqual(immediatelyAvailable._meta.homeLensWidgetData,widgetRead.structuredContent);
     for(const field of ["properties","results","propertyResults","decisionView","favorites","schoolResearch","criteria"])
       assert.deepEqual(widgetRead.structuredContent[field],initial[field]);
-    assert.deepEqual(widgetRead.structuredContent.textPresentation,{inventoryCoverage:initial.textPresentation.inventoryCoverage,radiusScreenings:initial.textPresentation.radiusScreenings,properties:initial.textPresentation.properties.map(p=>({id:p.id,researchFindings:p.researchFindings,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))});
+    assert.deepEqual(widgetRead.structuredContent.textPresentation,{inventoryCoverage:initial.textPresentation.inventoryCoverage,preferenceSummary:initial.textPresentation.preferenceSummary,workspaceCapacity:initial.textPresentation.workspaceCapacity,radiusScreenings:initial.textPresentation.radiusScreenings,properties:initial.textPresentation.properties.map(p=>({id:p.id,multiResidenceNotice:p.multiResidenceNotice,researchFindings:p.researchFindings,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))});
     assert.ok(Buffer.byteLength(JSON.stringify(widgetRead))<Buffer.byteLength(JSON.stringify(started)));
     const saved = await client.callTool({name:"refine_home_workspace",arguments:{
       sessionId, expectedRevision:revision, operations:[{

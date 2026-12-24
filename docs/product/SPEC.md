@@ -314,3 +314,14 @@ inventory, favorites and requirements, then re-evaluates an explicit radius and
 attaches generic school/accessibility/solar/fee observations. Widget, compact receipt,
 and exact report must agree on the revision and canonical status. Hosted orchestration,
 actual renderer and durable storage remain separate release validation.
+
+### Decision clarity and evidence density
+A saved home is not necessarily eligible; an eligible home meets all active
+must-haves but may have unconfirmed or unmet preferences. Display eligible and
+all-preferences-supported counts separately. Mandatory unknowns remain in an
+explicit non-recommendation verification group after every revision. The default
+property card shows up to four concise, deduplicated, attributed research
+highlights with full saved observations in Details & sources. Report possible
+combined dwelling totals and distinguish source-identity capacity from unique
+homes; a full workspace prevents new identities, not additional evidence for
+existing homes.

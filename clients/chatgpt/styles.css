@@ -556,7 +556,7 @@ body.consumer-ranking .explorer-count{font-size:21px;letter-spacing:-.035em;marg
 .consumer-section-list{display:grid;gap:18px;margin-top:8px;min-width:0}
 .consumer-section{min-width:0}
 .consumer-section-title{font-size:17px;letter-spacing:-.025em;line-height:1.25;margin:0;font-weight:740}
-.section-count{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:0}
+.section-count{font-size:13px;color:var(--muted);font-weight:500;letter-spacing:0}
 .consumer-section-description{font-size:12px;color:var(--muted);margin:3px 0 5px}
 .consumer-section .gallery-controls{margin-top:0;gap:8px}
 .consumer-section .gallery-actions{gap:5px;flex-shrink:0}
@@ -866,7 +866,7 @@ select:disabled{cursor:not-allowed;opacity:.6}
 
 /* One home per swipe. The selected card owns its expanded content;
    inactive cards collapse on swipe to avoid a tall neighboring track. */
-#results.ranked-explorer .consumer-section .property-carousel{--gallery-gutter:8px;gap:12px;padding:6px var(--gallery-gutter) 14px;scroll-padding-inline:var(--gallery-gutter);align-items:flex-start}
+#results.ranked-explorer .consumer-section .property-carousel{--gallery-gutter:8px;gap:12px;padding:6px var(--gallery-gutter) 14px;scroll-padding-inline:var(--gallery-gutter);align-items:flex-start;overflow-y:hidden}
 #results.ranked-explorer .consumer-section .property-carousel .property-card{flex:0 0 100%;width:100%;max-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
 #results.ranked-explorer .consumer-section .property-media:not(.property-media-compact){aspect-ratio:16/9;max-height:420px}
 .selected-property-panel{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
@@ -1002,3 +1002,27 @@ select:disabled{cursor:not-allowed;opacity:.6}
 .consumer-context .context-topic>.context-choices button{padding:9px 13px;text-align:left;min-height:42px}
 @media(max-width:480px){.consumer-ranking .property-carousel .property-card-content{padding:14px 13px}}
 @media(forced-colors:active){.consumer-ranking #results.ranked-explorer .property-carousel .property-card{border:1px solid CanvasText;box-shadow:none}}
+
+/* Compact research highlights; complete evidence is in the card disclosure. */
+.research-preview .consumer-highlight-list{gap:5px}
+.research-preview .helper{font-size:11px;line-height:1.4}
+.consumer-capacity-note{display:block;color:var(--hl-unknown);font-weight:600;margin-top:3px}
+
+/* Readable, host-theme-aware decision headings; never rely on color alone. */
+.consumer-section .consumer-section-title{font-size:20px;line-height:1.3;font-weight:750;min-width:0;overflow-wrap:anywhere}
+.consumer-section[data-section-id="top"] .consumer-section-title,
+.consumer-section[data-section-id="eligible"] .consumer-section-title{color:var(--hl-good)}
+.consumer-section[data-section-id="recommended-details"] .consumer-section-title,
+.consumer-section[data-section-id="closer-look"] .consumer-section-title,
+.consumer-section[data-section-id="needs-verification"] .consumer-section-title,
+.consumer-section[data-section-id="unverified"] .consumer-section-title,
+.consumer-section[data-section-id="alternatives"] .consumer-section-title,
+.consumer-section[data-section-id="stretch-budget"] .consumer-section-title,
+.consumer-section[data-section-id="unknown-status"] .consumer-section-title{color:var(--hl-unknown)}
+.consumer-section[data-section-id="known-mismatch"] .consumer-section-title,
+.consumer-section[data-section-id="excluded"] .consumer-section-title{color:var(--hl-bad)}
+.consumer-section[data-section-id="historical-reference"] .consumer-section-title,
+.consumer-section[data-section-id="pending"] .consumer-section-title{color:var(--muted)}
+.consumer-section .consumer-section-description{font-size:13px;line-height:1.45}
+@media(max-width:480px){.consumer-section .consumer-section-title{font-size:18px}}
+@media(forced-colors:active){.consumer-section .consumer-section-title{color:CanvasText!important}}

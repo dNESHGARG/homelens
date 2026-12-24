@@ -352,3 +352,20 @@ test("gallery gutters align snap, arrow and map navigation and selected scan row
   assert.match(src,/left:galleryScrollLeft\(location.scroller,location.card\)/);
   assert.match(src,/galleryCardIndex\(cards.map/);
 });
+
+test("compact cards bound research previews and resize to the active property",()=>{
+  assert.match(src,/const preview=researchFindings.filter[\s\S]*?slice\(0,4\)/);
+  assert.match(src,/Research highlights/);
+  assert.match(src,/Attributed research findings[\s\S]*technical.append\(full\)/);
+  assert.match(src,/multiResidenceNotice/);
+  assert.match(src,/Workspace full/);
+  assert.match(src,/new ResizeObserver\(syncHeight\)/);
+  assert.match(src,/observer of galleryHeightObservers.splice\(0\)/);
+});
+
+test("decision section headings use semantic theme colors without replacing explicit labels",()=>{
+  assert.match(src,/section\.dataset\.sectionId=id/);
+  for(const id of ["top","recommended-details","closer-look","known-mismatch","historical-reference"])assert.ok(css.includes('[data-section-id="'+id+'"] .consumer-section-title'));
+  assert.match(css,/consumer-section \.consumer-section-title\{font-size:20px/);
+  assert.match(css,/max-width:480px\)\{\.consumer-section \.consumer-section-title\{font-size:18px/);
+});

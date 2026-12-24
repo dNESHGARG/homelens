@@ -142,7 +142,7 @@ function widgetRead(result: ReturnType<typeof getHomeWorkspace>, photoOrigins:re
       decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
       investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
       acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
-      discoveryReceipt,discoveryAudit,visualHandoff:s.visualHandoff,photoDelivery:{allowedOrigins:photoOrigins},textPresentation:{inventoryCoverage:s.textPresentation.inventoryCoverage,radiusScreenings:s.textPresentation.radiusScreenings,properties:s.textPresentation.properties.map(p=>({id:p.id,researchFindings:p.researchFindings,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))}}};
+      discoveryReceipt,discoveryAudit,visualHandoff:s.visualHandoff,photoDelivery:{allowedOrigins:photoOrigins},textPresentation:{inventoryCoverage:s.textPresentation.inventoryCoverage,preferenceSummary:s.textPresentation.preferenceSummary,workspaceCapacity:s.textPresentation.workspaceCapacity,radiusScreenings:s.textPresentation.radiusScreenings,properties:s.textPresentation.properties.map(p=>({id:p.id,multiResidenceNotice:p.multiResidenceNotice,researchFindings:p.researchFindings,budgetDifferences:p.budgetDifferences.map(({criterionId,difference,direction,currency,currencyAssumed})=>({criterionId,difference,direction,currency,currencyAssumed}))}))}}};
 }
 
 /** Commit before reporting success. Ambiguous writes must never be reported as unsaved. */
@@ -278,12 +278,12 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
           normalizePropertyResearch(op).map(c=>c.observationId):[]));
         const saved=p.observations.filter(o=>o.observationId&&requestedIds.has(o.observationId));
         return {id:p.id,address:p.address,eligibility:p.eligibility,marketStatus:p.marketStatus,
-          criteria:p.criteria.map(c=>({id:c.id,label:c.label,status:c.status})),researchFindings:p.researchFindings,
+          criteria:p.criteria.map(c=>({id:c.id,label:c.label,status:c.status})),multiResidenceNotice:p.multiResidenceNotice,researchFindings:p.researchFindings,
           savedFactCount:saved.length,savedFacts:saved.slice(0,24),savedFactsTruncated:saved.length>24};
       });
       const canonicalRecommendationCount=s.decisionView.counts.recommended;
-      return {content:[{type:"text" as const,text:"Research saved to existing HomeLens revision "+workspace.revision+" for "+propertyIds.length+" saved properties. "+canonicalRecommendationCount+" canonical recommendations across "+s.textPresentation.inventory.length+" saved property entries. Use only the canonical statuses and attributed findings in this receipt; savedFacts are focused submitted observations, not independent verification. If truncated, offer the saved report; do not independently rank, infer verification, produce a competing map or shortlist, or repeat the inventory. Offer Refresh saved results. No new search or widget opened."}],
-        structuredContent:{kind:"property-research-receipt" as const,workspace,favorites,propertyIds,properties,canonicalRecommendationCount,propertyEntries:s.textPresentation.inventory.length,radiusScreenings:s.textPresentation.radiusScreenings}};
+      return {content:[{type:"text" as const,text:"Research saved to existing HomeLens revision "+workspace.revision+" for "+propertyIds.length+" saved properties. "+canonicalRecommendationCount+" eligible candidates meeting must-haves across "+s.textPresentation.inventory.length+" saved property entries. Use only the canonical statuses and attributed findings in this receipt; savedFacts are focused submitted observations, not independent verification. If truncated, offer the saved report; do not independently rank, infer verification, produce a competing map or shortlist, or repeat the inventory. Offer Refresh saved results. No new search or widget opened."}],
+        structuredContent:{kind:"property-research-receipt" as const,workspace,favorites,propertyIds,properties,canonicalRecommendationCount,propertyEntries:s.textPresentation.inventory.length,preferenceSummary:s.textPresentation.preferenceSummary,workspaceCapacity:s.textPresentation.workspaceCapacity,radiusScreenings:s.textPresentation.radiusScreenings}};
     }
     const response=input.presentation==="widget"?widgetRead(result,photoOrigins):withWorkspaceReceipt(result,true,true,false,input.presentation==="widget-preparation"?"widget-preparation":input.presentation==="compact"?"compact":"full");
     if(process.env.HOMELENS_PERF_LOG==="1")console.log(JSON.stringify({event:"homelens-refine-performance",operations:input.operations.map(op=>op.type),elapsedMs:Math.round(performance.now()-started),responseBytes:Buffer.byteLength(JSON.stringify(response))}));

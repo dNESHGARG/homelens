@@ -82,7 +82,7 @@ type RankingOutput = {
     }[]
   }[];
   searchContext?: SearchContext;
-  textPresentation?: {radiusScreenings?:{criterionId:string;radius:{anchor:string;distance:number;unit:string};within:number;outside:number;unknown:number;conflicting:number}[];inventoryCoverage?:{summary:string};properties?:{id:string;researchFindings?:{criterionId:string;criterion:string;status:DecisionDetail["status"];text:string;qualifier:string;source:{publisher:string;url:string};kind:"radius"|"assessment"|"related"}[];budgetDifferences?:{criterionId:string;direction:"below"|"above"|"at";difference:number;currency:"USD";currencyAssumed:boolean}[];cityDistance?:{miles:number;from:string;to:string;reference:string}|null;schoolIndices?:number[];observations?:{label:string;value:string|number|boolean;qualifier:string;units:string|null;source:{publisher:string;url:string}}[]}[]};
+  textPresentation?: {preferenceSummary?:{eligible:number;allPreferencesSupported:number;preferencesUnconfirmedOrNotMet:number};workspaceCapacity?:{limit:number;used:number;remaining:number};radiusScreenings?:{criterionId:string;radius:{anchor:string;distance:number;unit:string};within:number;outside:number;unknown:number;conflicting:number}[];inventoryCoverage?:{summary:string};properties?:{id:string;multiResidenceNotice?:string|null;researchFindings?:{criterionId:string;criterion:string;status:DecisionDetail["status"];text:string;qualifier:string;source:{publisher:string;url:string};kind:"radius"|"assessment"|"related"}[];budgetDifferences?:{criterionId:string;direction:"below"|"above"|"at";difference:number;currency:"USD";currencyAssumed:boolean}[];cityDistance?:{miles:number;from:string;to:string;reference:string}|null;schoolIndices?:number[];observations?:{label:string;value:string|number|boolean;qualifier:string;units:string|null;source:{publisher:string;url:string}}[]}[]};
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
@@ -146,6 +146,7 @@ let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
 let ranking: RankingOutput | undefined;
 let rankingBusy = false;
+const galleryHeightObservers:ResizeObserver[]=[];
 let syncPriceControls: (()=>void)|undefined;
 type PropertyGroup = PrimaryGroup | "eligible" | "needs-verification" | "all" | "browse" | "favorites";
 let mapWorkspaceId="";
@@ -595,6 +596,7 @@ function galleryScrollLeft(scroller:HTMLElement,card:HTMLElement):number {
 
 function renderRanking(): void {
   if (!ranking) return;
+  for(const observer of galleryHeightObservers.splice(0))observer.disconnect();
   const results = $<HTMLDivElement>("#results");
   const currentSession=ranking.workspace?.sessionId;
   const previousCards:CardViewState[]=[];
@@ -708,12 +710,15 @@ function renderRanking(): void {
   sortSelect.disabled=recommended.length===0;
   sortSelect.addEventListener("change",()=>{activeSort=sortSelect.value as SortMode;activePropertyGroup="browse";renderRanking();});
   sortControls.append(sortLabel,sortSelect);
-  const heading = element("strong", "explorer-count", activePropertyGroup==="browse" ? (recommended.length ? recommended.length + (recommended.length===1?" matching home":" matching homes") : "No exact matches yet") : availableSection?.label ?? "Saved homes");
+  const heading = element("strong", "explorer-count", activePropertyGroup==="browse" ? (recommended.length ? recommended.length + (recommended.length===1?" eligible home":" eligible homes") : "No exact matches yet") : availableSection?.label ?? "Saved homes");
   const fmtAsk=(price:ResolvedAsk)=>new Intl.NumberFormat("en-US",{style:"currency",currency:price.currency!,maximumFractionDigits:0}).format(price.amount!);
   const decisionNote = element("p","consumer-result-note",
     transactionVisible.length+" saved "+(transactionVisible.length===1?"home":"homes")+" · "+
-    recommended.length+" "+(recommended.length===1?"recommendation":"recommendations")+
-    (recommended.length?" based on listing-reported evidence.":". Alternatives remain available below; uncertain or inactive listings are not recommendations."));
+    recommended.length+" meeting must-haves · "+browsePlan.filter(section=>section.id==="top").reduce((n,section)=>n+section.ids.filter(id=>recommended.some(r=>identity(r)===id)).length,0)+" with all stated preferences supported.");
+  const needsVerification=browsePlan.find(section=>section.id==="closer-look")?.ids.length??0;
+  if(needsVerification)decisionNote.append(element("span","consumer-capacity-note"," · "+needsVerification+" need verification (not recommended)."));
+  const capacity=ranking.textPresentation?.workspaceCapacity;
+  if(capacity&&capacity.remaining===0)decisionNote.append(element("span","consumer-capacity-note"," · Workspace full ("+capacity.used+"/"+capacity.limit+" source identities); new records cannot be added."));
   decisionBrief.append(element("p","helper",view?.presentation?.headline ?? "Ranking is based on reported listing details."));
   const opportunityPolicy = element("p", "helper",view?.policy ??
     "Physical fit, preferences and source-reported opportunity determine order. Availability remains unconfirmed.");
@@ -818,6 +823,7 @@ function renderRanking(): void {
       content.append(element("p","property-warning","Source describes project or land only; not an existing-home recommendation."));
     const scopeDescription=result.dwelling&&dwellingDescription(result.dwelling);
     if(scopeDescription) technical.append(element("p","property-facts",scopeDescription));
+    if(propertyPresentation?.multiResidenceNotice)content.append(element("p","property-warning consumer-scope-warning",propertyPresentation.multiResidenceNotice));
     const links=propertySourceLinks({...result.source,recordId:result.decision.property.sourceId},result.canonicalProperty?.sourceRecordIds,ranking.properties,ranking.results);
     if (result.opportunity) {
       const o = result.opportunity;
@@ -1057,6 +1063,8 @@ function renderRanking(): void {
       const b=budget[0];
       statusRow.append(element("span","consumer-budget-note",new Intl.NumberFormat("en-US",{style:"currency",currency:b.currency,maximumFractionDigits:2}).format(b.difference)+" below budget"+(b.currencyAssumed?" (USD assumed)":"")));
     }
+    const preferenceChecks=result.decision.criteria.filter(d=>d.criterion.importance==="prefer");
+    if(recommendedCard&&preferenceChecks.length)statusRow.append(element("span","consumer-fit-count",preferenceChecks.filter(d=>d.status==="verified").length+"/"+preferenceChecks.length+" preferences supported"));
     const quickChecks = element("div", "consumer-checks");
     // Group statuses into short dot-separated rows; preserve every active criterion
     // and its exact numeric shortfall in the overview, full detail in the disclosure.
@@ -1081,16 +1089,37 @@ function renderRanking(): void {
     if(quickChecks.childElementCount)fit.append(quickChecks);
     if(fit.childElementCount)content.append(fit);
     const researchFindings=propertyPresentation?.researchFindings??[];
-    if(researchFindings.length){
-      const observations=element("section","card-feature-section");
-      observations.append(element("h4","card-section-title","Research findings"));
-      for(const note of researchFindings){
-        const row=element("p","property-highlights",note.criterion+" · "+note.text);
-        const attribution=element("span","helper"," · "+(note.kind==="related"?"Related report, not proof of fit":note.kind==="radius"?"Derived straight-line estimate":"Criterion: "+checklistStatus(note.status).label)+" · "+note.qualifier+" · ");
-        const link=element("a","",note.source.publisher);link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
-        row.append(attribution,link);observations.append(row);
+    const seenPreview=new Set<string>();
+    const previewText=(note:typeof researchFindings[number])=>{
+      if(note.kind==="radius"){
+        const match=/^Approx\. ([\d.]+ (?:mi|km)) from saved listing coordinates to (.+?) \(/.exec(note.text);
+        if(match)return "Approx. "+match[1]+" to "+match[2]+" (straight-line)";
       }
+      return note.text.replace(/^Retained source-reported summary \(not a quotation\):\s*/i,"");
+    };
+    const preview=researchFindings.filter(note=>{
+      const key=previewText(note).toLowerCase().replace(/\s+/g," ").trim();
+      if(seenPreview.has(key))return false;seenPreview.add(key);return true;
+    }).slice(0,4);
+    if(preview.length){
+      const observations=element("section","card-feature-section research-preview");
+      observations.append(element("h4","card-section-title","Research highlights"));
+      const rows=element("ul","consumer-highlight-list");
+      for(const note of preview){
+        const value=previewText(note);
+        const row=element("li","property-highlights",value.length>155?value.slice(0,154)+"…":value);
+        const link=element("a","helper",note.source.publisher);link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        row.append(" · ",link);rows.append(row);
+      }
+      observations.append(rows,element("p","helper","Reported findings; see Details & sources for evidence and qualifications."));
       content.append(observations);
+      const full=element("section","card-feature-section");
+      full.append(element("h4","card-section-title","Attributed research findings"));
+      for(const note of researchFindings){
+        const row=element("p","property-highlights",note.criterion+" · "+note.text+" · "+(note.kind==="related"?"Related report, not proof of fit":checklistStatus(note.status).label)+" · "+note.qualifier+" · ");
+        const link=element("a","",note.source.publisher);link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";row.append(link);full.append(row);
+      }
+      technical.append(full);
     }
 
     // Classify monetary observations once; boolean HOA/fee presence flags
@@ -1172,11 +1201,12 @@ function renderRanking(): void {
       ));
       technical.append(summarySection);
     }
-    if (highlights.length) {
+    const distinctHighlights=highlights.filter(fact=>!preview.some(note=>previewText(note).toLowerCase().includes(String(fact.value).trim().toLowerCase())));
+    if (distinctHighlights.length && !preview.length) {
       const features=element("section","card-feature-section");
       features.append(element("h4","card-section-title","Listing highlights"));
       const featureList=element("ul","consumer-highlight-list");
-      for(const fact of highlights.slice(0,2)){
+      for(const fact of distinctHighlights.slice(0,2)){
         featureList.append(element("li", "property-highlights",
           typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
       }
@@ -1350,8 +1380,9 @@ function renderRanking(): void {
   const cardLocations=new Map<string,{card:HTMLElement;scroller:HTMLElement;section:HTMLElement;mapDock:HTMLElement}>();
   const galleryRefreshes:(()=>void)[]=[];
   const galleryRestores:(()=>void)[]=[];
-  const renderGallery=(label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
+  const renderGallery=(id:string,label:string,description:string,items:readonly RankingOutput["results"][number][])=>{
     const section=element("section","consumer-section");
+    section.dataset.sectionId=id;
     const title=element("h3","consumer-section-title",label);
     const header=element("div","gallery-controls");
     title.append(element("span","section-count"," · "+items.length));
@@ -1363,18 +1394,32 @@ function renderRanking(): void {
     const focus=(index:number)=>{const card=cards[index];if(card)scroller.scrollTo({
       left:galleryScrollLeft(scroller,card),behavior:"smooth"});};
     let activeId:string|undefined;
+    let observedCard:HTMLElement|undefined;
+    const syncHeight=()=>{
+      if(!scroller.isConnected||!observedCard)return;
+      const style=getComputedStyle(scroller);
+      const gutter=(Number.parseFloat(style.paddingTop)||0)+(Number.parseFloat(style.paddingBottom)||0);
+      const scrollbar=Math.max(0,scroller.offsetHeight-scroller.clientHeight);
+      scroller.style.height=Math.ceil(observedCard.getBoundingClientRect().height+gutter+scrollbar)+"px";
+    };
+    const heightObserver=typeof ResizeObserver==="undefined"?null:new ResizeObserver(syncHeight);
+    if(heightObserver)galleryHeightObservers.push(heightObserver);
+    const watchHeight=(card:HTMLElement|undefined)=>{
+      if(!card)return;
+      heightObserver?.disconnect();observedCard=card;heightObserver?.observe(card);syncHeight();
+    };
     const index=()=>galleryCardIndex(cards.map(card=>card.getBoundingClientRect().left),scroller.getBoundingClientRect().left,galleryInset(scroller));
     const showPanel=(i:number)=>{
       const id=cards[i]?.dataset.propertyId;if(!id||id===activeId)return;
       if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous)previous.setDetails(false);}
-      activeId=id;scroller.dataset.activePropertyId=id;
+      activeId=id;scroller.dataset.activePropertyId=id;watchHeight(cards[i]);
       section.querySelectorAll<HTMLButtonElement>(".compact-property-row").forEach(row=>row.setAttribute("aria-pressed",String(row.dataset.propertyId===id)));
     };
     const initialIndex=selectGalleryCard(cards.map(card=>card.dataset.propertyId!),scroller.getAttribute("aria-label")??"",previousCards);
     showPanel(initialIndex);
     galleryRestores.push(()=>{
       const selected=cards[initialIndex];if(!selected)return;
-      scroller.scrollLeft=galleryScrollLeft(scroller,selected);
+      scroller.scrollLeft=galleryScrollLeft(scroller,selected);watchHeight(selected);
       const state=previousCards.find(p=>p.propertyId===selected.dataset.propertyId);
       if(!state)return;
       const panel=propertyPanels.get(state.propertyId);
@@ -1417,7 +1462,7 @@ function renderRanking(): void {
     }
     galleryHost.append(section);
   };
-  for(const section of gallerySections)renderGallery(section.label,section.description,section.items);
+  for(const section of gallerySections)renderGallery(section.id,section.label,section.description,section.items);
   if(!visibleResults.length)galleryHost.append(element("p","helper",activePropertyGroup==="favorites"?"No favorites yet. Choose Recommendations and select a heart to save a home.":"No saved properties in this view."));
   const auditPanel = element("details", "discovery-audit");
   const audit = ranking.discoveryAudit;
