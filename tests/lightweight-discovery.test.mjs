@@ -235,7 +235,7 @@ test("MCP exact comparison is revision-bound, complete, repeatable, and runtime/
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const ok=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
   const runtime=await ok("get_homelens_runtime");
-  assert.equal(runtime.version,"0.2.115");assert.equal(runtime.persistence,"process-local");
+  assert.equal(runtime.version,"0.2.116");assert.equal(runtime.persistence,"process-local");
   const listings=Array.from({length:40},(_,i)=>({...listing,address:(i+1)+" Synthetic Fixture Rd",source:{...source,recordId:String(i),url:"https://example.org/"+i}}));
   const start=await ok("submit_discovered_homes",{chatgptResponse:unavailableDebug,criteria,reviewedAt:time,listings,searchContext:{geography:{anchor:"Example Center"}}});
   assert.deepEqual(start.runtimeReceipt,runtime);
@@ -717,7 +717,7 @@ test("every saved search revision offers the exact non-enumerated Markdown repor
    assert.equal(report.revision,s.workspace.revision);
    assert.equal(report.sourceRecords,40);assert.equal(report.propertyEntries,40);
    assert.match(report.filename,/^HomeLens-.*-revision-\d+\.md$/);
-   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.115 · session "+s.workspace.sessionId));
+   assert.ok(r.content[0].text.startsWith("HomeLens 0.2.116 · session "+s.workspace.sessionId));
    assert.ok(r.content[0].text.indexOf(report.filename)<r.content[0].text.indexOf(s.textPresentation.text));
    assert.ok(r.content[0].text.endsWith(s.textPresentation.text));
    const link=r.content.find(c=>c.type==="resource_link");
@@ -1074,5 +1074,30 @@ test("widget preparation asks the host once for unresolved room totals only",asy
   assert.equal(next.recommended,1);
   const clear=await call("submit_discovered_homes",{...args,listings:[{...listing,facts:[...facts,{label:"Baths",value:3}]}]});
   assert.equal(clear.roomReview,undefined);
+ }finally{await client.close();await server.close();}
+});
+
+test("HL-055 preserves current price and explicit transaction across provider labels",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"market-review",version:"1.0.0"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);
+ try{
+  await client.connect(ct);
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r.content).slice(0,400));return r.structuredContent};
+  const base=[{label:"Status",value:"Active"},{label:"Price",value:1167000,units:"USD"},{label:"Beds",value:3},{label:"Baths",value:3.5}];
+  const submit=(facts)=>call("submit_discovered_homes",{presentation:"widget-preparation",chatgptResponse:unavailableDebug,
+    criteria:[criteria[0],{...criteria[0],id:"baths",field:"bathrooms",target:"3 bathrooms",userText:"3 bathrooms"},
+    {id:"price",field:"askingPrice",comparison:"at-most",threshold:1250000,userText:"Under $1.25M",target:"$1.25M",importance:"must"}],
+    transactionIntent:"buy",reviewedAt:time,listings:[{...listing,facts:[...base,...facts]}]});
+  for(const label of ["Listing type","Transaction","Availability status","Listing badge"]){
+   const s=await submit([{label,value:"For sale"}]);assert.equal(s.recommended,1,label);assert.equal(s.marketReview,undefined);
+  }
+  for(const facts of [[],[{label:"Listing type",value:"For rent"}],[{label:"Listing type",value:"For sale",qualifier:"historical"}],[{label:"Listing badge",value:"For sale",listingEventId:"old"}]]){
+   assert.equal((await submit(facts)).recommended,0);
+  }
+  const wording="For sale. Offered at $1,167,000.";
+  const s=await submit([{label:"Listing remarks",value:wording}]);
+  const task=s.marketReview[0];assert.deepEqual(task.fields,["Listing status","Asking price"]);
+  const updated=await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,presentation:"widget-preparation",operations:[{type:"attach-property-research",propertyId:task.propertyId,source:task.source,facts:[{label:"Listing status",value:"For sale",sourceText:wording},{label:"Asking price",value:1167000,units:"USD",sourceText:wording}]}]});
+  assert.equal(updated.recommended,1);assert.equal(updated.marketReview,undefined);
  }finally{await client.close();await server.close();}
 });
