@@ -7,7 +7,7 @@ import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source
 import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
 import {transactionKind,matchesTransaction,propertyNumbers} from "../../packages/application/src/presentation-inventory.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
-import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation,type MapPoint} from "../../packages/application/src/map-results.ts";
+import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation} from "../../packages/application/src/map-results.ts";
 import {displayedFavoriteIds,persistFavorite,type FavoritePending,type FavoriteReceipt} from "./favorite-interaction.ts";
 import { withHistoricalGalleryLast } from "./gallery-sections.ts";
 import { renderPropertySchools } from "./property-schools.ts";
@@ -17,8 +17,7 @@ import { assessmentKey, criterionAssessmentKey, type QualitativeAssessment } fro
 import { attributedLocation, locationLookupUrl } from "./property-location.ts";
 import { claimSemantic, MARKET_STATUS_RESEARCH_ID } from "../../packages/application/src/claim-semantics.ts";
 import { App, applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from "@modelcontextprotocol/ext-apps";
-import { groupReportedCosts, groupReportedPrices, sameResearchIdentity } from "./property-evidence.ts";
-import { groupResearchChecks, relatedRecordClusters } from "./property-evidence.ts";
+import { groupReportedCosts, groupReportedPrices, sameResearchIdentity, groupResearchChecks, relatedRecordClusters } from "./property-evidence.ts";
 import { checklistGroups, checklistStatus } from "./criterion-checklist.ts";
 import { dwellingDescription, type dwellingContext } from "../../packages/application/src/dwelling-context.ts";
 import type { ResolvedAsk } from "../../packages/application/src/asking-price.ts";
@@ -137,10 +136,8 @@ const summary = $<HTMLDivElement>("#summary");
 const status = $<HTMLDivElement>("#status");
 
 const newForm = $<HTMLFormElement>("#new-criterion");
-const defaults: Criterion[] = []; // Do not invent or silently carry a demo user’s priorities.
-const cloneDefaults = (): Criterion[] => defaults.map(item => ({ ...item }));
-let search: SearchState = { transaction: "buy", city: "", criteria: cloneDefaults() };
-let activeTab = "exact";
+// Do not invent or silently carry a demo user’s priorities.
+let search: SearchState = { transaction: "buy", city: "", criteria: [] };
 let connected = false;
 let assessedProperty: PropertyDecisionOutput | undefined;
 let comparison: ComparisonOutput | undefined;
@@ -1201,12 +1198,11 @@ function renderRanking(): void {
       ));
       technical.append(summarySection);
     }
-    const distinctHighlights=highlights.filter(fact=>!preview.some(note=>previewText(note).toLowerCase().includes(String(fact.value).trim().toLowerCase())));
-    if (distinctHighlights.length && !preview.length) {
+    if (highlights.length && !preview.length) {
       const features=element("section","card-feature-section");
       features.append(element("h4","card-section-title","Listing highlights"));
       const featureList=element("ul","consumer-highlight-list");
-      for(const fact of distinctHighlights.slice(0,2)){
+      for(const fact of highlights.slice(0,2)){
         featureList.append(element("li", "property-highlights",
           typeof fact.value==="boolean" && fact.category==="feature" ? fact.label + (fact.value?" reported":" reported absent") : fact.label + ": " + renderClaimValue(fact)));
       }
@@ -1850,7 +1846,6 @@ function renderRanking(): void {
     const markers:MapMarker[]=visibleResults.flatMap(r=>{
       const id=identity(r),location=known.get(id);
       if(inlineMapId&&id!==inlineMapId)return [];
-      const property=mapRecords.get(id);
       const facts=cardLocations.get(id)?.card.querySelector(".consumer-facts")?.textContent??undefined;
       const photo=photoFor(r);
       return location?.status==="located"&&location.point?[{...location.point,id,address:r.decision.property.address,label:r.askingPrice?.status==="resolved"?fmtAsk(r.askingPrice):"Price unavailable",pinLabel:String(numbers.get(id)??""),facts,photo:photo&&allowedPhoto(photo)?photo:undefined}]:[];
@@ -2096,7 +2091,6 @@ function renderRanking(): void {
 }
 
 function showTab(tab: string): void {
-  activeTab = tab;
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
     button.setAttribute("aria-selected", String(button.dataset.tab === tab));
   });
@@ -2347,7 +2341,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(button => {
   button.addEventListener("click", () => showTab(button.dataset.tab || "exact"));
 });
 city.addEventListener("input", renderSummary);
-$<HTMLButtonElement>("#reset").addEventListener("click", () => { search.criteria = cloneDefaults(); renderCriteria(); });
+$<HTMLButtonElement>("#reset").addEventListener("click", () => { search.criteria = []; renderCriteria(); });
 $<HTMLButtonElement>("#add").addEventListener("click", () => {
   newForm.hidden = false;
   $<HTMLInputElement>("#new-title").focus();

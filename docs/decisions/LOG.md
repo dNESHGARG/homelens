@@ -572,3 +572,10 @@ the fallback. Unknown/ambiguous scope remains unconfirmed. Do not overwrite
 raw observations, invent unit allocations or change default whole-property
 interpretation. Scope-sensitive results are source reports, not independent
 confirmation of dwelling layout.
+
+## HL-049 — Limit cleanup to provably redundant implementation
+Enable unused-symbol checks, remove dead local state/imports and simplify
+equivalent branches; preserve existing public tools, ranking semantics and
+compatibility paths. Avoid speculative refactors or removing exported APIs
+based on lexical search alone. Distinguish provider discovery from permitted
+additive source handoff in reviewer documentation.
