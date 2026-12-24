@@ -600,3 +600,5 @@ first unchanged. Explicit selected-session read still works. Contract assertions
 cover all four search variants. Candidate 0.2.114; no live discovery or deployment.
 
 HL-054 (0.2.115) adds compact listing previews, status badge normalization and bounded saved room review. Test new imports and host review on mobile after deployment.
+
+HL-055 (0.2.116) covers explicit provider status and purchase price handoff. Host interpretation still needs live validation.
