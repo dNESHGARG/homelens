@@ -637,3 +637,6 @@ Use the exact attributed structured city/state displayed in the card to evaluate
 
 ## 2026-12-24 — HL-060: bounded saved-home verification
 Recognize explicit current transaction banners with days-on-market, preserve negated/terminal status safeguards, and include attributed physical classification in saved-observation assessment. A detached claim alone does not establish single-family. User-triggered per-card and bounded batch verification requests target existing canonical IDs and sources, never new discovery, automatic promotion or criteria changes. Reuse the existing revisioned evidence mutation flow.
+
+## 2026-12-24 — Submission freeze (0.2.120)
+Owner confirmed the latest release appears to work and requested a reviewer-first README covering product, architecture, design, handoff, QA, deployment and roadmap. No further feature expansion before submission. Source release PR #134 merged to main; exact hosted identity and independent reviewer access remain separate checks. This documentation-only change does not bump the application release or alter runtime behavior.
