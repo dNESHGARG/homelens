@@ -622,3 +622,7 @@ are distinct from conversation-level access control.
 ### HL-054 — Listing details and room evidence (0.2.115)
 
 Cap card highlights at three lines and preserve complete saved claims in Details. Keep generic Active separate from explicit sale badges. Prefer structured counts, then conservative paired totals from current remarks. Ask the host to review up to five unresolved records during initial widget preparation. Host interpretation and existing saved inventory still require live validation.
+
+### HL-055 — Market evidence (0.2.116)
+
+Preserve explicit transaction labels and associate generic prices only with a current sale from the same event and date. For up to five unresolved records in initial widget preparation, request a single host review of retained market wording. No inference from buyer intent or monthly estimates. Missing provider evidence stays unknown.
