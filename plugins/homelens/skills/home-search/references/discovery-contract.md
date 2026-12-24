@@ -3,7 +3,7 @@
 # HomeLens default discovery — fast first results
 
 ## Choose the mode before discovery
-**All follow-up research is additive:** reuse the active session for any topic or criterion change. Append relevant new candidates, attach new facts to saved homes, preserve inventory, favorites and unchanged criteria; re-rank all accumulated homes. Only create a separate workspace on explicit request. No unrelated discovery for focused checks.
+**Search scope:** A new chat or standalone search starts a fresh workspace. Use only criteria and geography requested for that search in the current chat; never inherit a budget, gardens, schools, accessibility, radius, favorites, listings or session ID from another chat or saved memory. Reuse past search context only when the user explicitly asks. For example, a new chat asking for 2-bedroom/2-bath homes in East Bay has no prior $1.75M cap or garden preference. Explicit continuations of the current saved search ("these homes", "find more", criteria edits) are additive and preserve unchanged criteria and inventory. If unclear which search is intended, ask rather than guessing.
 
 Ordinary initial US home search = one authorized discovery route, then **submit_discovered_homes** once with discoveryMode="default" and presentation="widget-preparation". Begin immediately; no technical preamble or advanced research contract. After the bounded review, call show_home_workspace (presentation="widget-only") as the final step in the same turn without a user command.
 

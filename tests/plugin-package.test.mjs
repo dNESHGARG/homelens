@@ -163,3 +163,16 @@ test("all discovery contracts distinguish HomeLens tools from third-party proper
     assert.doesNotMatch(instructions,/request permission for (?:any )?connected real-estate app/i,path);
   }
 });
+
+test("HL-053: new-search isolation is explicit in all host routing contracts",()=>{
+ for(const path of ["skills/home-search/SKILL.md","skills/home-search/references/discovery-contract.md","skills/home-search/references/research-discovery-contract.md","skills/home-search/references/search-contract.md"]){
+  const instructions=readFileSync(file(path),"utf8");
+  assert.match(instructions,/A new chat or standalone search starts a fresh workspace/);
+  assert.match(instructions,/never inherit a budget, gardens, schools, accessibility, radius, favorites, listings or session ID from another chat or saved memory/);
+  assert.match(instructions,/Reuse past search context only when the user explicitly asks/);
+  assert.match(instructions,/Explicit continuations of the current saved search/);
+  assert.doesNotMatch(instructions,/start a separate workspace only on explicit|only create a separate workspace on explicit/i);
+ }
+ const research=readFileSync(file("skills/home-research/SKILL.md"),"utf8");
+ assert.match(research,/Do not import remembered session IDs or criteria from another chat/);
+});

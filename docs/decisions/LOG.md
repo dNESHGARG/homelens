@@ -610,3 +610,11 @@ existing reads. No data deletion, new discovery, or changes to revision checks.
   check may persist server-sourced exact-address estimates, with distinct
   provenance and approximate straight-line semantics. Retain all listing
   records and criteria. No implicit lookup during criteria edits.
+
+### HL-053 — new search versus continuation
+New chat/standalone search is an independent workspace by default. No budget,
+preferences, geography, favorites or inventory inherited from prior chat
+memory unless requested by the user. Explicit continuations preserve the active
+workspace; explicit prior-session selection remains supported. The host chooses
+the criteria and session ID, so routing guidance and backend state separation
+are distinct from conversation-level access control.
