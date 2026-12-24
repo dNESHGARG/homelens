@@ -359,6 +359,7 @@ function output(id: string, workspace: Workspace) {
  * The caller still owns authorized discovery; its reported manifest is not a
  * market coverage guarantee. Do not publish a collecting or intermediate row. */
 export const submitHomeSearchInputSchema = accumulatedRankingInputSchema.safeExtend({
+  criteria:accumulatedRankingInputSchema.shape.criteria.describe("Only criteria requested for this search; never inherit other-chat preferences or remembered criteria unless the user requests reuse."),
   skipSchoolResearch:z.boolean().optional(),
   chatgptResponse:chatgptDebugSchema.optional(),
   discoveryLimitation: z.string().trim().min(1).max(300).optional(),
@@ -503,13 +504,13 @@ const appendDiscovery = z.object({
   passes: discoveryPassesSchema.default([])
 }).strict().refine(op => op.properties.length + op.candidates.length + op.passes.length > 0, "Empty discovery batch");
 export const refineWorkspaceInputSchema = z.object({
-  sessionId: z.string().uuid(),
+  sessionId: z.string().uuid().describe("Current chat’s active workspace ID, or a past workspace explicitly selected by the user. Never reuse a remembered ID for a new search."),
   expectedRevision: z.number().int().positive(),
   chatgptResponse:chatgptDebugSchema.optional(),
   presentation:z.enum(["favorite-receipt","widget","compact","widget-preparation"]).optional().describe("Use compact for conversational criteria-only edits: small saved mutation receipt, no repeated property inventory. Widget is for UI controls; widget-preparation for initial discovery review."),
   operations: z.array(z.discriminatedUnion("type", [add, change, setNumericThreshold, purchasePriceRange, restoreOriginalCriteria, remove, setTransaction, attachClaim, assessSavedObservations, propertyResearchSchema, recordAttempt, appendDiscovery, completeDiscovery, appendRaw, updateContext, attachVisuals, ingestDiscovery, schoolResearchOperation, favoriteOperation])).min(1).max(15)
 }).strict();
-export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid() }).strict();
+export const getWorkspaceInputSchema = z.object({ sessionId: z.string().uuid().describe("Current chat’s active workspace ID or a prior workspace explicitly selected by the user; never silently resume another chat’s workspace.") }).strict();
 
 function requireWorkspace(id: string) {
   const workspace = sessions.read(id);
