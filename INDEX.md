@@ -14,6 +14,7 @@
 | ChatGPT / Claude separation | [Client architecture](docs/architecture/CLIENTS.md) |
 | Milestones | [Milestones](docs/delivery/MILESTONES.md) |
 | Roadmap | [Roadmap](docs/delivery/ROADMAP.md) |
+| Reviewer handoff | [Synopsis, architecture, QA and release gates](docs/delivery/REVIEWER-HANDOFF.md) |
 | GitHub issue taxonomy | [Tickets](docs/delivery/TICKETS.md) |
 | Test plan | [Testing](docs/quality/TEST_PLAN.md) |
 | Customer evidence | [Research](docs/research/INDEX.md) |

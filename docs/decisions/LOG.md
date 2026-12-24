@@ -545,3 +545,10 @@ or city distance as eligibility evidence. Keep descriptive, criterion-bound and 
 findings distinguishable; prioritize partial findings without upgrading qualification.
 The conversation and widget consume the saved revision, not independent screening
 or ranked lists. Decisions are conservative when identity or source points are unresolved.
+
+## 2026-12-23 — HL-046: Shared gallery snap inset
+Apply a single CSS gutter to the carousel and corresponding card alignment,
+selection, restoration and map navigation. Keep scan rows inset from their
+border. Presentation only; no change to canonical results or discovery.
+Reviewer access and public publishing remain separate approval and validation
+gates.

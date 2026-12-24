@@ -1,6 +1,6 @@
 import {createMountRecovery,workspaceIdFromToolInput} from "./mount-recovery.ts";
 import {explorePrompts,propertyCardTone} from "./explore-prompts.ts";
-import {selectGalleryCard,type CardViewState} from "./card-view-state.ts";
+import {selectGalleryCard,galleryCardDelta,galleryCardIndex,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
 import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
@@ -584,6 +584,13 @@ async function saveFavorite(propertyId:string,favorite:boolean):Promise<void>{
     if(sameWorkspace)syncFavoriteControls();
     else if(ranking?.workspace)syncFavoriteControls();
   }
+}
+
+function galleryInset(scroller:HTMLElement):number {
+  return Number.parseFloat(getComputedStyle(scroller).scrollPaddingLeft)||0;
+}
+function galleryScrollLeft(scroller:HTMLElement,card:HTMLElement):number {
+  return scroller.scrollLeft+galleryCardDelta(card.getBoundingClientRect().left,scroller.getBoundingClientRect().left,galleryInset(scroller));
 }
 
 function renderRanking(): void {
@@ -1354,9 +1361,9 @@ function renderRanking(): void {
     const cards=items.flatMap(item=>{const card=cardById.get(identity(item));if(!card)return [];
       cardLocations.set(identity(item),{card,scroller,section,mapDock:propertyPanels.get(identity(item))!.mapDock});scroller.append(card);return [card];});
     const focus=(index:number)=>{const card=cards[index];if(card)scroller.scrollTo({
-      left:scroller.scrollLeft+card.getBoundingClientRect().left-scroller.getBoundingClientRect().left,behavior:"smooth"});};
+      left:galleryScrollLeft(scroller,card),behavior:"smooth"});};
     let activeId:string|undefined;
-    const index=()=>cards.reduce((best,card,i)=>Math.abs(card.getBoundingClientRect().left-scroller.getBoundingClientRect().left)<Math.abs(cards[best].getBoundingClientRect().left-scroller.getBoundingClientRect().left)?i:best,0);
+    const index=()=>galleryCardIndex(cards.map(card=>card.getBoundingClientRect().left),scroller.getBoundingClientRect().left,galleryInset(scroller));
     const showPanel=(i:number)=>{
       const id=cards[i]?.dataset.propertyId;if(!id||id===activeId)return;
       if(activeId){closePropertyMapOnSwipe(activeId);const previous=propertyPanels.get(activeId);if(previous)previous.setDetails(false);}
@@ -1367,7 +1374,7 @@ function renderRanking(): void {
     showPanel(initialIndex);
     galleryRestores.push(()=>{
       const selected=cards[initialIndex];if(!selected)return;
-      scroller.scrollLeft=scroller.scrollLeft+selected.getBoundingClientRect().left-scroller.getBoundingClientRect().left;
+      scroller.scrollLeft=galleryScrollLeft(scroller,selected);
       const state=previousCards.find(p=>p.propertyId===selected.dataset.propertyId);
       if(!state)return;
       const panel=propertyPanels.get(state.propertyId);
@@ -1786,7 +1793,7 @@ function renderRanking(): void {
     const link=element("button","secondary","View property details");link.type="button";
     link.addEventListener("click",()=>{
       const location=cardLocations.get(id);if(!location)return;
-      location.scroller.scrollTo({left:location.card.offsetLeft-location.scroller.offsetLeft,behavior:"auto"});
+      location.scroller.scrollTo({left:galleryScrollLeft(location.scroller,location.card),behavior:"auto"});
       location.card.scrollIntoView({block:"nearest",inline:"nearest"});
     });
     link.setAttribute("aria-label","View details for "+result.decision.property.address);
