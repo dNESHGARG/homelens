@@ -8,7 +8,7 @@ import type { PropertyRecord, PropertyEvidence } from "../../data/src/property-r
 import { evaluatePropertyQuality, validPropertyNumber } from "../../data/src/property-quality.ts";
 
 /**
- * A property decision is NOT a listing-availability decision.
+ * A property decision may consume a reconciled, source-reported listing opportunity. Independent availability verification remains unknown.
  * A provider's direct structured observation is attributable evidence, not independent verification
  * that the provider's underlying real-world data is correct.
  */
@@ -79,6 +79,17 @@ export type ScopedNumericEvidence = Partial<Record<"bedrooms"|"bathrooms"|"squar
   status:"reported"|"unknown"|"conflicting"; value?:number; lowerBound?:number; source?:PropertyEvidence<number>["source"]; caveat:string; mainResidenceFromHeadline?:boolean; reportedHeadline?:number; bathroomLayout?:{full:number;half:number}
 }>>;
 
+export type ListingOpportunityEvidence = {
+  status:string;
+  intent:"buy"|"rent"|"both";
+  statusReports:readonly {interpreted:string|null;qualifier:string;source:{publisher:string;recordId:string;observedAt:string}}[];
+};
+function availabilityIntent(criterion:PropertyCriterion, fallback:ListingOpportunityEvidence["intent"]):ListingOpportunityEvidence["intent"] {
+  const text=(criterion.userText+" "+criterion.target).toLowerCase();
+  const buy=/\b(?:sale|purchase|buy)\b/.test(text),rent=/\b(?:rent|rental|lease)\b/.test(text);
+  return buy&&rent?"both":buy?"buy":rent?"rent":fallback;
+}
+
 export function evaluatePropertyDecision(
   input: PropertyRecord,
   criteria: readonly PropertyCriterion[],
@@ -87,7 +98,8 @@ export function evaluatePropertyDecision(
   thresholdReports: Readonly<Record<string,ThresholdReport[]>> = {},
   askingPrice?: ResolvedAsk,
   scoped: ScopedNumericEvidence = {},
-  bathroomCaveat?: string
+  bathroomCaveat?: string,
+  listingOpportunity?: ListingOpportunityEvidence
 ): PropertyDecision {
   for (const criterion of criteria) validCriterion(criterion);
   const sourceFetchTime = fetchedAt ?? input.quality?.fetchedAt;
@@ -170,6 +182,26 @@ export function evaluatePropertyDecision(
       continue;
     }
     if (criterion.comparison === "requires-verification") {
+      if(field==="availability"&&listingOpportunity){
+        const status=listingOpportunity.status;
+        const intent=availabilityIntent(criterion,listingOpportunity.intent);
+        const matches=status==="both-reported"||status==="sale-reported"&&intent!=="rent"||status==="rental-reported"&&intent!=="buy";
+        const mismatch=["pending","sold","off-market"].includes(status)||status==="sale-reported"&&intent==="rent"||status==="rental-reported"&&intent==="buy";
+        const observations:ClaimObservation[]=listingOpportunity.statusReports
+          .filter(r=>r.qualifier==="reported"&&r.interpreted===status&&(matches||mismatch))
+          .map(r=>({criterionId:criterion.id,polarity:matches?"supports":"refutes",strength:"direct",
+            explanation:"Reconciled source-reported listing status: "+status,
+            source:{provider:r.source.publisher,reference:r.source.recordId,observedAt:r.source.observedAt}}));
+        if(observations.length){
+          evidence.push(...observations);
+          details.push({criterion,status:matches?"verified":"contradicted",
+            reportStatus:matches?"source-reported-support":"source-reported-refutation",
+            evidence:observations,explanation:matches?"Current listing source reports the requested transaction; availability is not independently verified.":"Current listing source reports a different transaction or non-active status."});
+        }else details.push({criterion,status:status==="conflicting"?"conflicting":"unknown",
+          ...(status==="conflicting"?{reportStatus:"conflicting-reports" as const}:{}),
+          evidence:[],explanation:status==="conflicting"?"Conflicting attributed listing-status reports":"Current listing status or transaction is not established",nextAction:"Check an authorized, current listing source"});
+        continue;
+      }
       if(field==="qualitative"||field==="viewDescription"){
         const binding=criterionAssessmentKey(criterion);
         const reports=(record.reportedFeatures??[]).filter(r=>r.key===binding&&r.sameRecordStructured&&r.sourceText);
