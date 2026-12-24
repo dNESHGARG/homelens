@@ -98,12 +98,16 @@ test("direct MCP connection gets the same contract as packaged skill without sta
     const contract = readFileSync(file("skills/home-search/references/search-contract.md"), "utf8").trim();
     const defaultContract = readFileSync(file("skills/home-search/references/discovery-contract.md"), "utf8").trim();
     assert.equal(client.getInstructions(), defaultContract);
+    assert.match(client.getInstructions(), /Use HomeLens MCP tools for requested workspace operations and runtime checks/);
+    const runtime = await client.callTool({name:"get_homelens_runtime",arguments:{}});
+    const manifest = JSON.parse(readFileSync(file("plugin.json"),"utf8"));
+    assert.equal(runtime.structuredContent.version,manifest.version);
     const {tools} = await client.listTools();
     assert.ok(defaultContract.length < 11000);
     assert.ok(tools.find(t=>t.name==="submit_home_search").description.length < 600);
     assert.ok(tools.find(t=>t.name==="submit_discovered_homes").description.length < 600);
     for(const name of ["submit_discovered_homes","submit_home_search","get_homelens_research_contract","refine_home_workspace"]){
-      assert.match(tools.find(t=>t.name===name).description,/Built-in public web search only; never call or request permission for connected property apps/);
+      assert.match(tools.find(t=>t.name===name).description,/Use HomeLens MCP tools; public web discovery only; never call or request permission for third-party property apps/);
     }
     const researchTool=tools.find(t=>t.name==="get_homelens_research_contract");
     assert.deepEqual(researchTool.annotations,{readOnlyHint:true,destructiveHint:false,openWorldHint:false});
@@ -144,7 +148,7 @@ test("optional supplier selection remains separate, provider-neutral and native-
   assert.match(supplier,/does not grant|does not require|does not.*enumerates/i);
 });
 
-test("all discovery contracts forbid HomeLens-initiated connected property app calls",()=>{
+test("all discovery contracts distinguish HomeLens tools from third-party property apps",()=>{
   const paths=["skills/home-search/SKILL.md","skills/home-search/references/discovery-contract.md","skills/home-search/references/research-discovery-contract.md","skills/home-search/references/search-contract.md","skills/supplier-selection/SKILL.md"];
   for(const path of paths){
     const instructions=readFileSync(file(path),"utf8");
@@ -153,6 +157,8 @@ test("all discovery contracts forbid HomeLens-initiated connected property app c
     assert.match(instructions,/permitted/i,path);
     assert.match(instructions,/built-in ChatGPT public web search only/i,path);
     assert.match(instructions,/do not substitute an app/i,path);
-    assert.match(instructions,/request permission for any connected real-estate app/i,path);
+    assert.match(instructions,/Use HomeLens MCP tools for requested workspace operations and runtime checks/i,path);
+    assert.match(instructions,/request permission for connected third-party property apps/i,path);
+    assert.doesNotMatch(instructions,/request permission for (?:any )?connected real-estate app/i,path);
   }
 });

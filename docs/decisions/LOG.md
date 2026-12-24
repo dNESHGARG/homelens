@@ -579,3 +579,13 @@ equivalent branches; preserve existing public tools, ranking semantics and
 compatibility paths. Avoid speculative refactors or removing exported APIs
 based on lexical search alone. Distinguish provider discovery from permitted
 additive source handoff in reviewer documentation.
+
+## HL-050 — Scope discovery restrictions to third-party suppliers
+The fresh custom MCP installation displayed HomeLens but produced native search
+prose and refused an explicit runtime tool request, citing the discovery routing
+instructions. Clarify that HomeLens's own MCP workspace and runtime tools are
+used for requested operations, subject to normal host permissions. Restrict
+new discovery to authorized built-in public web search or already-produced
+permitted results independently obtained by the user. Do not invoke third-party
+supplier apps on behalf of HomeLens. This is instruction clarification, not a
+change to access controls, data rights, evaluation, or persistence.
