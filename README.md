@@ -91,7 +91,7 @@ See [property explorer UX/design](docs/product/EXPLORER_UX.md) and [user journey
 | Recent stabilization | [HL-060 PR #133](https://github.com/dNESHGARG/homelens/pull/133): precise listing badges, classification review, bounded verification |
 | Owner smoke check | Owner reported latest release appears to work; not an exhaustive recorded acceptance result |
 | Automated checks | Changed TypeScript syntax and targeted smoke checks passed for HL-060. Existing suite/build passed on earlier candidates; full 0.2.120 check/build not independently run in the restricted checkout |
-| Hosted deployment identity | Main version confirmed in repository; exact deployed commit and runtime receipt still need independent confirmation |
+| Hosted deployment identity | Verified by hosted runtime read: 0.2.120, exact release commit 441188af, Redis persistence; no workspace or discovery invoked |
 | Reviewer access | Verify using an independently authorized account before sending access instructions |
 | Public app listing | Not claimed published or approved |
 
