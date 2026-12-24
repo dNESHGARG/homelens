@@ -1,5 +1,5 @@
 import {createMountRecovery,workspaceIdFromToolInput} from "./mount-recovery.ts";
-import {explorePrompts,propertyCardTone} from "./explore-prompts.ts";
+import {explorePrompts,propertyCardTone,verificationPrompt,type ExplorePrompt} from "./explore-prompts.ts";
 import {selectGalleryCard,galleryCardDelta,galleryCardIndex,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
@@ -596,6 +596,24 @@ function renderRanking(): void {
   for(const observer of galleryHeightObservers.splice(0))observer.disconnect();
   const results = $<HTMLDivElement>("#results");
   const currentSession=ranking.workspace?.sessionId;
+  function makeVerificationAction(prompt:ExplorePrompt){
+    const group=element("div","school-batch-controls");
+    const button=element("button","secondary",prompt.label);
+    button.type="button";button.disabled=!connected;
+    const feedback=element("p","helper","");
+    feedback.setAttribute("aria-live","polite");
+    button.addEventListener("click",async()=>{
+      const workspace=ranking?.workspace;
+      if(!workspace||workspace.sessionId!==currentSession||!connected||rankingBusy)return;
+      button.disabled=true;
+      try{
+        const sent=await app.sendMessage({role:"user",content:[{type:"text",text:prompt.request+" Workspace "+workspace.sessionId+" revision "+workspace.revision+"."}]});
+        if(sent.isError)throw new Error("Message not accepted");
+        feedback.textContent="Requested in chat. Refresh saved results after verification.";
+      }catch{feedback.textContent="Could not send the verification request.";button.disabled=false;}
+    });
+    group.append(button,feedback);return group;
+  }
   const previousCards:CardViewState[]=[];
   if(currentSession&&results.dataset.workspaceSessionId===currentSession&&results.dataset.activePropertyGroup===activePropertyGroup){
     for(const scroller of Array.from(results.querySelectorAll<HTMLElement>(".property-carousel"))){
@@ -1373,6 +1391,8 @@ function renderRanking(): void {
     detailsButton.addEventListener("click",()=>setDetails(details.hidden));
     details.addEventListener("toggle",()=>{if(!details.open)setDetails(false);});
     propertyPanels.set(identity(result),{panel,mapDock:cardMapDock,details,button:detailsButton,setDetails});
+    const verification=verificationPrompt([result]);
+    if(verification&&ranking.workspace)content.append(makeVerificationAction(verification));
     cardActions.append(detailsButton);content.append(cardActions,panel);
     card.append(content); list.append(card);
   }
@@ -1441,6 +1461,7 @@ function renderRanking(): void {
     }
     section.append(header);
     if(description)section.append(element("p","consumer-section-description",description));
+    if(items.length>1&&ranking?.workspace){const verification=verificationPrompt(items);if(verification)section.append(makeVerificationAction(verification));}
     section.append(scroller);
     // Compact scan-through navigation, not another detailed property card.
     // Keep canonical order and stable numbers; selecting a row reveals its
