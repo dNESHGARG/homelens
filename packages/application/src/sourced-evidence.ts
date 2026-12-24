@@ -7,9 +7,9 @@ import { bathroomBreakdown, bathroomCountKey, listingBathLayout } from "./bathro
 import { canonicalPropertyResults } from "./canonical-property.ts";
 import { reconcileEvidence, type ReconciliationGuard } from "./evidence-reconciliation.ts";
 import { resolvePropertyIdentity } from "./property-identity.ts";
-import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, compatibleMarketStatuses, interpretMarketObservation, transactionValue, reportedPropertyClassification, isSimpleHouseCriterion } from "./claim-semantics.ts";
+import { claimSemantic, isMarketStatusClaim, isUnknownMarketStatusKey, marketValue, compatibleMarketStatuses, interpretMarketObservation, transactionValue, reportedPropertyClassification, explicitPropertyScope, isSimpleHouseCriterion } from "./claim-semantics.ts";
 import { z } from "zod";
-import { dwellingContext } from "./dwelling-context.ts";
+import { dwellingContext, multiResidenceNotice } from "./dwelling-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { resolveAskingPrice, isAskingPrice, type ResolvedAsk } from "./asking-price.ts";
 import { partialEvidenceLeads } from "./criterion-evidence.ts";
@@ -184,10 +184,33 @@ function sameRecordNumeric(input:SourcedEvidenceInput["properties"][number],fiel
 /** Resolve explicit listing headline counts separately from main-residence facts.
  * Raw positive evidence is limited to exact typed headline observations with
  * matching publisher, record, URL and observation time; retain original spans. */
-function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:readonly ExtractedObservation[]=[]):import("./property-decision.ts").ScopedNumericEvidence {
+function singleDwellingHeadline(input:SourcedEvidenceInput["properties"][number],related:readonly SourcedEvidenceInput["properties"][number][]):boolean {
+  const active=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>c.qualifier==="reported"||c.qualifier==="conflicting");
+  const same=active(input).filter(c=>sameAssessmentRecord(c.source,input.source));
+  const classification=(c:typeof same[number])=>explicitPropertyScope(reportedPropertyClassification(c));
+  // Establish scope from the headline's own source; contrary reports in any
+  // confirmed linked record veto the inference. Never infer from address alone.
+  const single=input.identity?.propertyScope==="single-home"||same.some(c=>c.qualifier==="reported"&&classification(c)==="single-home");
+  if(!single)return false;
+  return [input,...related].every(p=>{
+    const observations=active(p);
+    if(p.identity?.propertyScope&&p.identity.propertyScope!=="single-home"&&p.identity.propertyScope!=="unknown")return false;
+    if(multiResidenceNotice(p.identity?.propertyScope?[p.identity.propertyScope]:[],observations))return false;
+    return !observations.some(c=>{
+      const scope=classification(c);
+      if(scope&&scope!=="single-home"&&scope!=="unknown"||scope==="single-home"&&c.qualifier==="conflicting")return true;
+      if(["combinedBedrooms","combinedBathrooms","combinedArea"].includes(claimSemantic(c)??""))return true;
+      const text=c.label+" "+String(c.value)+" "+(c.sourceText??"");
+      // A single-family classification alone does not rule out an ADU.
+      return /\b(?:adu|adus|jadu|accessory dwelling(?: unit)?|guest (?:house|home|cottage|unit|quarters)|second (?:house|home|residence|dwelling|unit)|multiple (?:homes|houses|residences|units)|separate (?:houses|homes|residences|dwelling units|living (?:space|quarters)|apartment|unit|studio)|in[- ]law (?:unit|suite|apartment)|combined[- ]buildings|multi[- ]family|duplex|triplex|fourplex)\b/i.test(text);
+    });
+  });
+}
+function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:readonly ExtractedObservation[]=[],related:readonly SourcedEvidenceInput["properties"][number][]=[]):import("./property-decision.ts").ScopedNumericEvidence {
   const same=(source:{publisher:string;recordId:string;url?:string;observedAt:string})=>source.publisher===input.source.publisher&&source.recordId===input.source.recordId&&source.url===input.source.url&&source.observedAt===input.source.observedAt;
   const claims=(input.dossier?.claims??[]).filter(c=>sameAssessmentRecord(c.source,input.source));
   const context=dwellingContext(claims);
+  const single=singleDwellingHeadline(input,related);
   const entries=[["bedrooms",context.combinedBedrooms,"listingBedrooms"],["bathrooms",context.combinedBathrooms,"listingBathrooms"],["squareFeet",context.combinedArea,"listingArea"]] as const;
   const out:import("./property-decision.ts").ScopedNumericEvidence={};
   for(const [field,total,key] of entries){
@@ -195,6 +218,7 @@ function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:rea
     const extracted=raw.filter(o=>o.key===key&&o.scope==="listing-headline"&&same(o.source));
     if(!total.evidence.length&&!headline.length&&!extracted.length)continue;
     const primary=sameRecordNumeric(input,field);
+    const mainResidenceFromHeadline=single&&primary===undefined&&!total.evidence.length&&related.every(p=>sameRecordNumeric(p,field)===undefined);
     const observations=[...total.evidence,...headline,...extracted];
     const valid=observations.filter(o=>typeof o.value==="number"&&Number.isFinite(o.value)&&o.value>=0&&(field!=="bedrooms"||Number.isInteger(o.value))&&
       (field==="squareFeet"?o.value>0&&/^(sq ft|sqft|ft2|ft²|square feet)$/i.test(("units" in o?o.units:"unit" in o?o.unit:undefined)??""):! ("units" in o)||!o.units||/^(count|beds|bedrooms|baths|bathrooms)$/i.test(o.units)));
@@ -210,14 +234,14 @@ function scopedEvidence(input:SourcedEvidenceInput["properties"][number],raw:rea
         const source=headline[0]?.source??input.source;
         out[field]=layout.status==="conflicting"?{status:"conflicting",caveat:"Explicit bathroom layout and counts disagree; reconcile source evidence."}:
           {status:"reported",value:layout.equivalent,source:{provider:source.publisher,recordId:source.recordId,observedAt:source.observedAt},
-            reportedHeadline:layout.headline,bathroomLayout:{full:layout.full,half:layout.half},
+            mainResidenceFromHeadline,reportedHeadline:layout.headline,bathroomLayout:{full:layout.full,half:layout.half},
             caveat:"Listing headline: "+layout.headline+" baths; explicit layout: "+layout.full+" full + "+layout.half+" half = "+layout.equivalent+" bath equivalents. Dwelling allocation not established."};
         continue;
       }
     }
     const label=field==="squareFeet"?"living area":field;
     const chosen=valid[0]?.source??input.source;
-    out[field]={status:conflict?"conflicting":value===undefined?"unknown":"reported",value,
+    out[field]={mainResidenceFromHeadline,status:conflict?"conflicting":value===undefined?"unknown":"reported",value,
       source:{provider:chosen.publisher,recordId:chosen.recordId,observedAt:chosen.observedAt},
       caveat:(total.evidence.length?"Includes combined buildings; ":"Listing headline total; ")+"main-residence "+label+(primary===undefined?" not reported":": "+primary.toLocaleString("en-US"))+". Confirm layout if separate units are present."};
   }
@@ -567,7 +591,11 @@ export function buildRankedSourcedProperties(input: SourcedRankingInput, supplie
   const identity=suppliedIdentity??resolvePropertyIdentity(data.properties,[]);
   const guards=suppliedGuards??reconcileEvidence(data,[...extraction],identity).guards;
   const raw=extraction.flatMap(e=>e.observations);
-  const scoped=new Map(data.properties.map(p=>[sourceIdentity(p.source),scopedEvidence(p,raw)]));
+  const scoped=new Map(data.properties.map(p=>{
+    const group=identity.groups.find(g=>g.sourceRecordIds.includes(sourceIdentity(p.source)));
+    const related=data.properties.filter(other=>other!==p&&group?.sourceRecordIds.includes(sourceIdentity(other.source)));
+    return [sourceIdentity(p.source),scopedEvidence(p,raw,related)] as const;
+  }));
   const opportunities = new Map(data.properties.map(p => {
     const id=sourceIdentity(p.source), opportunity=sourceReportedOpportunity(p,data.transactionIntent,data.reviewedAt,raw), guard=guards[id];
     if(guard?.marketBlock){

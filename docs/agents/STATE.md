@@ -504,3 +504,17 @@ restart/recovery and reviewer access still pending.
 
 HL-047 visual polish: 20px gallery headings (18px narrow), semantic theme colors,
 muted counts and explicit non-recommendation subtitle. No ranking changes.
+
+### HL-048 — main-residence headline scope (issue #106)
+Owner-hosted 0.2.108 screenshots demonstrate Redis recovery after deployment
+and a same-version restart (same session, revision 11, 100 entries, 88
+eligible); individual fact-by-fact equality was not audited. A subsequent
+explicit main-residence refinement retained all 100 entries at revision 12
+but produced zero eligible: ordinary listing headlines were excluded too.
+0.2.109 permits attributable same-record single-home headline counts for a
+main-residence requirement only when explicit scope/type supports a single
+home, no combined/secondary-dwelling evidence or conflicting scope is
+retained, and no direct main-residence count takes precedence. This is
+source-reported fit, not independent verification of physical layout.
+Unknown scope and apparent multi-residence totals remain unconfirmed. No
+default whole-property behavior change, new search, or widget controls.

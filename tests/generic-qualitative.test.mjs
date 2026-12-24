@@ -102,6 +102,7 @@ test("MCP: detached-unit listing headline survives missing primary fields, exact
  try {
   await client.connect(ct);
   const p=property("headline");delete p.bedrooms;
+  p.dossier.claims.push({key:"sourceFact",label:"Listing description",category:"other",value:"Main house plus a detached ADU; allocation of headline dimensions not reported.",source:p.source,qualifier:"reported"});
   const physical=(key,value,units)=>({key,label:key,category:"physical",value,units,source:p.source,qualifier:"reported"});
   p.dossier.claims.push(physical("listingBedrooms",4,"count"),physical("listingBathrooms",3,"count"),physical("listingArea",2298,"sq ft"),{key:"askingPrice",label:"Ask",category:"price",value:1499000,source:p.source,qualifier:"reported"});
   const beds={id:"beds",userText:"3+ bedrooms",target:"3",field:"bedrooms",comparison:"at-least",threshold:3,importance:"must"};

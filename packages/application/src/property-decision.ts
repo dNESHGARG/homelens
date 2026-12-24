@@ -76,7 +76,7 @@ function validCriterion(c: PropertyCriterion): void {
 }
 
 export type ScopedNumericEvidence = Partial<Record<"bedrooms"|"bathrooms"|"squareFeet", {
-  status:"reported"|"unknown"|"conflicting"; value?:number; source?:PropertyEvidence<number>["source"]; caveat:string; reportedHeadline?:number; bathroomLayout?:{full:number;half:number}
+  status:"reported"|"unknown"|"conflicting"; value?:number; source?:PropertyEvidence<number>["source"]; caveat:string; mainResidenceFromHeadline?:boolean; reportedHeadline?:number; bathroomLayout?:{full:number;half:number}
 }>>;
 
 export function evaluatePropertyDecision(
@@ -109,9 +109,10 @@ export function evaluatePropertyDecision(
       continue;
     }
     // Explicit combined counts describe the whole property, not the main home.
-    // Only an explicit main-residence criterion excludes these facts.
-    if(criterion.comparison!=="requires-verification" && criterion.dwellingScope!=="main-residence" &&
-      (field==="bedrooms"||field==="bathrooms"||field==="squareFeet") && scoped[field]){
+    // Main-residence criteria accept a headline only with explicit single-home scope and no contrary evidence.
+    if(criterion.comparison!=="requires-verification" &&
+      (field==="bedrooms"||field==="bathrooms"||field==="squareFeet") && scoped[field] &&
+      (criterion.dwellingScope!=="main-residence"||scoped[field]?.mainResidenceFromHeadline)){
       const total=scoped[field]!;
       const combinedKey=field==="bedrooms"?"combinedBedrooms":field==="bathrooms"?"combinedBathrooms":"combinedArea";
       const listingKey=field==="bedrooms"?"listingBedrooms":field==="bathrooms"?"listingBathrooms":"listingArea";
@@ -122,7 +123,7 @@ export function evaluatePropertyDecision(
         const observation=evidenceFor(field,criterion,{value:total.value,source:total.source});
         evidence.push(observation);
         details.push({criterion,status:observation.polarity==="supports"?"verified":"contradicted",actual:total.value,
-          evidence:[observation],explanation:"Whole-property total: "+observation.explanation,caveat:total.caveat});
+          evidence:[observation],explanation:(criterion.dwellingScope==="main-residence"?"Single-home listing total: ":"Whole-property total: ")+observation.explanation,caveat:criterion.dwellingScope==="main-residence"?"Source reports a single home; headline count attributed to that residence. Confirm layout if additional dwellings are present.":total.caveat});
       }
       continue;
     }

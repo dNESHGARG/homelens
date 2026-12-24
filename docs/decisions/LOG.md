@@ -562,3 +562,13 @@ attributed research highlights, with details available on demand. Warn about
 reported multiple residences without assuming individual-dwelling dimensions.
 Surface the existing 100-source-identity capacity rather than silently implying
 complete provider coverage. No automatic research or discovery on criteria edits.
+
+## HL-048 — Explicit single-home scope can support main-residence dimensions
+Use existing typed dwelling scope. A same-record single-home classification
+allows headline numeric evidence to support an explicit main-residence
+criterion when no contrary retained multi-dwelling/combined-scope evidence
+exists. Linked contradictory scope or a linked explicit primary count vetoes
+the fallback. Unknown/ambiguous scope remains unconfirmed. Do not overwrite
+raw observations, invent unit allocations or change default whole-property
+interpretation. Scope-sensitive results are source reports, not independent
+confirmation of dwelling layout.

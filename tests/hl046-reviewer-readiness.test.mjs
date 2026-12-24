@@ -144,3 +144,33 @@ test("100-record workspace labels eligibility separately, warns about multi-resi
   assert.ok(s.decisionView.browse.find(b=>b.id==="recommended-details").ids.every(id=>verification.ids.includes(id)));
  }finally{await client.close();await server.close();}
 });
+
+test("HL-048: main-residence refinement preserves single-home headline fit without promoting combined or unknown scope",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"dwelling-fixture",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r).slice(0,2000));return r.structuredContent;};
+  const baths={...must,id:"baths",field:"bathrooms",userText:"3+ bathrooms"};
+  const listings=Array.from({length:7},(_,i)=>make(i,"Dwelling fixture"));
+  listings[1].facts.push({label:"Listing remarks",value:"Two separate tenant-occupied houses; front 2 beds/2 baths, rear 3 beds/1 bath."});
+  listings[2].facts.push({label:"Listing remarks",value:"Includes a detached ADU."});
+  listings[3].facts=listings[3].facts.filter(f=>f.label!=="Property type");
+  listings[4].facts.push({label:"Listing remarks",value:"Includes a guest house."},{label:"Main residence bedrooms",value:3},{label:"Main residence bathrooms",value:3});
+  listings[5].facts.push({label:"Combined bedrooms",value:4},{label:"Combined bathrooms",value:3});
+  listings[6].facts.find(f=>f.label==="Baths").value=2;
+  let s=await call("submit_discovered_homes",{criteria:[must,baths],reviewedAt:time,listings});
+  assert.equal(s.decisionView.counts.recommended,6);
+  const initial=s;
+  s=await call("refine_home_workspace",{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations:[
+    {type:"remove",criterionId:"beds"},{type:"remove",criterionId:"baths"},
+    {type:"add",criterion:{...must,dwellingScope:"main-residence"}},
+    {type:"add",criterion:{...baths,dwellingScope:"main-residence"}}]});
+  assert.equal(s.properties.length,7);assert.deepEqual(s.properties,initial.properties);
+  assert.equal(s.workspace.sessionId,initial.workspace.sessionId);assert.equal(s.workspace.revision,initial.workspace.revision+1);
+  assert.equal(s.decisionView.counts.recommended,2);
+  for(const i of [0,4])for(const field of ["beds","baths"])assert.equal(status(s,i,field),"verified",i+" "+field);
+  for(const i of [1,2,3,5])for(const field of ["beds","baths"])assert.equal(status(s,i,field),"unknown",i+" "+field);
+  assert.equal(status(s,6,"baths"),"contradicted");
+  assert.match(s.results.find(r=>r.source.recordId==="fixture-0").decision.criteria.find(c=>c.criterion.id==="beds").caveat,/Source reports a single home/);
+ }finally{await client.close();await server.close();}
+});

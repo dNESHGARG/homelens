@@ -325,3 +325,9 @@ highlights with full saved observations in Details & sources. Report possible
 combined dwelling totals and distinguish source-identity capacity from unique
 homes; a full workspace prevents new identities, not additional evidence for
 existing homes.
+
+An explicit main-residence numeric criterion may use same-record headline
+dimensions when the saved source identifies a single home and no contrary
+multiple-dwelling or combined-scope evidence is retained. Otherwise require
+explicit primary dimensions; unknown scope is not support. Retain whole-property
+headline totals even when they cannot support a main-residence criterion.
