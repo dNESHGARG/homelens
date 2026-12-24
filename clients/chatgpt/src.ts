@@ -1,3 +1,4 @@
+import {createMountRecovery,workspaceIdFromToolInput} from "./mount-recovery.ts";
 import {explorePrompts,propertyCardTone} from "./explore-prompts.ts";
 import {selectGalleryCard,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
@@ -49,6 +50,7 @@ type RankProperty = { address: string; city: string; state: string; source: { ur
 type RankingOutput = {
   kind: "ranked-sourced-properties";
   photoDelivery?:{allowedOrigins:string[]};
+  mapLocations?:MapLocation[];
   criteria: RankCriterion[];
   properties: RankProperty[];
   reviewedAt: string;
@@ -1743,6 +1745,7 @@ function renderRanking(): void {
   const externalStatus=element("p","helper");externalStatus.hidden=true;
   const mapRecords=new Map<string,RankProperty>();
   const known=new Map<string,MapLocation>();
+  const retryable=new Map<string,"failed"|"budget">();
   const mapKeys=new Map<string,string>();
   for(const r of visibleResults){
     const id=identity(r);
@@ -1759,7 +1762,14 @@ function renderRanking(): void {
     const point=consistentPoints(points);
     if(point)known.set(id,{id,status:"located",point});
     else if(point===null)known.set(id,{id,status:"conflicting"});
-    else {const cached=mapEstimates.get(cacheKey);if(cached)known.set(id,cached);}
+    else {
+      const prepared=ranking.mapLocations?.find(location=>location.id===id);
+      if(prepared&&(prepared.status==="located"&&prepared.point&&mapPointValid(prepared.point)||prepared.status==="unavailable"||prepared.status==="conflicting")){
+        known.set(id,prepared);if(prepared.status==="located")mapEstimates.set(cacheKey,prepared);
+      }else{const cached=mapEstimates.get(cacheKey);if(cached)known.set(id,cached);
+        else if(prepared?.status==="failed"||prepared?.status==="budget")retryable.set(id,prepared.status);
+      }
+    }
   }
   const mapSession=ranking.workspace;
   let selectedMapId:string|undefined,inlineMapId:string|undefined,loadingMap=false,overviewWasOpen=mapExpanded;
@@ -1797,7 +1807,11 @@ function renderRanking(): void {
     const remaining=scope.filter(id=>!known.has(id)).length;
     mapLocate.hidden=!mapSession||!remaining;
     mapLocate.textContent=inlineMapId?"Locate this address":"Locate "+Math.min(MAP_BATCH_LIMIT,remaining)+" more saved homes";
-    if(!loadingMap)mapFeedback.textContent=markers.length+" mapped · "+remaining+" not checked · "+(scope.filter(id=>known.has(id)&&known.get(id)?.status!=="located").length)+" unavailable or conflicting.";
+    const failed=scope.filter(id=>!known.has(id)&&retryable.get(id)==="failed").length;
+    const deferred=scope.filter(id=>!known.has(id)&&retryable.get(id)==="budget").length;
+    if(!loadingMap)mapFeedback.textContent=[markers.length+" mapped",remaining-failed-deferred+" not checked",
+      ...(failed?[failed+" lookup failed"]:[]),...(deferred?[deferred+" lookup deferred"]:[]),
+      scope.filter(id=>known.has(id)&&known.get(id)?.status!=="located").length+" unavailable or conflicting"].join(" · ")+".";
   }
   async function locateMap(preferred?:string){
     if(loadingMap||!mapSession)return;
@@ -1812,9 +1826,9 @@ function renderRanking(): void {
       if(response.isError||data?.kind!=="saved-map-locations"||data.sessionId!==mapSession.sessionId||data.revision!==mapSession.revision||!Array.isArray(data.locations))throw Error("Map lookup unavailable");
       for(const entry of data.locations)if(ids.includes(entry.id)&&(!entry.point||mapPointValid(entry.point))){
         if(entry.status!=="failed"&&entry.status!=="budget"){
-          known.set(entry.id,entry);
+          retryable.delete(entry.id);known.set(entry.id,entry);
           const key=mapKeys.get(entry.id);if(key&&entry.status==="located")mapEstimates.set(key,entry);
-        }
+        }else retryable.set(entry.id,entry.status);
       }
       loadingMap=false;drawMap(selectedMapId);
     }catch{mapFeedback.textContent="Address lookup unavailable in this host. Try again or open the selected address externally.";}
@@ -2287,7 +2301,7 @@ newForm.addEventListener("submit", event => {
   search.criteria.push({ id: "custom-" + String(Date.now()) + "-" + String(search.criteria.length), title, target, importance, sourceSupport: "unknown" });
   newForm.reset(); newForm.hidden = true; renderCriteria();
 });
-const app = new App({ name: "HomeLens", version: __HOMELENS_WIDGET_VERSION__ }, { availableDisplayModes: ["inline", "fullscreen"] });
+const app = new App({ name: "HomeLens", version: __HOMELENS_WIDGET_VERSION__ }, { availableDisplayModes: ["inline", "fullscreen"] }, {webMcpBridge:false,autoResize:true});
 
 /** Respect host-provided typography, colors, appearance, and display modes.
  * ChatGPT and Claude supply their own tokens; standalone uses HomeLens defaults.
@@ -2326,7 +2340,7 @@ function applyHostAppearance(context: ReturnType<typeof app.getHostContext>): vo
   }
   applyWorkspaceDensity(context,context.displayMode??acknowledgedDisplayMode);
 }
-app.onhostcontextchanged = context => applyHostAppearance(context);
+app.onhostcontextchanged = context => {try{applyHostAppearance(context);}catch{/* retain usable default appearance */}};
 $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   const context = app.getHostContext();
   const desired = acknowledgedDisplayMode === "fullscreen" ? "inline" : "fullscreen";
@@ -2347,12 +2361,31 @@ $<HTMLButtonElement>("#expand-view").addEventListener("click", async () => {
   }finally{button.disabled=false;}
 });
 
-let pendingBootstrap:WidgetBootstrap|undefined;
+let pendingBootstrap:{workspace:{sessionId:string;revision:number}}|undefined;
+let loadingSession:string|undefined;
+const mountRecovery=createMountRecovery(id=>{
+  if(document.body.classList.contains("workspace-ready")&&ranking?.workspace?.sessionId===id)return;
+  pendingBootstrap??={workspace:{sessionId:id,revision:0}};
+  if(pendingBootstrap.workspace.sessionId===id)void loadSavedWidget();
+});
 let loadSequence=0;
 let loadingTimer:ReturnType<typeof setTimeout>|undefined;
+// Explicitly notify the host after paint as a supplement to SDK auto-sizing.
+// Prevent a loading-only iframe from being left at a stale/zero height.
+function notifyLayout(){
+  if(!connected)return;
+  requestAnimationFrame(()=>{
+    const root=document.documentElement,old=root.style.height;
+    root.style.height="max-content";
+    const height=Math.max(100,Math.ceil(root.getBoundingClientRect().height));
+    root.style.height=old;
+    void app.sendSizeChanged({width:Math.ceil(window.innerWidth),height}).catch(()=>{});
+  });
+}
 function loadingStatus(message:string,retry=false):void{
   $<HTMLElement>("#workspace-loading-status").textContent=message;
   $<HTMLButtonElement>("#workspace-retry").hidden=!retry;
+  notifyLayout();
 }
 function clearLoadingTimer(){if(loadingTimer!==undefined)clearTimeout(loadingTimer);loadingTimer=undefined;}
 function startLoadingTimer(){
@@ -2361,7 +2394,8 @@ function startLoadingTimer(){
 }
 async function loadSavedWidget():Promise<void>{
   const bootstrap=pendingBootstrap;
-  if(!connected||!bootstrap)return;
+  if(!connected||!bootstrap||loadingSession===bootstrap.workspace.sessionId)return;
+  loadingSession=bootstrap.workspace.sessionId;
   const sequence=++loadSequence;
   loadingStatus("Loading saved HomeLens properties…");
   startLoadingTimer();
@@ -2370,24 +2404,38 @@ async function loadSavedWidget():Promise<void>{
     if(sequence!==loadSequence)return;
     const data=(result as ToolResult).structuredContent;
     if(result.isError||!data||!("kind" in data)||data.kind!=="ranked-sourced-properties"||
-       data.workspace?.sessionId!==bootstrap.workspace.sessionId||data.workspace.revision<bootstrap.workspace.revision)
+       data.workspace?.sessionId!==bootstrap.workspace.sessionId||data.workspace.revision<Math.max(bootstrap.workspace.revision,pendingBootstrap?.workspace.sessionId===bootstrap.workspace.sessionId?pendingBootstrap.workspace.revision:0))
       throw new Error("Saved workspace data unavailable");
     render(result as ToolResult);
     clearLoadingTimer();
+    pendingBootstrap=undefined;notifyLayout();
   }catch{
     if(sequence!==loadSequence)return;
     clearLoadingTimer();
     document.body.classList.remove("workspace-ready","saved-comparison-mode");
     loadingStatus("Could not load the saved HomeLens workspace. Retry without searching again.",true);
-  }
+  }finally{if(loadingSession===bootstrap.workspace.sessionId)loadingSession=undefined;}
 }
 $<HTMLButtonElement>("#workspace-retry").addEventListener("click",()=>void loadSavedWidget());
+// A missed result can occur even when the host delivers the full tool arguments.
+// Register both handlers before connecting; only a valid workspace ID can recover.
+app.ontoolinput=value=>{
+  const id=workspaceIdFromToolInput(value.arguments);
+  if(!id||document.body.classList.contains("workspace-ready")&&ranking?.workspace?.sessionId===id)return;
+  if(pendingBootstrap?.workspace.sessionId!==id){
+    ++loadSequence;loadingSession=undefined;
+    pendingBootstrap={workspace:{sessionId:id,revision:0}};
+  }
+  mountRecovery.input(value.arguments);
+};
 app.ontoolresult = value => {
   const result=value as ToolResult, data=result.structuredContent;
   if(data&&"kind" in data&&data.kind==="favorite-mutation-receipt")return;
   if(rankingBusy&&ranking?.workspace&&(!data||( "kind" in data&&data.kind==="workspace-operation-error")))return;
   if(data&&"kind" in data&&data.kind==="ranked-sourced-properties"&&data.workspace&&ranking?.workspace?.sessionId===data.workspace.sessionId&&data.workspace.revision<ranking.workspace.revision)return;
   if(data&&"kind" in data&&data.kind==="home-widget-bootstrap"){
+    if(ranking?.workspace?.sessionId===data.workspace.sessionId&&ranking.workspace.revision>data.workspace.revision&&document.body.classList.contains("workspace-ready"))return;
+    mountRecovery.result();
     pendingBootstrap=data;
     // New hosts can deliver the saved snapshot in the same tool result,
     // avoiding a second read during first paint. Older hosts may omit metadata.
@@ -2398,27 +2446,31 @@ app.ontoolresult = value => {
         ++loadSequence;
         render({structuredContent:initial});
         clearLoadingTimer();
-        pendingBootstrap=undefined;
+        pendingBootstrap=undefined;notifyLayout();
         return;
-      }catch{/* Fall back to the existing revision-safe read. */}
+      }catch{document.body.classList.remove("workspace-ready","saved-comparison-mode");/* Fall back to the existing revision-safe read. */}
     }
     if(connected)void loadSavedWidget();
     return;
   }
+  mountRecovery.result();
+  if(!data&&pendingBootstrap){if(connected)void loadSavedWidget();return;}
   ++loadSequence;
   pendingBootstrap=undefined;
   if(!data){clearLoadingTimer();loadingStatus("HomeLens did not receive structured results. Reopen the saved workspace in ChatGPT.");return;}
-  try{render(result);clearLoadingTimer();}
+  try{render(result);clearLoadingTimer();notifyLayout();}
   catch{clearLoadingTimer();document.body.classList.remove("workspace-ready","saved-comparison-mode");loadingStatus("HomeLens could not display the results. Reopen the saved workspace in ChatGPT.");}
 };
 if(developerDiagnosticsEnabled)document.querySelector("#workspace-loading-help")?.append(" · Widget "+__HOMELENS_WIDGET_VERSION__);
 startLoadingTimer();
 renderCriteria();
 app.connect(undefined,{timeout:10000}).then(() => {
-  applyHostAppearance(app.getHostContext());
   connected = true;
-  if(pendingBootstrap)void loadSavedWidget();
-  else if(ranking)renderRanking();
+  try{applyHostAppearance(app.getHostContext());}catch{/* host styles must not block the saved results */}
+  mountRecovery.connected();
+  if(pendingBootstrap&&pendingBootstrap.workspace.revision>0)void loadSavedWidget();
+  else if(ranking){try{renderRanking();}catch{/* prepared results stay available; explicit Refresh retries a saved read */}}
+  notifyLayout();
   updateStatus("Connected. Source-backed HomeLens results appear when the search tool supplies property records.");
 }).catch(() => {clearLoadingTimer();loadingStatus("ChatGPT widget connection unavailable. Reopen the saved HomeLens workspace in ChatGPT.");});
 

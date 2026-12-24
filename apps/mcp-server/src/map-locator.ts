@@ -1,16 +1,23 @@
 import {getHomeWorkspace} from "../../../packages/application/src/home-workspace.ts";
 import {decisionIdentity} from "../../../packages/application/src/decision-view.ts";
+import {matchesTransaction} from "../../../packages/application/src/presentation-inventory.ts";
 import {sourceIdentity} from "../../../packages/application/src/workspace-state.ts";
 import {MAP_BATCH_LIMIT,consistentPoints,mapPointValid,type MapPoint,type MapLocation} from "../../../packages/application/src/map-results.ts";
 import {sourceSchema} from "../../../packages/application/src/sourced-evidence.ts";
 import type {Geocoder} from "../../../packages/providers/src/geocoding.ts";
 type Snapshot=ReturnType<typeof getHomeWorkspace>["structuredContent"];
+/** Canonical recommendations first, then other visible saved homes, within one batch. */
+export function initialMapIds(snapshot:Snapshot):string[]{
+  const visible=new Set(snapshot.propertyResults.filter(r=>matchesTransaction(r,snapshot.transactionIntent??"buy")).map(decisionIdentity));
+  return [...new Set([...(snapshot.decisionView.orders["best-match"]??[]),...snapshot.propertyResults.map(decisionIdentity)])]
+    .filter(id=>visible.has(id)).slice(0,MAP_BATCH_LIMIT);
+}
 
 /** Session-scoped, bounded read cache; no ranking or evidence writes. */
 export function createMapLocator(geocoders:readonly Geocoder[],dailyLimit=100,clock=()=>new Date().toISOString()){
   let day="",used=0;
   const cache=new Map<string,Promise<MapLocation>>();
-  async function locate(snapshot:Snapshot,ids:readonly string[]):Promise<MapLocation[]>{
+  async function locate(snapshot:Snapshot,ids:readonly string[],allowLookup=true):Promise<MapLocation[]>{
     if(ids.length<1||ids.length>MAP_BATCH_LIMIT||new Set(ids).size!==ids.length)throw new Error("Invalid map batch");
     const byId=new Map(snapshot.propertyResults.map(r=>[decisionIdentity(r),r]));
     if(ids.some(id=>!byId.has(id)))throw new Error("Unknown saved property for map");
@@ -42,6 +49,7 @@ export function createMapLocator(geocoders:readonly Geocoder[],dailyLimit=100,cl
       if(previous)return {id,status:"located",point:previous};
       const key=JSON.stringify([snapshot.workspace.sessionId,id,p.address,p.city,p.state]);
       if(cache.has(key))return cache.get(key)!;
+      if(!allowLookup)return {id,status:"budget"}; // unattempted; widget retains its explicit locate action
       const work=(async():Promise<MapLocation>=>{
         let failed=false;
         for(const geocoder of geocoders){

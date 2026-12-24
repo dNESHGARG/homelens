@@ -175,7 +175,7 @@ test("widget bootstrap has bounded loading, explicit same-session retry and a vi
   assert.match(src,/home-widget-bootstrap/);
   assert.match(src,/sessionId:bootstrap.workspace.sessionId,presentation:"widget"/);
   assert.match(src,/timeout:15000/);
-  assert.match(src,/data.workspace.revision<bootstrap.workspace.revision/);
+  assert.match(src,/data.workspace.revision<Math.max\(bootstrap.workspace.revision/);
   assert.match(src,/Could not load the saved HomeLens workspace/);
   assert.match(src,/workspace-retry.*loadSavedWidget/);
   assert.doesNotMatch(css,/body:not\(.workspace-ready\)::before/);
@@ -309,6 +309,11 @@ test("first paint consumes the same-revision prepared widget snapshot when deliv
   assert.match(src,/initial\.workspace\.revision===data\.workspace\.revision/);
   assert.match(src,/render\(\{structuredContent:initial\}\)/);
   assert.match(src,/if\(connected\)void loadSavedWidget\(\)/);
+  assert.match(src,/app\.ontoolinput=/);
+  assert.match(src,/mountRecovery\.input\(value.arguments\)/);
+  assert.match(src,/mountRecovery\.result\(\)/);
+  assert.match(src,/app\.sendSizeChanged/);
+  assert.match(src,/webMcpBridge:false,autoResize:true/);
 });
 
 test("canonical inline overview keeps one map after galleries, scan-through rows, evidence and refinement",()=>{
