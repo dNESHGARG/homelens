@@ -906,12 +906,12 @@ test("two revisions reconcile Active with Active for sale without discarding fac
  const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
  try{
   const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent;};
-  const facts=[{label:"Beds",value:4},{label:"Baths",value:3},{label:"Asking price",value:895000,units:"USD"}];
+  const facts=[{label:"Beds",value:4},{label:"Baths",value:3},{label:"Price",value:895000,units:"USD"}];
   const statuses=["Active","Active","Active","Active","Active","Active","Active","Current status unconfirmed","Reported active five months ago; current status unconfirmed","Sold","Sold"];
   const listings=statuses.map((status,i)=>({address:(100+i)+" Synthetic Status Rd",city:"Example City",state:"CA",source:{...source,recordId:"status-"+i,url:source.url+"/status/"+i},facts:[...facts,{label:"Listing status",value:status}]}));
   const start=await call("submit_discovered_homes",{criteria:[criteria[0],{id:"baths",field:"bathrooms",comparison:"at-least",threshold:3,importance:"must",userText:"3 bathrooms",target:"3 bathrooms"},{id:"price",field:"askingPrice",comparison:"at-most",threshold:1750000,importance:"must",userText:"Under $1.75M",target:"Under $1.75M"}],reviewedAt:time,transactionIntent:"buy",transactionIntentConfirmedByUser:true,listings});
   assert.equal(start.decisionView.counts.recommended,0);
-  const operations=listings.slice(0,7).map(l=>({type:"attach-property-research",propertyId:start.propertyResults.find(r=>r.source.recordId===l.source.recordId).canonicalProperty.id,source:l.source,facts:[{label:"Listing status",value:"Active for sale"},{label:"Transaction type",value:"sale"}]}));
+  const operations=listings.slice(0,7).map(l=>({type:"attach-property-research",propertyId:start.propertyResults.find(r=>r.source.recordId===l.source.recordId).canonicalProperty.id,source:l.source,facts:[{label:"Listing status",value:"Active for sale"},{label:"Transaction type",value:"sale"},{label:"Asking price",value:895000,units:"USD"}]}));
   const next=await call("refine_home_workspace",{sessionId:start.workspace.sessionId,expectedRevision:start.workspace.revision,operations});
   assert.equal(next.workspace.revision,start.workspace.revision+1);
   assert.equal(next.properties.length,11);assert.equal(next.decisionView.counts.recommended,7);
@@ -921,7 +921,7 @@ test("two revisions reconcile Active with Active for sale without discarding fac
    assert.deepEqual(r.opportunity.statusReports.map(s=>s.value),["Active","Active for sale"]);
    const p=next.properties.find(p=>p.source.recordId===l.source.recordId);
    assert.ok(p.dossier.claims.some(c=>c.key==="transactionType"&&c.value==="sale"));
-   assert.equal(p.dossier.claims.length,6);
+   assert.equal(p.dossier.claims.length,7);
   }
   assert.equal(next.marketStatusAudit.counts.conflicting,0);
   assert.equal(next.results.filter(r=>r.opportunity.status==="sold").length,2);

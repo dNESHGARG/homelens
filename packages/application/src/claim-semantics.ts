@@ -66,18 +66,38 @@ export function transactionValue(value:unknown):"sale"|"rental"|"both"|null {
   if(/^(both|sale and rent|sale or rent|sale and rental|sale or rental)$/.test(v))return "both";
   return null;
 }
-type MarketObservation=ClaimKey&{value:unknown;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string};effectiveDate?:string;listingEventId?:string};
-/** Explicit source-reported transaction type may refine a generic active
- * status only in the same source snapshot/event. Price or user intent alone
- * never confers availability. Preserve the actual reported scalar separately. */
+type MarketObservation=ClaimKey&{value:unknown;units?:string;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string};effectiveDate?:string;listingEventId?:string};
+/** Explicit transaction type, or an active status corroborated by a current
+ * purchase asking price, must refer to the same source snapshot/event. A bare
+ * price or user intent never confers availability. Preserve original claims. */
 export function interpretMarketObservation(claim:MarketObservation,claims:readonly MarketObservation[]):{value:MarketValue|null;conflict:boolean}{
   const value=marketValue(claim.value);
   if(!["active-reported","sale-reported","rental-reported","both-reported"].includes(value??""))return {value,conflict:false};
-  const related=claims.filter(c=>claimSemantic(c)==="transactionType"&&["reported","conflicting"].includes(c.qualifier)&&
+  const snapshot=claims.filter(c=>["reported","conflicting"].includes(c.qualifier)&&
     c.source.publisher===claim.source.publisher&&c.source.recordId===claim.source.recordId&&c.source.url===claim.source.url&&c.source.observedAt===claim.source.observedAt&&
     c.listingEventId===claim.listingEventId&&c.effectiveDate===claim.effectiveDate);
+  const related=snapshot.filter(c=>claimSemantic(c)==="transactionType");
   const tx=[...new Set(related.map(c=>transactionValue(c.value)).filter(v=>v!==null))];
   if(related.some(c=>c.qualifier==="conflicting")||tx.length>1)return {value,conflict:true};
+  if(!related.length&&value==="active-reported"){
+    const asks=snapshot.filter(c=>claimSemantic(c)==="askingPrice");
+    const rent=snapshot.some(c=>claimSemantic(c)==="monthlyRent");
+    // Only explicit asking-price semantics qualify, not bare Price, mortgage,
+    // valuation, previous sale, fees or a monthly payment. No assumption that
+    // an active rental with a purchase asking price is an active sale.
+    if(asks.length){
+      if(rent||asks.some(c=>c.qualifier==="conflicting"))return {value,conflict:true};
+      const amounts=asks.map(c=>{
+        if(c.units&&!/^(?:[A-Z]{3}|\$)$/i.test(c.units.trim()))return NaN;
+        if(typeof c.value==="number")return c.value;
+        const v=typeof c.value==="string"?c.value.trim().replace(/^\$\s*/,""):"";
+        return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v)?Number(v.replaceAll(",","")):NaN;
+      });
+      if(amounts.every(n=>Number.isFinite(n)&&n>0)&&new Set(amounts).size===1&&
+        new Set(asks.map(c=>c.units?.trim().toUpperCase()).filter(u=>u&&u!=="$")).size<=1&&
+        (!claim.effectiveDate||claim.effectiveDate<=claim.source.observedAt.slice(0,10)))return {value:"sale-reported",conflict:false};
+    }
+  }
   if(tx.length!==1||related.some(c=>transactionValue(c.value)===null))return {value,conflict:false};
   const typed=tx[0]==="sale"?"sale-reported":tx[0]==="rental"?"rental-reported":"both-reported";
   return value==="active-reported"?{value:typed,conflict:false}:{value,conflict:value!==typed};
@@ -119,6 +139,9 @@ export function reportedPropertyClassification(claim:{key?:string;category?:stri
   }
 }
 
-export function isSimpleHouseCriterion(value:string):boolean {
-  return /^(?:houses?|(?:single|multi|multiple)[- ]?family (?:homes?|houses?|residences?))$/i.test(value.trim());
+export function houseCriterionClass(value:string):"single"|"multi"|"either"|null {
+  const v=value.trim().replace(/\s+/g," ");
+  if(/^single[- ]family (?:homes?|houses?|residences?)(?: (?:rather than|not|instead of) (?:a )?(?:condos?|condominiums?))?$/i.test(v))return "single";
+  if(/^(?:multi|multiple)[- ]?family (?:homes?|houses?|residences?)$/i.test(v))return "multi";
+  return /^houses?$/i.test(v)?"either":null;
 }
