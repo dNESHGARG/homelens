@@ -1,0 +1,124 @@
+/** Category-scoped interpretation of immutable source claims. A semantic alias
+ * is not a new observation, inferred unit, or assertion of current truth. */
+type ClaimKey = {key:string; category:string; label?:string};
+export const semanticKey = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,"");
+export function claimSemantic(claim:ClaimKey):string|null {
+  const key=semanticKey(claim.key);
+  if (claim.category==="market" || claim.category==="other") {
+    if (["listingstatus","marketstatus"].includes(key) || (claim.category==="market" && key==="status")) return "listingStatus";
+    if (["statusconflict","listingstatusconflict","marketstatusconflict"].includes(key)) return "statusConflict";
+    if (key==="transactiontype" || (key==="sourcefact" && semanticKey(claim.label??"")==="transactiontype")) return "transactionType";
+  }
+  // The host may use an explicit price label with a generic key or different
+  // non-rental category. An exact label is evidence of semantics, not an
+  // inferred value; do not override a contradictory historical/cost key.
+  const askingKeys=["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"];
+  const label=semanticKey(claim.label??"");
+  const nonAsk=/(sold|saleprice|previous|prior|original|historic|estimate|valuation|tax|fee|rent|deposit|cost|hoa|assessment|reduction|per|persqft)/;
+  if (["price","other","market"].includes(claim.category) &&
+      !nonAsk.test(key) && !nonAsk.test(label) &&
+      (askingKeys.includes(key)||askingKeys.includes(label))) return "askingPrice";
+  if (["price","rental"].includes(claim.category) && ["monthlyrent","advertisedrent","baserent"].includes(key)) return "monthlyRent";
+  if (claim.category==="physical") {
+    const fields:Record<string,string>={bedrooms:"bedrooms",bathrooms:"bathrooms",squarefeet:"squareFeet",livingarea:"squareFeet",sqft:"squareFeet",
+      garagespaces:"garageSpaces",garagecapacity:"garageSpaces",listingbedrooms:"listingBedrooms",listingbathrooms:"listingBathrooms",listingarea:"listingArea",combinedbedrooms:"combinedBedrooms",combinedbathrooms:"combinedBathrooms",combinedarea:"combinedArea"};
+    return Object.hasOwn(fields,key)?fields[key]:null;
+  }
+  return null;
+}
+export const isMarketStatusClaim=(claim:ClaimKey)=>["listingStatus","statusConflict"].includes(claimSemantic(claim)??"");
+export const isUnknownMarketStatusKey=(claim:ClaimKey)=>claim.category==="market" && semanticKey(claim.key).includes("status") && !isMarketStatusClaim(claim);
+export type MarketValue="sale-reported"|"rental-reported"|"both-reported"|"active-reported"|"pending"|"sold"|"off-market"|"unknown";
+/** Positive statuses are anchored; e.g. "not for sale" must never become sale-reported. */
+export function marketValue(value:unknown):MarketValue|null {
+  if(typeof value!=="string") return null;
+  const v=value.trim().toLowerCase().replace(/[–—-]/g," ").replace(/\s+/g," ");
+  if(/^(for sale (?:or|and) rent|for rent (?:or|and) sale)$/.test(v))return "both-reported";
+  if(/^(for sale|active sale|listed for sale|active for sale|active \(for sale\)|for sale \(active\)|for sale active|active listing for sale)$/.test(v))return "sale-reported";
+  if(/^(for rent|house for rent|home for rent|apartment for rent|listed for rent|available for rent|for lease|active rental|active for rent|active \(for rent\)|for rent \(active\)|for rent active|active listing for rent)$/.test(v))return "rental-reported";
+  if(/^(active|active listing|currently listed)$/.test(v))return "active-reported";
+  if(/^(pending|pending sale|sale pending|contingent|under contract|pending rental)$/.test(v))return "pending";
+  // The exact source label "Sold for" denotes a reported completed sale, not an asking price.
+  if(v==="sold for"||/^sold for\s+\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))return "sold";
+  // Recognize only complete, terminal status badges, not incidental sale history prose.
+  // A date or amount in a badge does not become an effective date or asking price.
+  const month="(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+  const date=String.raw`(?:\d{4} \d{2} \d{2}|${month} (?:\d{1,2},? )?\d{4})`;
+  const amount=String.raw`\$(?:\d+(?:\.\d+)?[km]|(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?)`;
+  if(new RegExp(String.raw`^(?:sold|closed)(?: (?:on )?${date})?(?: for ${amount})?$`).test(v))return "sold";
+  if(new RegExp(String.raw`^off market(?: (?:on )?${date})?(?: for ${amount})?$`).test(v))return "off-market";
+  if(/^(off market|not listed|removed|listing removed|withdrawn|expired)$/.test(v))return "off-market";
+  if(/^(unknown|unconfirmed|not verified|not reported|unavailable|not for sale|coming soon)$/.test(v))return "unknown";
+  return null;
+}
+/** Generic active is less specific than an explicit active transaction.
+ * Never collapse sale vs rent, active vs terminal, or explicit conflicts. */
+export function compatibleMarketStatuses(values:readonly (MarketValue|null)[]):MarketValue[]{
+  const unique=[...new Set(values.filter((v):v is MarketValue=>v!==null&&v!=="unknown"))];
+  return unique.some(v=>v==="sale-reported"||v==="rental-reported"||v==="both-reported")
+    ?unique.filter(v=>v!=="active-reported"):unique;
+}
+export function transactionValue(value:unknown):"sale"|"rental"|"both"|null {
+  if(typeof value!=="string")return null;
+  const v=value.trim().toLowerCase().replace(/\s+/g," ");
+  if(/^(sale|buy|purchase|for sale)$/.test(v))return "sale";
+  if(/^(rent|rental|lease|for rent|for lease)$/.test(v))return "rental";
+  if(/^(both|sale and rent|sale or rent|sale and rental|sale or rental)$/.test(v))return "both";
+  return null;
+}
+type MarketObservation=ClaimKey&{value:unknown;qualifier:string;source:{publisher:string;recordId:string;url:string;observedAt:string};effectiveDate?:string;listingEventId?:string};
+/** Explicit source-reported transaction type may refine a generic active
+ * status only in the same source snapshot/event. Price or user intent alone
+ * never confers availability. Preserve the actual reported scalar separately. */
+export function interpretMarketObservation(claim:MarketObservation,claims:readonly MarketObservation[]):{value:MarketValue|null;conflict:boolean}{
+  const value=marketValue(claim.value);
+  if(!["active-reported","sale-reported","rental-reported","both-reported"].includes(value??""))return {value,conflict:false};
+  const related=claims.filter(c=>claimSemantic(c)==="transactionType"&&["reported","conflicting"].includes(c.qualifier)&&
+    c.source.publisher===claim.source.publisher&&c.source.recordId===claim.source.recordId&&c.source.url===claim.source.url&&c.source.observedAt===claim.source.observedAt&&
+    c.listingEventId===claim.listingEventId&&c.effectiveDate===claim.effectiveDate);
+  const tx=[...new Set(related.map(c=>transactionValue(c.value)).filter(v=>v!==null))];
+  if(related.some(c=>c.qualifier==="conflicting")||tx.length>1)return {value,conflict:true};
+  if(tx.length!==1||related.some(c=>transactionValue(c.value)===null))return {value,conflict:false};
+  const typed=tx[0]==="sale"?"sale-reported":tx[0]==="rental"?"rental-reported":"both-reported";
+  return value==="active-reported"?{value:typed,conflict:false}:{value,conflict:value!==typed};
+}
+export const MARKET_STATUS_RESEARCH_ID="__homelens_market_status__";
+
+export function explicitPropertyScope(value:unknown):string|undefined {
+  if(typeof value!=="string")return;
+  const v=value.trim().toLowerCase().replace(/\s+/g," ");
+  if(["single-home","individual-unit","multi-unit","land","proposed-construction","unknown"].includes(v))return v;
+  if(/^(single[- ]family(?: (?:home|residence|house|detached))?|detached single[- ]family (?:home|residence))$/.test(v))return "single-home";
+  if(/^(condominium|condo|apartment|individual unit)$/.test(v))return "individual-unit"; // still requires an actual unit identifier
+  if(/^(multi[- ]family|duplex|triplex|fourplex|multi[- ]unit)$/.test(v))return "multi-unit";
+  if(/^(vacant land|vacant lot|land only)$/.test(v))return "land";
+}
+
+/** An explicit property classification in an original generic detail row.
+ * Recognize field/value wrappers, not incidental prose about another home,
+ * neighborhood, planned construction or a feature. Retain the original claim. */
+export function reportedPropertyClassification(claim:{key?:string;category?:string;label:string;value:unknown}):string|undefined {
+  if(typeof claim.value!=="string")return;
+  const value=claim.value.trim().replace(/^\s*[*•-]\s+/,"").trim();
+  const label=semanticKey(claim.label);
+  const typed=["propertytype","propertyscope","hometype"].includes(semanticKey(claim.key??""))||["propertytype","propertyscope","hometype"].includes(label);
+  const wrapped=/^(?:property type|home type)\s*:\s*(.+)$/i.exec(value)?.[1]??/^(.+?)\s+(?:property type|home type)$/i.exec(value)?.[1];
+  if(typed)return wrapped??value;
+  // Bare "Type" is ambiguous. Only exact recognized dwelling classifications
+  // in generic rows qualify; never use this heuristic for property identity.
+  if(label==="type"&&["sourcefact",""].includes(semanticKey(claim.key??""))){
+    const candidate=wrapped??value;
+    const scope=explicitPropertyScope(candidate);
+    if(scope&&scope!=="unknown")return candidate;
+  }
+  // Generic rows with a full explicit type marker can carry negative or
+  // conflicting classifications too; only the evaluator decides fit.
+  if(["sourcefact",""].includes(semanticKey(claim.key??""))&&["propertydetail","propertydetails","detail","details","feature","features"].includes(label)){
+    if(wrapped)return wrapped;
+    if(/^(?:(?:single|multi|multiple)[- ]?family (?:residence|home|house|dwelling|property)|condominium|condo|townhouse|duplex|triplex|fourplex|vacant land)$/i.test(value))return value;
+  }
+}
+
+export function isSimpleHouseCriterion(value:string):boolean {
+  return /^(?:houses?|(?:single|multi|multiple)[- ]?family (?:homes?|houses?|residences?))$/i.test(value.trim());
+}

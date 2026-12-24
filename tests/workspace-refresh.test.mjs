@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { classifyWorkspaceRefresh } from "../clients/chatgpt/workspace-refresh.ts";
+const state=(sessionId="saved",revision=4)=>({sessionId,revision});
+const response=(workspace=state())=>({kind:"ranked-sourced-properties",workspace});
+test("refresh rehydrates the same revision and accepts newer revisions, without downgrading",()=>{
+ assert.equal(classifyWorkspaceRefresh(state(),state(),response()),"reloaded");
+ assert.equal(classifyWorkspaceRefresh(state(),state(),response(state("saved",5))),"updated");
+ assert.equal(classifyWorkspaceRefresh(state(),state("saved",5),response(state("saved",5))),"reloaded");
+ assert.throws(()=>classifyWorkspaceRefresh(state(),state("saved",5),response()),/stale/);
+ assert.throws(()=>classifyWorkspaceRefresh(state(),state(),response(state("saved",3))),/stale/);
+ assert.throws(()=>classifyWorkspaceRefresh(state(),state("other"),response()),/stale/);
+ assert.throws(()=>classifyWorkspaceRefresh(state(),state(),response(state("other",5))),/stale/);
+ assert.throws(()=>classifyWorkspaceRefresh(state(),state(),{kind:"workspace-operation-error"}),/stale/);
+});
+test("refresh and sort precede cards; same-revision read renders, errors preserve old state and filter mutations use compact widget",()=>{
+ const src=readFileSync(new URL("../clients/chatgpt/src.ts",import.meta.url),"utf8");
+ const refresh=src.slice(src.indexOf("async function refreshSavedResults()"),src.indexOf("function showSavedComparison"));
+ assert.match(src,/controls.append\(\.\.\.\(recommended.length\?\[sortControls\]:\[\]\),refresh\)/);
+ assert.match(src,/results.replaceChildren\(heading, \.\.\.\(activePropertyGroup==="browse"\?\[decisionNote\]:\[\]\), criteriaSummary, controls, filterBar/);
+ assert.doesNotMatch(src,/results.after\(refresh\)/);
+ assert.match(refresh,/name: "get_home_workspace", arguments: \{ sessionId:requested.sessionId, presentation:"widget" \}/);
+ assert.match(refresh,/classifyWorkspaceRefresh[\s\S]*render\(result as ToolResult\)/);
+ assert.match(refresh,/Results refreshed/);
+ assert.doesNotMatch(refresh,/submit_discovered_homes|refine_home_workspace|sendMessage/);
+ assert.match(src,/expectedRevision: original.workspace.revision,\s*presentation:"widget"/);
+ assert.match(src,/Filter save not confirmed/);
+ assert.match(src,/Research highlights[\s\S]*content.append\(observations\)/);
+ assert.match(src,/if\(links.length>1\)renderSourceLinks\("Listing sources",links\)/);
+});

@@ -1,0 +1,159 @@
+import { chatgptDebugSchema } from "./chatgpt-debug.ts";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { semanticKey, compatibleMarketStatuses, interpretMarketObservation } from "./claim-semantics.ts";
+import { decisionCriterionSchema, suppliedSourcePropertySchema, sourceSchema, dossierClaimSchema, discoveryAuditSchema } from "./sourced-evidence.ts";
+import { contextObservationSchema, refinementQuestionSchema, geographicScopeSchema } from "./search-context.ts";
+import { discoveryPassesSchema } from "./discovery-receipt.ts";
+import { rawEvidenceBatchSchema, type RawEvidence } from "./raw-evidence.ts";
+import { sourceIdentity } from "./workspace-state.ts";
+
+const digest=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const publicUrl=sourceSchema.shape.url.refine(url=>{const u=new URL(url);return !u.username&&!u.password;},"URL must not contain credentials");
+const factSchema=z.object({
+  label:z.string().trim().min(1).max(120).describe("Original source field label or concise description of the reported fact."),
+  value:z.union([z.string().min(1).max(1600),z.number().finite(),z.boolean()]),
+  units:z.string().trim().min(1).max(40).optional(),
+  sourceText:z.string().min(1).max(1600).optional().describe("Actual original wording only if available and authorized; never manufacture a quotation."),
+  assessment:dossierClaimSchema.shape.assessment,
+  qualifier:z.enum(["reported","historical","conflicting","unverified"]).default("reported"),
+  effectiveDate:dossierClaimSchema.shape.effectiveDate.describe("Source-stated effective date only, not retrieval date."),
+  listingEventId:dossierClaimSchema.shape.listingEventId.describe("Explicit source listing-event ID only; never infer.")
+}).strict().superRefine((fact,ctx)=>{
+  if(fact.assessment&&!fact.sourceText?.trim())ctx.addIssue({code:"custom",path:["sourceText"],message:"Assessment requires actual authorized source wording."});
+});
+const listingSchema=z.object({
+  address:suppliedSourcePropertySchema.shape.address,
+  city:suppliedSourcePropertySchema.shape.city,
+  state:suppliedSourcePropertySchema.shape.state,
+  source:z.object({
+    publisher:sourceSchema.shape.publisher,url:publicUrl,
+    recordId:sourceSchema.shape.recordId.optional().describe("Actual publisher ID if available; otherwise HomeLens assigns a local URL identity."),
+    observedAt:sourceSchema.shape.observedAt
+  }).strict(),
+  facts:z.array(factSchema).max(80).default([]).describe("Every available attributable fact, including partial/contradictory facts. Optional exact qualitative criterion assessment with authorized original sourceText; no category or observation IDs required."),
+  excerpt:z.object({
+    content:z.string().min(1).max(32768),mediaType:z.enum(["text/plain","application/json","text/html"]),
+    retentionAuthorized:z.literal(true)
+  }).strict().optional().describe("Optional authorized original source content as received. Never reconstruct source content or send address-only placeholders."),
+  photo:suppliedSourcePropertySchema.shape.photo.describe("Transfer the exact authorized direct HTTPS property photo URL, source page, attribution and displayAuthorized:true when already available from this listing. A listing-page URL or host-only image ref is not a direct photo. Never guess or infer permission."),
+  coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().optional()
+}).strict();
+export const propertyResearchSchema=z.object({
+  type:z.literal("attach-property-research"),
+  propertyId:z.string().min(1).max(300),
+  source:listingSchema.shape.source,
+  facts:z.array(factSchema).min(1).max(20)
+}).strict();
+export function normalizePropertyResearch(raw:z.input<typeof propertyResearchSchema>){
+  const data=propertyResearchSchema.parse(raw);
+  const source=sourceSchema.parse({...data.source,recordId:data.source.recordId??"url:"+digest(data.source.url)});
+  return data.facts.map(f=>normalizeFact(f,source,0,false));
+}
+export const lightweightBatchSchema=z.object({
+  listings:z.array(listingSchema).min(1).max(100),
+  searchContext:z.object({observations:z.array(contextObservationSchema).max(24).optional(),questions:z.array(refinementQuestionSchema).max(5).optional(),geography:geographicScopeSchema.nullable().optional()}).strict().optional(),
+  discoveryPasses:discoveryPassesSchema.optional().describe("Optional actual pass trace, only if available. Never manufacture a trace.")
+}).strict();
+export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
+  chatgptResponse:chatgptDebugSchema.optional(),
+  discoveryLimitation:z.string().trim().min(1).max(300).optional().describe("Actual caller-reported limitations or unavailable sources; not a market coverage guarantee."),
+  discoveryAudit:discoveryAuditSchema.optional().describe("Optional preselection inventory of actual encountered identities and source field labels, including metadata-only leads and honest omissions. Not required to manufacture IDs or prove market coverage."),
+  skipSchoolResearch:z.boolean().optional().describe("Set true when user prohibits external research or is replaying captured data."),
+  discoveryMode:z.enum(["default","research"]).optional().describe("Use default for ordinary bounded discovery, research only when explicitly requested; all captured records remain saved in either mode."),
+  presentation:z.enum(["widget-preparation","compact","consumer","full"]).optional().describe("Use widget-preparation for ordinary ChatGPT searches: a small saved-state receipt for automatic widget opening and canonical compact native presentation. Compact is for explicitly requested text: one canonical text block, a property index and exact report receipt. Consumer preserves the legacy duplicate canonical text. Full is for explicit debug and compatibility; all observations stay saved in every mode."),
+  criteria:z.array(decisionCriterionSchema).min(1).max(30),
+  reviewedAt:z.string().datetime(),
+  transactionIntent:z.enum(["buy","rent","both"]).default("buy"),
+  transactionIntentConfirmedByUser:z.boolean().optional()
+}).strict();
+type Fact=z.infer<typeof factSchema>;
+type Claim=z.infer<typeof dossierClaimSchema>;
+type Listing=z.infer<typeof listingSchema>;
+
+// Only exact, well-defined physical/market/price aliases are normalized.
+// Arbitrary amenities and descriptions remain literal observations; they do not
+// automatically satisfy natural-language criteria.
+const physical:Record<string,string>={
+  beds:"listingBedrooms",bedrooms:"listingBedrooms",listingbedrooms:"listingBedrooms",
+  baths:"listingBathrooms",bathrooms:"listingBathrooms",listingbathrooms:"listingBathrooms",
+  sqft:"listingArea",squarefeet:"listingArea",livingarea:"listingArea",livingareasqft:"listingArea",listingarea:"listingArea",
+  primarybedrooms:"bedrooms",mainresidencebedrooms:"bedrooms",
+  primarybathrooms:"bathrooms",mainresidencebathrooms:"bathrooms",
+  primarylivingareasqft:"squareFeet",mainresidencearea:"squareFeet",
+  combinedbedrooms:"combinedBedrooms",combinedbathrooms:"combinedBathrooms",combinedarea:"combinedArea",
+  fullbathrooms:"fullBathrooms",halfbathrooms:"halfBathrooms",partialbathrooms:"partialBathrooms",
+  garagespaces:"garageSpaces",garagecapacity:"garageSpaces"
+};
+const areaKeys=new Set(["listingArea","squareFeet","combinedArea"]);
+function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:number,salePriceContext:boolean):Claim{
+  const labelKey=semanticKey(fact.label);
+  let key="sourceFact",category:Claim["category"]="other",value=fact.value,units=fact.units;
+  if(fact.assessment){
+    key="criterionAssessment";category="feature";value=fact.sourceText!.trim();
+  }else if(Object.hasOwn(physical,labelKey)){
+    key=physical[labelKey];category="physical";
+    // Parse only exact nonnegative numeric text, not narrative, ranges or estimates.
+    const area=areaKeys.has(key);
+    if(typeof value==="string"){
+      const number=area?value.trim().replace(/\s*(?:sq\.?\s*ft\.?|sqft|square feet)$/i,""):value.trim();
+      if(/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(number)){
+        const parsed=Number(number.replaceAll(",",""));
+        if(Number.isFinite(parsed)&&parsed<=Number.MAX_SAFE_INTEGER)value=parsed;
+      }
+    }
+    // Bare living-area labels don't establish units; explicit sq ft labels do.
+    if(area && !units && (["sqft","squarefeet","livingareasqft","primarylivingareasqft"].includes(labelKey) ||
+      typeof fact.value==="string"&&/(?:sq\.?\s*ft\.?|sqft|square feet)$/i.test(fact.value.trim())))units="sq ft";
+  }else if(["askingprice","listprice","listedprice","listingprice","currentaskingprice","currentlistprice"].includes(labelKey)||(labelKey==="price"&&salePriceContext&&fact.qualifier==="reported")){
+    key="askingPrice";category="price";
+  }else if(["listingstatus","marketstatus","status"].includes(labelKey)){
+    key="listingStatus";category="market";
+  }else if(labelKey==="transactiontype"){
+    key="transactionType";category="market";
+  }else if(["monthlyrent","advertisedrent","baserent"].includes(labelKey)){
+    key="monthlyRent";category="rental";
+  }else if(["propertytype","propertyscope","hometype"].includes(labelKey)){
+    key="propertyType";category="physical";
+  }else if(["hoa","hoafee","monthlyhoafee","parkingfee","deposit","securitydeposit"].includes(labelKey)){
+    key=labelKey;category="price";
+  }
+  // The original label and original scalar survive every normalization. No
+  // source quote is invented from structured data.
+  return dossierClaimSchema.parse({key,label:fact.label,value,originalValue:fact.value,
+    ...(fact.units!==undefined?{originalUnits:fact.units}:{}),
+    ...(units!==undefined?{units}:{}),category,qualifier:fact.qualifier,source,
+    ...(fact.sourceText!==undefined?{sourceText:fact.sourceText.trim()}:{}),
+    ...(fact.assessment?{assessment:fact.assessment}:{}),
+    ...(fact.effectiveDate!==undefined?{effectiveDate:fact.effectiveDate}:{}),
+    ...(fact.listingEventId!==undefined?{listingEventId:fact.listingEventId}:{}),
+    observationId:"ingest:"+digest([source,fact,occurrence])});
+}
+function normalizeListing(listing:Listing){
+  const source=sourceSchema.parse({...listing.source,recordId:listing.source.recordId??"url:"+digest(listing.source.url)});
+  const statuses=listing.facts.filter(f=>["listingstatus","marketstatus","status"].includes(semanticKey(f.label))&&f.qualifier!=="historical");
+  const transactionClaims=listing.facts.filter(f=>semanticKey(f.label)==="transactiontype").map(f=>({...f,key:"transactionType",category:"market",source}));
+  const interpreted=statuses.map(f=>interpretMarketObservation({...f,key:"listingStatus",category:"market",source},transactionClaims));
+  const reconciled=compatibleMarketStatuses(interpreted.map(s=>s.value));
+  const salePriceContext=statuses.length>0&&statuses.every(f=>f.qualifier==="reported")&&
+    interpreted.every(s=>s.value!==null&&s.value!=="unknown"&&!s.conflict)&&reconciled.length===1&&reconciled[0]==="sale-reported";
+  const occurrences=new Map<string,number>();
+  const claims=listing.facts.map(f=>{
+    const key=digest(f),n=occurrences.get(key)??0;occurrences.set(key,n+1);return normalizeFact(f,source,n,salePriceContext);
+  });
+  const property=suppliedSourcePropertySchema.parse({address:listing.address,city:listing.city,state:listing.state,source,
+    ...(listing.photo?{photo:listing.photo}:{}),
+    dossier:{claims,...(listing.coordinates?{coordinates:{...listing.coordinates,source}}:{})}});
+  const raw:RawEvidence[] = listing.excerpt?[{source,evidenceId:"ingest:"+digest([source,listing.excerpt]),contentStatus:"supplied",
+    completeness:"excerpt",...listing.excerpt}]:[];
+  return {property,raw};
+}
+export function normalizeLightweightBatch(raw:z.input<typeof lightweightBatchSchema>){
+  const data=lightweightBatchSchema.parse(raw);
+  const normalized=data.listings.map(normalizeListing);
+  const properties=normalized.map(n=>n.property);
+  if(new Set(properties.map(p=>sourceIdentity(p.source))).size!==properties.length)
+    throw new Error("Duplicate listing identity in this batch; combine facts for the same record and observation time.");
+  return {properties,rawEvidence:rawEvidenceBatchSchema.parse(normalized.flatMap(n=>n.raw)),
+    searchContext:data.searchContext,discoveryPasses:data.discoveryPasses};
+}

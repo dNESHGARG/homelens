@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "reviewedAt": "2026-12-18T19:00:00Z",
+  "records": [
+    {"id":"a","address":"10 Fixture Road","scope":"single-home","beds":3,"baths":3,"sqft":2100,"status":"For sale","event":"current","date":"2026-11-01","patio":true,"price":900000,"raw":{"propertyScope":"single-home","bedrooms":3,"fullBathrooms":3,"halfBathrooms":1,"primaryLivingAreaSqFt":2100,"patio":true,"listingStatus":"For sale","listingEventId":"current","mlsNamespace":"TEST","mlsId":"A","effectiveDate":"2026-11-01","askingPrice":900000,"currency":"USD"}},
+    {"id":"b","address":"10 Fixture Rd","scope":"single-home","beds":3,"baths":3,"sqft":2100,"status":"For sale","event":"current","date":"2026-11-01","patio":true,"price":900000,"raw":{"propertyScope":"single-home","bedrooms":3,"fullBathrooms":3,"primaryLivingAreaSqFt":2100,"patio":true,"listingStatus":"For sale","listingEventId":"current","mlsNamespace":"TEST","mlsId":"A","effectiveDate":"2026-11-01","askingPrice":900000,"currency":"USD"}},
+    {"id":"c","address":"10 Fixture Rd","scope":"single-home","beds":3,"baths":3,"sqft":2100,"status":"Sold","event":"historical","date":"2020-01-01","patio":true,"price":600000,"raw":{"propertyScope":"single-home","listingStatus":"Sold","listingEventId":"historical","mlsNamespace":"TEST","mlsId":"OLD-A","effectiveDate":"2020-01-01"}},
+    {"id":"d","address":"20 Fixture Rd","scope":"single-home","beds":3,"baths":3,"sqft":2200,"status":"For sale","patio":true,"raw":{"propertyScope":"single-home","listingStatus":"For sale","mlsNamespace":"TEST","mlsId":"B","livingAreaSqM":205}},
+    {"id":"e","address":"20 Fixture Road","scope":"single-home","beds":3,"baths":3,"sqft":2200,"status":"Sold","patio":true,"raw":{"propertyScope":"single-home","listingStatus":"Sold","mlsNamespace":"TEST","mlsId":"B","combinedLivingAreaSqFt":3000}},
+    {"id":"f","address":"30 Fixture Rd Apt 1","beds":3,"baths":3,"sqft":2100,"status":"For sale","patio":true,"raw":{"unitId":"1","listingStatus":"For sale","mlsNamespace":"UNIT-A","mlsId":"123"}},
+    {"id":"g","address":"30 Fixture Rd Apt 2","beds":3,"baths":3,"sqft":2100,"status":"For rent","patio":true,"raw":{"unitId":"2","listingStatus":"For rent","mlsNamespace":"UNIT-B","mlsId":"123"}},
+    {"id":"h","address":"40 Fixture Rd","beds":3,"baths":3,"sqft":2100,"patio":true,"raw":{"patio":true,"listingEventId":"123"}},
+    {"id":"i","address":"50 Fixture Rd","scope":"single-home","beds":3,"baths":3,"sqft":1943,"status":"For sale","raw":{"propertyScope":"single-home","primaryLivingAreaSqFt":1943,"combinedLivingAreaSqFt":2500,"patio":true,"listingStatus":"For sale"}}
+  ],
+  "expected": {
+    "sourceRecords":9,"resolvedProperties":5,"unresolvedIdentities":1,"canonicalCandidates":6,
+    "recommendedSourceMembers":[["f"]],"conflictMembers":["d","e"],"historicalMember":"c","unknownMember":"h","shortMember":"i"
+  }
+}

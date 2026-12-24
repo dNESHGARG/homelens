@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {startHomeWorkspace,getHomeWorkspace,refineHomeWorkspace} from "../packages/application/src/home-workspace.ts";
+import {buildRankedSourcedProperties} from "../packages/application/src/sourced-evidence.ts";
+import {resolveAskingPrice} from "../packages/application/src/asking-price.ts";
+import {pricePerSquareFoot} from "../packages/application/src/decision-view.ts";
+import {reviewFixture,priceUpdate} from "./fixtures/hl017-case.mjs";
+const key=id=>JSON.stringify(["Fixture listings",id]);
+const revise=(s,operations)=>refineHomeWorkspace({sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,operations}).structuredContent;
+const byId=(s,id)=>s.results.find(r=>r.decision.property.sourceId===id);
+test("frozen case: initial eleven, user-added B, price correction and same workspace reread",()=>{
+  let s=startHomeWorkspace(reviewFixture(false)).structuredContent;
+  assert.deepEqual(s.decisionView.groups.recommended,[key("A")]);
+  assert.equal(s.decisionView.counts.evaluated,11);
+  assert.equal(s.decisionView.counts.rendered,null);
+  const id=s.workspace.sessionId;
+  s=revise(s,[{type:"append-discovery",properties:[reviewFixture().properties[1]],passes:[{id:"follow-b",kind:"follow-up",sourceLabel:"Synthetic",outcome:"completed",candidates:[{publisher:"Fixture listings",recordId:"B"}]}]}]);
+  assert.equal(s.workspace.sessionId,id);
+  assert.equal(s.workspace.revision,2);
+  assert.deepEqual(s.decisionView.groups.recommended,[key("A"),key("B")]);
+  assert.equal(s.decisionView.counts.needsVerification,4);
+  assert.equal(s.decisionView.counts.eligible,6);
+  assert.equal(s.decisionView.groups["known-mismatch"].length,1);
+  assert.equal(s.decisionView.groups.sold.length,4);
+  assert.equal(s.decisionView.groups["off-market"].length,5);
+  assert.equal(new Set(Object.values(s.decisionView.groups).flat()).size,12);
+  assert.equal(byId(s,"A").askingPrice.amount-byId(s,"B").askingPrice.amount,476000);
+  assert.equal(s.decisionView.valuePick,key("B"));
+  s=revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture listings",propertySourceId:"B",claim:priceUpdate()}]);
+  assert.equal(s.workspace.revision,3);
+  assert.equal(byId(s,"A").askingPrice.amount-byId(s,"B").askingPrice.amount,526000);
+  assert.equal(byId(s,"B").livingArea-byId(s,"A").livingArea,120);
+  assert.equal(Math.round(pricePerSquareFoot(byId(s,"B"))),384);
+  assert.equal(Math.round(pricePerSquareFoot(byId(s,"A"))),574);
+  assert.equal(s.properties.find(p=>p.source.recordId==="B").dossier.claims.filter(c=>c.key==="askingPrice").length,2);
+  assert.deepEqual(s.decisionView.orders["best-value"],[key("B"),key("A")]);
+  assert.deepEqual(s.decisionView.orders["lowest-price"],[key("B"),key("A")]);
+  assert.deepEqual(s.decisionView.orders["most-space"],[key("B"),key("A")]);
+  assert.deepEqual(getHomeWorkspace({sessionId:id}).structuredContent,s);
+  assert.equal(byId(s,"B").eligibility,"eligible");
+  assert.equal(byId(s,"B").decision.availability,"unknown");
+  assert.equal(byId(s,"B").opportunity.status,"sale-reported");
+  assert.throws(()=>revise(s,[{type:"attach-evidence",propertyPublisher:"Fixture listings",propertySourceId:"B",claim:priceUpdate()}]),/Duplicate evidence/);
+});
+test("reverse input produces same recommendation ordering; budget, extra room rewards not invented",()=>{
+  const input=reviewFixture();
+  input.properties[1].dossier.claims.push(priceUpdate());
+  const first=buildRankedSourcedProperties(input).structuredContent;
+  const reversed=buildRankedSourcedProperties({...input,properties:[...input.properties].reverse()}).structuredContent;
+  assert.deepEqual(first.decisionView,reversed.decisionView);
+  assert.equal(first.decisionView.groups.recommended[0],key("A"));
+  assert.deepEqual(first.decisionView.orders["best-value"],[key("B"),key("A")]);
+});
+test("price resolver does not use crawl recency, estimates, fees, unknown currencies or unrelated events",()=>{
+  const newer=priceUpdate();
+  const older=reviewFixture().properties[1].dossier.claims.find(c=>c.key==="askingPrice");
+  assert.equal(resolveAskingPrice([older,newer]).amount,1199000);
+  assert.equal(resolveAskingPrice([{...older,effectiveDate:undefined},newer]).status,"conflicting");
+  assert.equal(resolveAskingPrice([older,{...newer,listingEventId:"different"}]).status,"conflicting");
+  assert.equal(resolveAskingPrice([older,{...newer,effectiveDate:older.effectiveDate}]).status,"conflicting");
+  assert.equal(resolveAskingPrice([{...older,units:undefined}]).status,"unknown");
+  assert.equal(resolveAskingPrice([{...older,key:"soldPrice"},{...older,key:"hoaFee"},{...older,key:"estimate"}]).status,"unknown");
+  assert.equal(resolveAskingPrice([{...older,qualifier:"historical"}]).status,"unknown");
+});
+test("hard mismatch cannot win, unknown preference differs from failure, exact minima and fractional bath thresholds",()=>{
+  const input=reviewFixture();
+  const a=input.properties[0],b=input.properties[1];
+  a.squareFeet=2000; a.bathrooms=3; a.garageSpaces=1;
+  b.bathrooms=2.5; b.garageSpaces=2;
+  b.dossier.claims.push(priceUpdate());
+  const s=buildRankedSourcedProperties(input).structuredContent;
+  assert.equal(byId(s,"A").eligibility,"eligible");
+  assert.equal(byId(s,"A").decision.criteria.find(d=>d.criterion.id==="area").status,"verified");
+  assert.equal(byId(s,"A").decision.criteria.find(d=>d.criterion.id==="garage").status,"contradicted");
+  assert.equal(byId(s,"I").decision.criteria.find(d=>d.criterion.id==="garage").status,"unknown");
+  assert.deepEqual(s.decisionView.groups.recommended,[key("A")]);
+ assert.deepEqual(s.decisionView.orders["best-value"],[key("A")]);
+  assert.equal(s.decisionView.valuePick,null);
+  input.criteria.find(c=>c.id==="garage").importance="must";
+  const required=buildRankedSourcedProperties(input).structuredContent;
+  assert.equal(byId(required,"A").eligibility,"known-mismatch");
+  assert.equal(required.decisionView.counts.recommended,0);
+});
+test("value is only secondary among equal stated fit; unresolved prices, other markets and preferences never masquerade as value",()=>{
+  const input=reviewFixture(); input.properties[0].garageSpaces=2;
+ for(const p of input.properties.slice(0,2))p.dossier.claims.filter(c=>c.assessment).forEach(c=>{c.assessment.polarity="supports";c.value="Patio: yes";c.sourceText=c.value;});
+  input.properties[1].garageSpaces=1; input.properties[1].dossier.claims.push(priceUpdate());
+  let s=buildRankedSourcedProperties(input).structuredContent;
+  assert.equal(s.decisionView.orders["best-value"][0],key("A"));
+  assert.equal(s.decisionView.valuePick,null);
+  input.properties[1].garageSpaces=2;
+  input.properties[1].dossier.claims.push({...priceUpdate(),value:1150000,listingEventId:"unrelated"});
+  s=buildRankedSourcedProperties(input).structuredContent;
+  assert.equal(byId(s,"B").askingPrice.status,"conflicting");
+  assert.equal(s.decisionView.valuePick,null);
+  input.transactionIntent="rent";input.transactionIntentConfirmedByUser=true;
+  s=buildRankedSourcedProperties(input).structuredContent;
+  assert.equal(s.decisionView.groups["other-transaction"].length,3);
+  assert.equal(s.decisionView.counts.recommended,0);
+  assert.deepEqual(s.decisionView.availableModes,["best-match","most-space"]);
+});
+
+test("lot area and parking space claims do not satisfy living area or garage thresholds",()=>{
+  const input=reviewFixture();const a=input.properties[0];
+  delete a.squareFeet;delete a.garageSpaces;
+  a.dossier.claims.push(
+    {key:"lotSize",category:"physical",label:"Lot square footage",value:7000,source:a.source,qualifier:"reported"},
+    {key:"parkingSpaces",category:"physical",label:"Parking spaces",value:2,source:a.source,qualifier:"reported"}
+  );
+  const s=buildRankedSourcedProperties(input).structuredContent;
+  assert.equal(byId(s,"A").decision.criteria.find(c=>c.criterion.id==="area").status,"unknown");
+  assert.equal(byId(s,"A").decision.criteria.find(c=>c.criterion.id==="garage").status,"unknown");
+  assert.equal(pricePerSquareFoot(byId(s,"A")),null);
+});
+test("pending and unknown status are separate; even a cheaper sale mismatch is never recommended",()=>{
+  const input=reviewFixture();const [a,b]=input.properties;
+  a.dossier.claims.find(c=>c.key==="listingStatus").value="pending";
+  b.dossier.claims.find(c=>c.key==="listingStatus").value="unknown";
+  const s=buildRankedSourcedProperties(input).structuredContent;
+  assert.deepEqual(s.decisionView.groups.pending,[key("A")]);
+  assert.deepEqual(s.decisionView.groups["unknown-status"],[key("B")]);
+  assert.equal(s.decisionView.counts.recommended,0);
+});

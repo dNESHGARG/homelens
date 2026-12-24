@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "homelens",
+  "version": "0.2.109",
+  "description": "Find and compare US homes with transparent criteria, built-in public web search only (never connected supplier app calls), source-backed evidence and an interactive HomeLens workspace.",
+  "repository": "https://github.com/dNESHGARG/homelens",
+  "license": "MIT",
+  "keywords": [
+    "real estate",
+    "home search",
+    "rent",
+    "buy",
+    "property comparison"
+  ],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/home-search/SKILL.md",
+      "interface": {
+        "displayName": "HomeLens",
+        "shortDescription": "Find homes that truly fit",
+        "longDescription": "Home discovery for buying and renting: understand natural-language requirements, inspect constraints and trade-offs, and compare source-backed homes without pretending uncertain information is verified.",
+        "developerName": "HomeLens",
+        "category": "Productivity",
+        "capabilities": [
+          "Read"
+        ],
+        "defaultPrompt": [
+          "Find homes in North Bay with sunset water views, 3\u20134 bedrooms, 3+ baths, a two-car garage and around 2,000 square feet.",
+          "Find rentals in Oakland that meet my requirements and show close alternatives.",
+          "Compare two homes by my must-haves, preferences and missing evidence."
+        ]
+      }
+    }
+  }
+}

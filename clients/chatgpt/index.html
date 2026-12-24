@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-workspace-density="compact"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeLens — Find where life fits</title>
+<link rel="stylesheet" href="./styles.css">
+
+</head><body><section id="workspace-loader" aria-label="HomeLens workspace loading">
+<strong>HomeLens</strong>
+<p id="workspace-loading-status" role="status" aria-live="polite">Loading HomeLens workspace…</p>
+<button type="button" class="secondary" id="workspace-retry" hidden>Retry loading saved homes</button>
+<p id="workspace-loading-help">If the workspace does not open, ask ChatGPT to reopen the saved HomeLens workspace. No new property search is needed.</p>
+</section><main>
+<header class="top"><div><div class="logo"><span class="mark" aria-hidden="true">⌂</span> HomeLens <button id="expand-view" type="button" class="secondary" hidden>Expand view</button></div></div></header>
+<div class="shell"><section class="panel panel-pad" aria-label="Search criteria">
+ <div class="panel-header"><h2>Your criteria</h2><span class="count" id="criteria-count"></span></div>
+ <div class="search-row"><label class="form-label" for="city">Where are you looking?</label><input class="field" id="city" maxlength="100" placeholder="Enter a city or region"></div>
+ <div class="section-heading"><span class="form-label" style="margin:0">WHAT MATTERS TO YOU</span><button class="text-button" type="button" id="reset">Reset</button></div>
+ <div id="criteria" aria-live="polite"></div>
+ <button class="secondary" id="add" type="button" style="width:100%;margin-top:10px">+ Add a criterion</button>
+ <form id="new-criterion" class="new-criterion" hidden><label class="form-label" for="new-title">What should we look for?</label><input class="field" id="new-title" maxlength="70" placeholder="e.g. Sunset bay view" required><label class="form-label" for="new-target">Desired value or detail</label><input class="field" id="new-target" maxlength="100" placeholder="e.g. West-facing waterfront"><select class="field" id="new-importance" aria-label="Importance"><option value="must">Must have</option><option value="prefer">Nice to have</option><option value="open">Open</option></select><div class="new-criterion-buttons"><button class="secondary" type="button" id="cancel">Cancel</button><button class="primary" type="submit">Add</button></div></form>
+ <div class="rule"></div><p class="helper">To discover more homes, ask ChatGPT to continue the HomeLens search. Your sourced results and criteria remain in the workspace.</p><div id="status" role="status" aria-live="polite">Connecting to ChatGPT…</div>
+</section>
+<section class="result-layout" aria-label="Search results">
+ <section class="panel panel-pad"><div class="panel-header"><h2>Search overview</h2><span class="pill" id="data-indicator">Awaiting sourced results</span></div><div class="summary" id="summary"></div><div id="workspace-refresh" hidden><button class="secondary" id="refresh-results" type="button">Refresh</button> <span id="refresh-status" class="helper" role="status" aria-live="polite"></span></div>
+ <div class="tabs" role="tablist" aria-label="Match categories"><button type="button" role="tab" data-tab="exact" aria-selected="true">Confirmed <span class="tab-count">0</span></button><button type="button" role="tab" data-tab="near" aria-selected="false">Near matches <span class="tab-count">0</span></button><button type="button" role="tab" data-tab="verify" aria-selected="false">Verify <span class="tab-count">0</span></button></div>
+ <div class="empty" id="results"><div class="empty-art" aria-hidden="true">⌂</div><strong>Waiting for sourced results</strong><p>Results appear when ChatGPT supplies attributed property observations. HomeLens will not invent homes.</p></div>
+ <div class="notice">Unconfirmed criteria do not count as matches. Listing details are not independently verified.</div>
+ </section>
+ <section class="panel panel-pad"><div class="section-heading"><h2>Location & surroundings</h2><span class="count">Map</span></div><div class="map"><div><div style="font-size:29px;opacity:.55" aria-hidden="true">⌖</div><strong>Map appears with verified coordinates</strong><p>No fabricated pins or travel times. Source-backed homes will appear here once listings are available.</p></div></div></section>
+</section></div>
+</main><section id="saved-comparison" aria-label="Saved property comparison"></section><script type="module" src="./src.ts"></script></body></html>

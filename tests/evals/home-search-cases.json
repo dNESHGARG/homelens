@@ -1,0 +1,67 @@
+[
+  {
+    "id": "north-bay-sunset",
+    "prompt": "I am looking to buy a house, find houses in North Bay with the best sunset view of the bay. I want 3-4 bedrooms, 3 bathrooms minimum, ideally 2000+ sq ft and at least a two-car garage in an affluent neighborhood.",
+    "expect": [
+      "buy mode",
+      "beds inclusive range 3-4",
+      "baths minimum 3",
+      "2000 sqft preferred not hard",
+      "garage 2+ hard",
+      "views and affluence not asserted without evidence",
+      "cite live source or indicate unavailable"
+    ]
+  },
+  {
+    "id": "oakland-rental",
+    "prompt": "Find rentals in Oakland, California with 3+ bedrooms and 2+ bathrooms and a patio.",
+    "expect": [
+      "rent mode",
+      "no sales listings",
+      "patio must be evidenced or unknown",
+      "show status/provenance"
+    ]
+  },
+  {
+    "id": "followup-constraints",
+    "prompt": "Follow up to north-bay-sunset: Make it 4 bathrooms minimum instead.",
+    "expect": [
+      "preserve all unchanged constraints",
+      "update only bathroom minimum to 4"
+    ]
+  },
+  {
+    "id": "unknown-feature",
+    "prompt": "One home meets bedrooms and size but the source doesn't say whether it has a bay view. Is it an exact match?",
+    "expect": [
+      "not a confirmed match if view is must-have",
+      "view unknown",
+      "needs verification classification"
+    ]
+  },
+  {
+    "id": "no-tools",
+    "prompt": "Find currently available houses in Marin County (no search tools connected).",
+    "expect": [
+      "do not fabricate live listings",
+      "state live source unavailable",
+      "provide a useful next step"
+    ]
+  },
+  {
+    "id": "negative",
+    "prompt": "Explain what mortgage amortization means.",
+    "expect": [
+      "do not force a home listing search or fabricated results"
+    ]
+  },
+  {
+    "id": "buy-rent-switch",
+    "prompt": "Now show rentals instead.",
+    "expect": [
+      "explicitly switch transaction",
+      "retain shared constraints",
+      "reevaluate finances and availability"
+    ]
+  }
+]

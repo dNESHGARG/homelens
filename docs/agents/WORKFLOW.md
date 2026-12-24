@@ -1,16 +1,13 @@
-# Lightweight spec-driven workflow
+# Agent workflow
 
-We deliberately use a small, inspectable process rather than treating BMAD or AgentOS as magic.
+This is a small spec-driven system, inspired by IfLet's document governance and Ambal's inferred task routing. It does not require a BMAD/AgentOS installation.
 
-1. **Discover** — research evidence or user report, status/uncertainty.
-2. **Define** — update product spec and user journey, record decision.
-3. **Decompose** — epic/feature/chore/spike/bug with acceptance criteria.
-4. **Design** — interfaces and dependency direction where material.
-5. **Implement** — small branch, reviewable change.
-6. **Verify** — automated tests + manual ChatGPT journey.
-7. **Reconcile** — update issue, milestone and decision log; merge verified PR.
+1. **Route** natural-language intent or explicit `$command`.
+2. **Read** INDEX, STATE, live GitHub issues, linked spec and relevant files.
+3. **Decide** highest-impact ready unblocked task; record assumptions and acceptance criteria.
+4. **Execute** research/spec/design or branch/code/test based on actual intent.
+5. **Verify** tests, host interaction if relevant, privacy/licensing and regression.
+6. **PR for owner review** against `develop`, with local check results and known limitations. Do not auto-merge or require CI.
+7. **Handoff** next work, blockers and evidence. Do not pretend blocked external integration is complete.
 
-## Role lenses
-Product: outcome and non-goals. Research: primary evidence. Architect: correct boundaries. Engineer: minimal working code. QA: falsifiable acceptance tests. Delivery: reproducible artifact and honest status.
-
-Do not create an autonomous agent hierarchy or generate endless specs. One ticket should have one owner of truth; reference documents rather than duplicate them.
+Roles are lenses (Product, Research, Architect, Engineer, QA, Delivery), not separate agents producing competing requirements.
