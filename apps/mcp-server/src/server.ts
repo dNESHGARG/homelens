@@ -1,5 +1,5 @@
-import {MAP_BATCH_LIMIT,USGS_MAP_ORIGIN} from "../../../packages/application/src/map-results.ts";
-import {type MapLocator} from "./map-locator.ts";
+import {MAP_BATCH_LIMIT,USGS_MAP_ORIGIN,type MapLocation} from "../../../packages/application/src/map-results.ts";
+import {initialMapIds,type MapLocator} from "./map-locator.ts";
 import type { SchoolEnrichment } from "./school-enrichment.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -129,7 +129,7 @@ export function buildPropertyDecision(input: z.infer<typeof propertyDecisionInpu
 /** The app's read projection excludes duplicate export text and server-only audit models.
  * All source records, decisions, favorites, and user-visible diagnostics remain intact.
  * The ordinary workspace read and exact comparison still expose the complete snapshot. */
-function widgetRead(result: ReturnType<typeof getHomeWorkspace>, photoOrigins:readonly string[]) {
+function widgetRead(result: ReturnType<typeof getHomeWorkspace>, photoOrigins:readonly string[],mapLocations?:MapLocation[]) {
   const s=result.structuredContent;
   const {kind,workspace,criteria,properties,reviewedAt,transactionIntent,results,propertyResults,
     decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
@@ -138,6 +138,7 @@ function widgetRead(result: ReturnType<typeof getHomeWorkspace>, photoOrigins:re
     discoveryReceipt,discoveryAudit}=s;
   return {content:[{type:"text" as const,text:"Saved HomeLens widget data for revision "+workspace.revision}],
     structuredContent:{kind,workspace,criteria,properties,reviewedAt,transactionIntent,results,propertyResults,
+      ...(mapLocations?.length?{mapLocations}:{}),
       decisionView,favorites,schoolResearch,searchContext,sourceCorroboration,investigationPlan,
       investigationAttempts,investigationLedger,marketStatusAudit,handoffWarnings,ingestionReceipt,
       acquisitionReceipt,handoffQuality,evidenceExtraction,identityResolution,discoveryHandoff,
@@ -162,6 +163,15 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
   const photoOrigins=(process.env.HOMELENS_PHOTO_ORIGINS??"").split(",").map(value=>value.trim()).filter(value=>{
     try{const url=new URL(value);return url.protocol==="https:"&&url.origin===value&&!url.hostname.includes("*")&&!url.username&&!url.password;}catch{return false;}
   });
+  // Bounded public address lookup is part of opening the requested overview map.
+  // Fallback/refresh reads reuse only existing cached locations; never geocode again.
+  async function initialLocations(saved:ReturnType<typeof getHomeWorkspace>,allowLookup:boolean){
+    if(!maps)return undefined;
+    const ids=initialMapIds(saved.structuredContent);
+    if(!ids.length)return undefined;
+    try{return (await maps.locate(saved.structuredContent,ids,allowLookup)).filter(p=>allowLookup||p.status!=="budget"&&p.status!=="failed");}
+    catch{return undefined;}
+  }
   const resourceMeta={ui:{prefersBorder:false,csp:{resourceDomains:[...new Set([USGS_MAP_ORIGIN,...photoOrigins])]}}};
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
@@ -243,7 +253,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }, async input => workspaceOperation(input.sessionId,async()=>{ try {
     const result=getHomeWorkspace({sessionId:input.sessionId});
-    return input.presentation==="widget"?widgetRead(result,photoOrigins):withWorkspaceReceipt(result,true);
+    return input.presentation==="widget"?widgetRead(result,photoOrigins,await initialLocations(result,false)):withWorkspaceReceipt(result,true);
   } catch(error){return workspaceError(input,error);} }));
 
   server.registerTool("refine_home_workspace", {
@@ -289,6 +299,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     title:"Locate saved properties on the map",
     description:"Only on explicit map interaction or request. Locate up to ten saved canonical property IDs using reported points or an address-level estimate. No property discovery, ranking changes or workspace mutation. Never use approximate city centers as property pins.",
     inputSchema:comparisonInputSchema.extend({propertyIds:z.array(z.string().min(1).max(300)).min(1).max(MAP_BATCH_LIMIT)}).strict(),
+    _meta:{ui:{visibility:["model","app"]},"openai/widgetAccessible":true},
     annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}
   },async input=>workspaceOperation(input.sessionId,async()=>{
     try{
@@ -330,19 +341,20 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   registerAppTool(server, "show_home_workspace", {
     title: "Open the saved HomeLens workspace",
-    description: "Render the existing saved HomeLens workspace as the sole property presentation, after initial search and bounded review or when explicitly reopening. Do not require a separate user command. No native cards, independent ranking, photo or map searches, or duplicate report. Give only brief canonical counts and coverage caveat. If mounting fails, offer reopening or an explicitly requested saved text report. Follow-up edits, comparisons, exports or audits do not create another widget. Read-only; no new search.",
+    description: "Render the existing saved HomeLens workspace as the sole property presentation, after initial search and bounded review or when explicitly reopening. Do not require a separate user command. No native cards, independent ranking, photo or separate map searches, or duplicate report. The built-in map prepares up to ten saved addresses using public address geocoding; no new listing discovery. Give only brief canonical counts and coverage caveat. If mounting fails, offer reopening or an explicitly requested saved text report. Follow-up edits, comparisons, exports or audits do not create another widget. Read-only; no new search.",
     inputSchema: getWorkspaceInputSchema.extend({presentation:z.enum(["compact","widget-only","after-summary"]).optional()}).strict(),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: !!maps },
     _meta: { ui: { resourceUri: WIDGET_URI } }
   }, async input => workspaceOperation(input.sessionId,async()=>{try{
     const saved=showHomeWorkspace({sessionId:input.sessionId});
     const s=saved.structuredContent;
+    const locations=await initialLocations(saved,true);
     // Accept older host arguments, but every route has the same canonical
     // widget-only response. Do not ship another model-facing card projection.
     const propertyEntries=s.textPresentation.inventory.length,recommended=s.decisionView.counts.recommended;
     return {content:[{type:"text" as const,text:"HomeLens saved "+propertyEntries+" property "+(propertyEntries===1?"entry":"entries")+"; "+recommended+" canonical "+(recommended===1?"recommendation":"recommendations")+". Search coverage may be incomplete. Present the HomeLens widget only; do not reconstruct property cards, reorder recommendations, create a second map, request image search, or repeat criteria. If the widget does not render, say so and offer reopening or an explicitly requested saved text report."}],
       structuredContent:{kind:"home-widget-bootstrap" as const,workspace:s.workspace,propertyEntries,recommended},
-      _meta:{homeLensWidgetData:widgetRead(saved,photoOrigins).structuredContent}};
+      _meta:{homeLensWidgetData:widgetRead(saved,photoOrigins,locations).structuredContent}};
   }catch(error){return workspaceError(input,error);}}));
 
   registerAppTool(server, "evaluate_property_evidence", {

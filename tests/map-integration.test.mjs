@@ -96,3 +96,41 @@ test("marker and property preview rail select the exact property; fit and expand
   map.hide();assert.equal(legend.children.length,0);
  }finally{globalThis.document=previous;}
 });
+
+test("initial overview prepares all eight fixture addresses (recommendations first) and cached widget reads do not geocode",async()=>{
+ const input=reviewFixture();input.properties=input.properties.slice(0,8);
+ const s=submitHomeSearch(input).structuredContent;
+ const calls=[];
+ const maps=createMapLocator([{id:"fixture",async geocode(q){calls.push(q.streetAddress);return {...point,latitude:point.latitude+calls.length/1000};}}]);
+ const server=createHomeLensServer(undefined,maps);
+ const client=new Client({name:"initial-map-test",version:"1"}),[ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const args={sessionId:s.workspace.sessionId};
+  const readBefore=await client.callTool({name:"get_home_workspace",arguments:{...args,presentation:"widget"}});
+  assert.ok(!readBefore.isError);assert.equal(calls.length,0);
+  const show=await client.callTool({name:"show_home_workspace",arguments:args});
+  assert.ok(!show.isError,JSON.stringify(show));assert.equal(show.structuredContent.recommended,2);
+  const locations=show._meta.homeLensWidgetData.mapLocations;
+  assert.equal(locations.length,8);assert.ok(locations.every(x=>x.status==="located"));
+  assert.deepEqual(locations.slice(0,2).map(x=>x.id),s.decisionView.orders["best-match"]);
+  assert.equal(calls.length,8);
+  const after=await client.callTool({name:"get_home_workspace",arguments:{...args,presentation:"widget"}});
+  assert.deepEqual(after.structuredContent.mapLocations,locations);assert.equal(calls.length,8);
+  assert.equal(after.structuredContent.workspace.revision,s.workspace.revision);
+  await client.callTool({name:"show_home_workspace",arguments:args});assert.equal(calls.length,8);
+ }finally{await client.close();await server.close();}
+});
+
+test("initial map bounds lookup to ten and failure still returns a usable canonical widget",async()=>{
+ const s=fixture(),calls=[];
+ const maps=createMapLocator([{id:"fixture",async geocode(q){calls.push(q.streetAddress);if(calls.length===1)throw Error("fixture failure");return null;}}]);
+ const server=createHomeLensServer(undefined,maps),client=new Client({name:"map-failure-test",version:"1"}),[ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+   const show=await client.callTool({name:"show_home_workspace",arguments:{sessionId:s.workspace.sessionId}});
+   assert.ok(!show.isError);assert.equal(calls.length,10);
+   assert.equal(show._meta.homeLensWidgetData.propertyResults.length,s.propertyResults.length);
+   assert.equal(show._meta.homeLensWidgetData.mapLocations.filter(x=>x.status==="failed").length,1);
+   assert.ok(show._meta.homeLensWidgetData.mapLocations.every(x=>["unavailable","failed"].includes(x.status)&&!x.point));
+   assert.equal(show.structuredContent.workspace.revision,s.workspace.revision);
+ }finally{await client.close();await server.close();}
+});
