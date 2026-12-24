@@ -536,3 +536,12 @@ Owner requested matching numeric map pins, a lighter carousel and removal of the
 - 2026-12-23 — Hosted continuation v0.2.105: owner observed WORKSPACE_UNAVAILABLE on v0.2.104 after Redfin discovery; runtime reported process-local persistence. Introduce optional, budget-conscious encrypted Redis REST workspace retention with explicit authorized-demo opt-in, bounded inactivity TTL and atomic revision CAS. Keep the ranking/discovery/widget unchanged, no automatic retry or paid plan provisioning. Process-local workspaces already lost cannot be restored; source rights and public production authentication remain separate.
 
 - 2026-12-23 — HL-044 / #103: v0.2.105 hosted screenshot shows two recommendations, eight retained homes, only one mapped (seven not checked); another first-mount white panel recovered after tab refresh. Treat map incompleteness and host mounting as distinct. Prepare one bounded recommended-first public address lookup on the explicit show tool, keep failures honest and map cache read-only on refresh. For a mounted iframe, recover once from complete tool input if the prepared result fails to arrive, signal post-paint size, and show a themed loader. Do not use legacy bridge, duplicate model-facing cards, or claim full host mount recovery without a live test. No new property search or ranking changes.
+
+## HL-046: Canonical radius evaluation and generic card research
+
+Use the existing versioned offline place reference and attributed listing coordinates
+for explicit straight-line property-radius requirements. Do not use map cache estimates
+or city distance as eligibility evidence. Keep descriptive, criterion-bound and derived
+findings distinguishable; prioritize partial findings without upgrading qualification.
+The conversation and widget consume the saved revision, not independent screening
+or ranked lists. Decisions are conservative when identity or source points are unresolved.

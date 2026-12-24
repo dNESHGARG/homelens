@@ -26,6 +26,6 @@ test("refresh and sort precede cards; same-revision read renders, errors preserv
  assert.doesNotMatch(refresh,/submit_discovered_homes|refine_home_workspace|sendMessage/);
  assert.match(src,/expectedRevision: original.workspace.revision,\s*presentation:"widget"/);
  assert.match(src,/Filter save not confirmed/);
- assert.match(src,/technical.append\(observations\)/);
+ assert.match(src,/Research findings[\s\S]*content.append\(observations\)/);
  assert.match(src,/if\(links.length>1\)renderSourceLinks\("Listing sources",links\)/);
 });

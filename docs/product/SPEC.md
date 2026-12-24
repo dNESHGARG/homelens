@@ -281,3 +281,36 @@ property searches. Reads, exports, replay and criteria-only edits never search.
 
 ### Session-only favorites (#78)
 Favorite any saved canonical property from its card, browse a dedicated shortlist, and remove it. Count and membership are revision-bound and survive workspace reads, filters and criteria edits; a new session starts empty. No user account, durable persistence, listing copies or provider calls. Unresolved identities are not silently transferred if a later reconciliation replaces the canonical ID. Exports identify favorite rows without changing the ranking or availability. See [favorites and persistence](../architecture/FAVORITES.md).
+
+### HL-046 reviewer readiness — explicit saved-property radius and generic research (0.2.107 candidate)
+
+A user-confirmed straight-line radius criterion is separate from geographic discovery scope.
+Represent it as a qualitative verification criterion with optional structured `radius`
+(anchor, positive distance, mi/km, straight-line); keep the user's priority. Narrow
+existing “Within N miles of Place” labels can be evaluated without migration when the
+target is identical or names the same anchor. A soft/default discovery radius alone
+does not establish eligibility. Use only attributable same-record saved listing
+coordinates and an unambiguous offline place point. Do not use city-to-city or
+map-only estimated address points, infer travel times, or accept generic claims as
+numeric distance proof. Compare unrounded distances, display approximate measurements
+and reference method, and mark conflicting threshold outcomes across resolved source
+records as conflicting. Missing or ambiguous points remain unknown; all records and
+original sources remain saved. The San Francisco reference is the existing USGS GNIS
+populated-place point, not an independently confirmed City Hall or travel endpoint.
+
+The canonical revision projects bounded source-attributed research findings into the
+property card and focused receipt. Exact criterion-bound observations, including
+partial/unknown assessments, precede lexical related observations. Related reports
+from other sources are visible with qualification but cannot independently promote
+criterion status. All original evidence remains in Details & sources and the exact
+saved report. The focused receipt includes current canonical decision status/counts,
+research findings and the submitted retained observations (bounded preview).
+Ordinary follow-ups should not produce a second shortlist, map, or complete inventory
+unless asked. Explicit reports and research retain the exact revision-bound inventory.
+No new property discovery or provider lookup on a criterion-only edit.
+
+Acceptance: synthetic real-MCP 7→28→43 source-record journey preserves session,
+inventory, favorites and requirements, then re-evaluates an explicit radius and
+attaches generic school/accessibility/solar/fee observations. Widget, compact receipt,
+and exact report must agree on the revision and canonical status. Hosted orchestration,
+actual renderer and durable storage remain separate release validation.

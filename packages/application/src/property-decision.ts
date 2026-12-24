@@ -1,3 +1,4 @@
+import { propertyRadius, type PropertyRadius } from "./property-radius.ts";
 import type { ResolvedAsk } from "./asking-price.ts";
 import { criterionAssessmentKey } from "./qualitative-assessment.ts";
 import type { ThresholdReport } from "./evidence-reconciliation.ts";
@@ -14,7 +15,7 @@ import { evaluatePropertyQuality, validPropertyNumber } from "../../data/src/pro
 export type NumericField = "bedrooms" | "bathrooms" | "squareFeet" | "lotSize" | "garageSpaces" | "yearBuilt" | "askingPrice";
 export type PropertyCriterion =
   | (DecisionCriterion & { field: NumericField; comparison: "at-least" | "at-most"; threshold: number; dwellingScope?: "whole-property" | "main-residence" })
-  | (DecisionCriterion & { field: "viewDescription" | "availability" | "qualitative"; comparison: "requires-verification" });
+  | (DecisionCriterion & { field: "viewDescription" | "availability" | "qualitative"; comparison: "requires-verification"; radius?:PropertyRadius });
 
 export interface PropertyCriterionResult {
   criterion: PropertyCriterion;
@@ -64,6 +65,8 @@ function validCriterion(c: PropertyCriterion): void {
   if (c.comparison === "requires-verification") {
     if (c.field !== "viewDescription" && c.field !== "availability" && c.field !== "qualitative")
       throw new Error("Unsupported verification field");
+    if(c.radius && (c.field!=="qualitative"||c.radius.method!=="straight-line"||!c.radius.anchor.trim()||!Number.isFinite(c.radius.distance)||c.radius.distance<=0||!["mi","km"].includes(c.radius.unit)))
+      throw new Error("Invalid property radius criterion");
     return;
   }
   if (!["bedrooms", "bathrooms", "squareFeet", "lotSize", "garageSpaces", "yearBuilt", "askingPrice"].includes(c.field))
@@ -136,6 +139,19 @@ export function evaluatePropertyDecision(
     if(criterion.comparison!=="requires-verification"&&reconciledConflicts.includes(field)){
       details.push({criterion,status:"conflicting",explanation:"Conflicting or incompatible attributed observations in the resolved property group",
         evidence:[],nextAction:"Reconcile cross-source observations"});
+      continue;
+    }
+    if (criterion.comparison === "requires-verification" && propertyRadius(criterion)) {
+      const reports=(record.reportedFeatures??[]).filter(r=>r.key===criterionAssessmentKey(criterion)&&r.derivation==="property-radius");
+      const observations:ClaimObservation[]=reports.map(r=>({criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
+        explanation:r.sourceText!,source:{provider:r.source.provider,reference:r.source.recordId,observedAt:r.source.observedAt}}));
+      const conflict=reports.some(r=>r.qualifier==="conflicting")||observations.some(o=>o.polarity==="supports")&&observations.some(o=>o.polarity==="refutes");
+      if(!conflict)evidence.push(...observations);
+      const status=conflict?"conflicting":!observations.length?"unknown":observations[0]!.polarity==="supports"?"verified":"contradicted";
+      details.push({criterion,status,featureReports:reports,evidence:observations,
+        explanation:conflict?"Saved property coordinates or threshold outcomes conflict":reports[0]?.sourceText??"No attributable property coordinates and unambiguous place reference establish the radius",
+        caveat:"Approximate straight-line distance to an offline city reference point; not driving distance, commute time or independent address verification.",
+        ...(status==="unknown"||status==="conflicting"?{nextAction:"Confirm the property coordinates and the intended reference point"}:{})});
       continue;
     }
     if (criterion.comparison === "requires-verification") {

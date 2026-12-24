@@ -1,3 +1,4 @@
+import { propertyRadius } from "../../../packages/application/src/property-radius.ts";
 import { reviewableObservation, sameAssessmentRecord } from "../../../packages/application/src/qualitative-assessment.ts";
 import { sourceIdentity } from "../../../packages/application/src/workspace-state.ts";
 import { schoolComparisonMarkdown, schoolResearchSummary } from "../../../packages/application/src/nearby-schools.ts";
@@ -73,7 +74,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   // lookup, source quotation reconstruction, or new listing discovery.
   const qualitativeReview=reviewInitial?s.propertyResults.filter(r=>r.opportunity.actionable).flatMap(r=>{
     const criteria=r.decision.criteria.filter(d=>d.status==="unknown"&&d.criterion.importance!=="open"&&
-      ["qualitative","viewDescription"].includes(d.criterion.field)&&!d.featureReports?.length)
+      ["qualitative","viewDescription"].includes(d.criterion.field)&&!propertyRadius(d.criterion)&&!d.featureReports?.length)
       .slice(0,8).map(d=>({criterionId:d.criterion.id,userText:d.criterion.userText,target:d.criterion.target}));
     if(!criteria.length)return [];
     const observations=s.properties.filter(p=>r.canonicalProperty.sourceRecordIds.includes(sourceIdentity(p.source))).flatMap(p=>
@@ -96,7 +97,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
     " · "+s.textPresentation.retainedSourceRecords+" source records / "+s.textPresentation.inventory.length+" property entries. Favorites: "+s.favorites.propertyIds.length+" saved for this search session only. Exact comparison available via get_home_comparison; original accepted arguments and fact lineage via get_home_input_debug for this session and revision.";
   const visualInstruction="Authorized direct photos received for "+s.visualHandoff.authorizedPhotos+" of "+s.visualHandoff.retainedRecords+" saved source records; missing or unavailable images must use source links, never substitute imagery. Use only canonical recommendations; numeric fit does not override uncertain or terminal listing status.";
   const reportInstruction=presentation==="compact"?
-    "Complete report saved: "+report.filename+" ("+report.propertyEntries+" property entries). For ordinary follow-ups, summarize only relevant canonical sections as concise property cards or rows; group supported, unconfirmed, not met and conflicting criteria, preserve status and source links, and offer contextual next steps. Keep the existing widget available via Refresh; offer the full saved report on request. Do not materialize another file, fetch the comparison, or repeat the entire inventory unless the user requests it. For explicit export/all-results requests use the exact revision-bound resource; never regenerate or claim a nonexistent file.":
+    "Complete report saved: "+report.filename+" ("+report.propertyEntries+" property entries). For ordinary follow-ups, briefly explain the saved changes, canonical counts and relevant attributed findings. Preserve supported, unconfirmed, not met and conflicting statuses and source links. Never create a competing shortlist, map or separate radius evaluation; do not present unsaved findings as canonical. Keep the existing widget available via Refresh; offer the full saved report on request. Do not materialize another file, fetch the comparison, or repeat the entire inventory unless the user requests it. For explicit export/all-results requests use the exact revision-bound resource; never regenerate or claim a nonexistent file.":
     "Complete report: "+report.filename+" ("+report.propertyEntries+" property entries; resource "+report.uri+"). For each initial or refined search, provide the user a verified downloadable copy of the exact saved comparison when the host supports file creation or resource downloads. Use the attached resource or get_home_comparison with this session and revision; never regenerate or sample the report. If the host cannot deliver a file, display the complete canonical inventory table instead and say download is unavailable. Do not omit the report or claim a file was created without confirmation.";
   const debugBlocks:{type:"text";text:string}[]=[];
   if(includeLatestDebug&&presentation!=="compact"&&s.chatgptDebugReceipt.entries.some(e=>e.revision===s.workspace.revision)){
@@ -118,7 +119,7 @@ export function withWorkspaceReceipt(result:WorkspaceResult, textFirst=false, in
   // Legacy consumer/full retain their existing shapes for older clients.
   const consumerBase={workspace:s.workspace,runtimeReceipt,comparisonExport:report,
     criteria:s.criteria,favorites:s.favorites,decisionSummary:s.decisionSummary,
-    inventoryCoverage:s.textPresentation.inventoryCoverage,
+    inventoryCoverage:s.textPresentation.inventoryCoverage,canonicalRecommendationCount:s.decisionView.counts.recommended,radiusScreenings:s.textPresentation.radiusScreenings,
     propertyIndex:s.textPresentation.properties.map(p=>({id:p.id,address:p.address,city:p.city,state:p.state,marketStatus:p.marketStatus,eligibility:p.eligibility,sourceUrl:p.source.url})),
     schoolResearch:{automatic:s.schoolResearch.automatic,requested:s.schoolResearch.requested,remaining:s.schoolResearch.remaining,onDemandCount:s.schoolResearch.onDemand.length,radiusMiles:s.schoolResearch.radiusMiles},
     inputArchiveReceipt:s.inputArchiveReceipt,visualHandoff:s.visualHandoff,qualitativeReview};

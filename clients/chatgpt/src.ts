@@ -82,7 +82,7 @@ type RankingOutput = {
     }[]
   }[];
   searchContext?: SearchContext;
-  textPresentation?: {inventoryCoverage?:{summary:string};properties?:{id:string;budgetDifferences?:{criterionId:string;direction:"below"|"above"|"at";difference:number;currency:"USD";currencyAssumed:boolean}[];cityDistance?:{miles:number;from:string;to:string;reference:string}|null;schoolIndices?:number[];observations?:{label:string;value:string|number|boolean;qualifier:string;units:string|null;source:{publisher:string;url:string}}[]}[]};
+  textPresentation?: {radiusScreenings?:{criterionId:string;radius:{anchor:string;distance:number;unit:string};within:number;outside:number;unknown:number;conflicting:number}[];inventoryCoverage?:{summary:string};properties?:{id:string;researchFindings?:{criterionId:string;criterion:string;status:DecisionDetail["status"];text:string;qualifier:string;source:{publisher:string;url:string};kind:"radius"|"assessment"|"related"}[];budgetDifferences?:{criterionId:string;direction:"below"|"above"|"at";difference:number;currency:"USD";currencyAssumed:boolean}[];cityDistance?:{miles:number;from:string;to:string;reference:string}|null;schoolIndices?:number[];observations?:{label:string;value:string|number|boolean;qualifier:string;units:string|null;source:{publisher:string;url:string}}[]}[]};
   decisionSummary?: {revision:number;phase:string;text:string};
   marketStatusAudit?: {total:number;supported:number;counts:Record<string,number>;warnings:{propertyAddress:string;propertySourceId:string;propertyPublisher:string;code:string;status:string;eligibility:string;reason:string}[]};
   handoffWarnings?: {propertyAddress:string;propertyPublisher:string;propertySourceId:string;claimKey:string;code:string;observedValue:string|number|boolean;units:string|null;sourceText:string|null;source:{publisher:string;recordId:string;url:string;observedAt:string};reason:string}[];
@@ -1073,15 +1073,17 @@ function renderRanking(): void {
     if(overage)fit.append(element("p","consumer-check unknown",new Intl.NumberFormat("en-US",{style:"currency",currency:overage.currency,maximumFractionDigits:0}).format(overage.amount)+" over budget"));
     if(quickChecks.childElementCount)fit.append(quickChecks);
     if(fit.childElementCount)content.append(fit);
-    const partial=view?.presentation.explanations.find(item=>item.id===identity(result))?.materialObservations?.filter(o=>o.status!=="verified")??[];
-    if(partial.length){
-      const observations=element("div","consumer-fit");
-      for(const note of partial.slice(0,3)){
-        const row=element("p","helper",note.criterion+" · Reported: "+note.text);
-        const link=element("a","","Source");link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
-        row.append(" · ",link);observations.append(row);
+    const researchFindings=propertyPresentation?.researchFindings??[];
+    if(researchFindings.length){
+      const observations=element("section","card-feature-section");
+      observations.append(element("h4","card-section-title","Research findings"));
+      for(const note of researchFindings){
+        const row=element("p","property-highlights",note.criterion+" · "+note.text);
+        const attribution=element("span","helper"," · "+(note.kind==="related"?"Related report, not proof of fit":note.kind==="radius"?"Derived straight-line estimate":"Criterion: "+checklistStatus(note.status).label)+" · "+note.qualifier+" · ");
+        const link=element("a","",note.source.publisher);link.href=note.source.url;link.target="_blank";link.rel="noopener noreferrer";
+        row.append(attribution,link);observations.append(row);
       }
-      technical.append(observations);
+      content.append(observations);
     }
 
     // Classify monetary observations once; boolean HOA/fee presence flags
@@ -2002,6 +2004,13 @@ function renderRanking(): void {
     if(!labels.length)continue;
     const line=element("p","criteria-summary-line");
     line.append(element("strong","",label+": "),document.createTextNode(labels.join(" · ")));
+    criteriaSummary.append(line);
+  }
+  for(const screen of ranking.textPresentation?.radiusScreenings??[]){
+    const line=element("p","criteria-summary-line");
+    line.append(element("strong","","Radius screen: "),document.createTextNode(
+      screen.within+" within · "+screen.outside+" outside · "+screen.unknown+" unknown"+(screen.conflicting?" · "+screen.conflicting+" conflicting":"")+
+      " ("+screen.radius.distance+" "+screen.radius.unit+" to "+screen.radius.anchor+", approximate straight-line; saved entries)"));
     criteriaSummary.append(line);
   }
   criteriaSummary.hidden=!criteriaSummary.childElementCount;

@@ -459,3 +459,21 @@ Retry verification: TypeScript check, 402/402 tests and widget production build 
 
 ### HL-044 first-mount recovery and initial map readiness (0.2.106 / #103)
 Owner observed two recommendations but only 1/8 mapped and repeat ChatGPT blank first mount recoverable by browser refresh. Map show now prepares one canonical current-transaction batch (10 max, recommendations first), uses existing public geocoder cache/budget; no fetch in ordinary read, refresh uses already cached points. Partial and failed lookups remain explicit. Widget registers complete input before connection, recovers once from a missing result after a bounded delay, sizes loading and ready states, and tolerates host appearance failures. No new native duplicate report. SDK mounting outside iframe is not controlled by HomeLens; root cause of white host panel remains unconfirmed. 406 tests and TypeScript check passed; actual Render/ChatGPT first-open smoke pending. No live discovery, deployment or merge.
+
+## HL-046 reviewer readiness — first engineering slice (2026-12-23, 0.2.107)
+Branch `hl046-reviewer-readiness` from develop b41f793, refs #106 (not closed).
+Revision-21 screenshots exposed a saved mandatory radius with zero canonical recommendations
+and a separate host-computed distance screen. The engine now supports explicit straight-line
+property radius from same-record listing coordinates and the versioned offline place reference;
+unknown/ambiguous points and coordinate conflicts remain unresolved, map-only estimates
+are not ranking evidence, no independent travel-distance claims. Generic attributed partial
+findings are visible in compact property cards and focused research receipts, with canonical
+counts/statuses, bounded focused saved facts and the exact report on request. Ordinary follow-up
+contract no longer demands a duplicate full inventory. Synthetic real-MCP 7→28→43 batch
+journey preserves session, criteria, favorites and all source records, with 27/10/6 radius
+outcomes and arbitrary school/accessibility/solar/fee findings; this is synthetic, not a replay
+of the actual private listing payload. TypeScript, 409/409 tests and widget build passed.
+No live property discovery, provider calls or deployment. Actual hosted invocation, widget
+appearance, exact actual-workspace replay, Redis provisioning/restart validation, gallery
+gutter #105, reviewer synopsis/architecture/roadmap/distribution remain pending. Owner review
+required; do not merge or publish.
