@@ -110,3 +110,36 @@ test("offline MCP: 7→28→43 records, research and radius edit preserve canoni
   assert.match(report.markdown,/straight-line radius/);
  }finally{await client.close();await server.close();}
 });
+
+test("100-record workspace labels eligibility separately, warns about multi-residence totals and deduplicates findings",async()=>{
+ const server=createHomeLensServer(),client=new Client({name:"presentation-fixture",version:"1"});
+ const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);
+ try{
+  const garden=q("garden","Front garden preferred"),rear=q("rear","Rear garden preferred");
+  const listings=Array.from({length:100},(_,i)=>make(i,"Fixture"));
+  const wording="Very large backyard. Two separate tenant-occupied houses; front 2 beds/2 baths, rear 3 beds/1 bath.";
+  listings[0].facts.push({label:"Outdoor spaces and listing context",value:wording},
+    {label:"Accessibility feature",value:"Bedroom and full bath on each floor."},{label:"Elementary school rating",value:"8/10"});
+  const s=(await client.callTool({name:"submit_discovered_homes",arguments:{criteria:[must,radius,garden,rear,access,school],reviewedAt:time,listings}})).structuredContent;
+  assert.equal(s.properties.length,100);
+  assert.deepEqual(s.textPresentation.workspaceCapacity,{limit:100,used:100,remaining:0});
+  assert.deepEqual(s.textPresentation.preferenceSummary,{eligible:27,allPreferencesSupported:0,preferencesUnconfirmedOrNotMet:27});
+  const card=s.textPresentation.properties.find(p=>p.source.recordId==="fixture-0");
+  assert.match(card.multiResidenceNotice,/Multiple residences reported/);
+  assert.equal(card.researchFindings.filter(f=>f.text.includes(wording)).length,1);
+  assert.ok(card.researchFindings.filter(f=>f.criterionId==="radius").every(f=>f.kind==="radius"));
+  assert.ok(card.researchFindings.some(f=>f.text.includes("Bedroom and full bath")));
+  assert.ok(card.observations.some(o=>o.value===wording));
+  assert.equal(s.decisionView.browse.find(b=>b.id==="recommended-details").label,"Eligible · Preferences Not Established");
+  const updated=(await client.callTool({name:"refine_home_workspace",arguments:{sessionId:s.workspace.sessionId,expectedRevision:s.workspace.revision,
+    operations:[{type:"set-importance",criterionId:"schools",importance:"must"},{type:"set-importance",criterionId:"access",importance:"must"}]}})).structuredContent;
+  assert.equal(updated.properties.length,100);
+  assert.equal(updated.workspace.sessionId,s.workspace.sessionId);
+  assert.equal(updated.decisionView.counts.recommended,0);
+  assert.equal(updated.textPresentation.preferenceSummary.eligible,0);
+  assert.equal(updated.decisionView.browse.some(b=>b.id==="top"||b.id==="recommended-details"),false);
+  const verification=updated.decisionView.browse.find(b=>b.id==="closer-look");
+  assert.match(verification.label,/Not Recommendations/);
+  assert.ok(s.decisionView.browse.find(b=>b.id==="recommended-details").ids.every(id=>verification.ids.includes(id)));
+ }finally{await client.close();await server.close();}
+});

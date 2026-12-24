@@ -99,7 +99,7 @@ test("offline preference edit uses actual revision and keeps original archive an
   assert.equal(after.metrics.recommendationsWithTradeoffs,1);
   assert.equal(after.metrics.exportedObservations,2);
   assert.deepEqual(after.debug.archive[0].arguments,input);
-  assert.match(after.s.textPresentation.text,/Recommendations with Trade-offs/);
+  assert.match(after.s.textPresentation.text,/Eligible · Preferences Not Established/);
   assert.doesNotMatch(after.s.textPresentation.text,/No complete source-supported matches established yet/);
   await assert.rejects(replayCapture(file,{prefer:["unknown"]}),/Unknown criterion ID/);
  }finally{rmSync(dir,{recursive:true,force:true});}

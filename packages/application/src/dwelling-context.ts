@@ -46,3 +46,12 @@ export function dwellingDescription(context: ReturnType<typeof dwellingContext>)
      primary.bathrooms!=null?primary.bathrooms+" bathrooms":"bathrooms unknown",
      primary.squareFeet!=null?primary.squareFeet.toLocaleString("en-US")+" sq ft":"living area unknown"].join(" · ");
 }
+
+/** Display-only warning for explicitly reported separate dwellings. No eligibility
+ * change or inference of individual-unit dimensions from a listing headline. */
+export function multiResidenceNotice(scopes:readonly string[],claims:readonly {value:unknown;qualifier:string;label?:string}[]):string|null {
+  const separate=scopes.includes("multi-unit")||claims.some(c=>c.qualifier==="reported"&&typeof c.value==="string"&&
+    (/\b(?:two|three|four|[2-9])\s+(?:separate|distinct|detached)\s+(?:(?:tenant[- ]occupied|occupied)\s+)?(?:houses|homes|residences|dwelling units|units)\b/i.test(c.value)||
+      /^(?:multi[- ]family(?: (?:home|residence|property))?|duplex|triplex|fourplex|multi[- ]unit)$/i.test(c.value.trim())));
+  return separate?"Multiple residences reported. Listing totals may span units; individual-home bedroom and bathroom fit is not established by those totals.":null;
+}

@@ -1,13 +1,14 @@
 import { propertyRadius } from "./property-radius.ts";
 import { assessmentKey, criterionAssessmentKey, assessmentEvidenceText } from "./qualitative-assessment.ts";
 import { approximateCityDistance } from "../../data/src/place-reference.ts";
-import type { buildRankedSourcedProperties } from "./sourced-evidence.ts";
+import { MAX_WORKSPACE_CANDIDATES, type buildRankedSourcedProperties } from "./sourced-evidence.ts";
 import { decisionIdentity } from "./decision-view.ts";
 import { inventoryCoverage } from "./inventory-coverage.ts";
 import { claimSemantic, reportedPropertyClassification } from "./claim-semantics.ts";
 import { proximityPreferenceAnchor } from "./search-context.ts";
 import { sourceIdentity } from "./workspace-state.ts";
 import { relatedObservationIndices, matchesNamedScope, schoolObservationIndices } from "./criterion-evidence.ts";
+import { multiResidenceNotice } from "./dwelling-context.ts";
 import { purchaseBudgetDifference, groupComparisonEvidence, evidenceGroupPreview } from "./comparison-insights.ts";
 
 type Snapshot = ReturnType<typeof buildRankedSourcedProperties>["structuredContent"];
@@ -36,24 +37,30 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
         criterionId:c.criterion.id,criterion:c.criterion.userText,status:c.status,
         text:f.sourceText!,qualifier:f.qualifier,source:{publisher:f.source.provider,url:f.source.url},
         kind:f.derivation==="property-radius"?"radius" as const:"assessment" as const}));
-      const linked=claims.filter(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c.criterion)).flatMap(o=>{
+      const linked=propertyRadius(c.criterion)?[]:claims.filter(o=>o.assessment&&assessmentKey(o.assessment)===criterionAssessmentKey(c.criterion)).flatMap(o=>{
         const detail=assessmentEvidenceText(o,claims);
         return detail?[{criterionId:c.criterion.id,criterion:c.criterion.userText,status:c.status,text:detail,
           qualifier:o.qualifier,source:{publisher:o.source.publisher,url:o.source.url},kind:"related" as const}]:[];
       });
-      const related=relatedObservationIndices(c.criterion.userText+" "+c.criterion.target,claims)
+      const related=(propertyRadius(c.criterion)?[]:relatedObservationIndices(c.criterion.userText+" "+c.criterion.target,claims))
         .map(i=>claims[i]!).filter(o=>!o.assessment).map(o=>({
           criterionId:c.criterion.id,criterion:c.criterion.userText,status:c.status,
           text:o.label+": "+clean(o.originalValue??o.value)+(o.originalUnits??o.units?" "+(o.originalUnits??o.units):""),
-          qualifier:o.qualifier,source:{publisher:o.source.publisher,url:o.source.url},kind:"related" as const}));
+          qualifier:o.qualifier,source:{publisher:o.source.publisher,url:o.source.url},kind:"related" as const,contentKey:clean(o.originalValue??o.value)}));
       const seen=new Set<string>();
       return [...bound,...linked,...related].filter(o=>{const key=o.source.url+"|"+o.text;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,3);
     });
     // Include one finding for each criterion before adding additional details.
-    const visibleFindings=[0,1,2].flatMap(i=>researchFindings.flatMap(group=>group[i]?[group[i]!]:[])).slice(0,9)
-      .map(o=>({...o,text:short(o.text,300)}));
+    const seenFindings=new Set<string>();
+    const visibleFindings=[0,1,2].flatMap(i=>researchFindings.flatMap(group=>group[i]?[group[i]!]:[]))
+      .filter(o=>{
+        const value=("contentKey" in o?String(o.contentKey):o.text)
+          .replace(/^Retained source-reported summary \(not a quotation\):\s*/i,"").trim().replace(/\s+/g," ").toLowerCase();
+        const key=JSON.stringify([o.source.url,o.qualifier,value]);
+        if(seenFindings.has(key))return false;seenFindings.add(key);return true;
+      }).slice(0,9).map(o=>({criterionId:o.criterionId,criterion:o.criterion,status:o.status,text:short(o.text,300),qualifier:o.qualifier,source:o.source,kind:o.kind}));
     const cityDistance=anchor?approximateCityDistance(representative.city,representative.state,anchor,members):null;
-    return {cityDistance,researchFindings:visibleFindings,schoolIndices:schoolObservationIndices(claims),id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
+    return {cityDistance,multiResidenceNotice:multiResidenceNotice(members.flatMap(p=>p.identity?.propertyScope?[p.identity.propertyScope]:[]),claims),researchFindings:visibleFindings,schoolIndices:schoolObservationIndices(claims),id,section:section.id,address:r.decision.property.address,city:representative.city,state:representative.state,
       possibleDuplicate:r.canonicalProperty.possibleDuplicate===true,supplementalEvidence:r.canonicalProperty.supplementalEvidence===true,source:representative.source,marketStatus:r.opportunity.status,eligibility:r.eligibility,
       reportedPropertyTypes:[...new Set((representative.dossier?.claims??[]).filter(c=>c.qualifier==="reported"||c.qualifier==="conflicting").flatMap(c=>{
         const type=reportedPropertyClassification(c);return type?[type+(c.qualifier==="conflicting"?" (conflicting)":"")]:[];
@@ -127,7 +134,10 @@ function buildModel(s:Snapshot,discoveryLimitation?:string) {
       within:statuses.filter(v=>v==="verified").length,outside:statuses.filter(v=>v==="contradicted").length,
       conflicting:statuses.filter(v=>v==="conflicting").length,unknown:statuses.filter(v=>v==="unknown"||v===undefined).length}];
   });
-  const model={criteria:s.criteria,radiusScreenings,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,budgetColumns,defaultDiscoveryRadius,preferenceAnchor,anchor,
+  const occupied=new Set([...s.properties.map(p=>sourceIdentity(p.source)),...s.discoveryAudit.candidates.map(c=>c.sourceRecordId)]).size;
+  const workspaceCapacity={limit:MAX_WORKSPACE_CANDIDATES,used:occupied,remaining:Math.max(0,MAX_WORKSPACE_CANDIDATES-occupied)};
+  const preferenceSummary={eligible:s.decisionView.counts.recommended,allPreferencesSupported:s.decisionView.consumer.sections.top.length,preferencesUnconfirmedOrNotMet:s.decisionView.consumer.sections["recommended-details"].length};
+  const model={workspaceCapacity,preferenceSummary,criteria:s.criteria,radiusScreenings,discoveryLimitation:discoveryLimitation??null,sections:s.decisionView.browse,properties:rows,context:s.searchContext??null,inventory,comparisonColumns,budgetColumns,defaultDiscoveryRadius,preferenceAnchor,anchor,
     inventoryCoverage:inventoryCoverage(s.propertyResults,s.criteria),discoveryReceipt:s.discoveryReceipt,metadataOnly:s.discoveryAudit.candidates.filter(c=>c.disposition==="omitted"),
     unaccounted:s.discoveryReceipt.unaccounted,retainedSourceRecords:s.properties.length,coverage:"unknown" as const};
   return model;
@@ -188,7 +198,7 @@ function renderTextPresentation(model:Model,comparisonMarkdown:string):string {
   if(model.preferenceAnchor)lines.push("- Proximity reference from your preference: "+clean(model.preferenceAnchor)+" (not a measured search boundary).");
   if(model.defaultDiscoveryRadius) lines.push("- Discovery starting radius: 30 mi (HomeLens default, not a hard limit or verified distance).");
   if(!model.sections.some(s=>s.id==="top")) lines.push("","Top Recommendations",
-    model.sections.some(s=>s.id==="recommended-details")?"No homes with every stated preference supported yet; recommendations meeting must-haves follow.":"No complete source-supported matches established yet.");
+    model.sections.some(s=>s.id==="recommended-details")?"No homes with every stated preference supported yet; eligible candidates meeting must-haves follow.":"No complete source-supported matches established yet.");
   // Curated leads get detail; every remaining property is represented in the
   // complete compact inventory below, not a long sequence of property cards.
   for(const section of model.sections){

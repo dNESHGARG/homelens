@@ -552,3 +552,13 @@ selection, restoration and map navigation. Keep scan rows inset from their
 border. Presentation only; no change to canonical results or discovery.
 Reviewer access and public publishing remain separate approval and validation
 gates.
+
+## HL-047 — Eligibility is not preference completeness
+Keep the canonical recommendation-count API backward compatible as the number
+meeting must-haves. The consumer widget and compact receipt distinguish that
+count from fully supported preferences and from mandatory-unknown candidates.
+Preserve alternatives and raw evidence; compact cards show at most four unique
+attributed research highlights, with details available on demand. Warn about
+reported multiple residences without assuming individual-dwelling dimensions.
+Surface the existing 100-source-identity capacity rather than silently implying
+complete provider coverage. No automatic research or discovery on criteria edits.

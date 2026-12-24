@@ -1,6 +1,6 @@
 # HomeLens — reviewer handoff
 
-**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.107**
+**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.108**
 
 ## Product synopsis
 
@@ -114,6 +114,12 @@ established by this candidate.
 | P1 | Host latency and payload | First usable widget time and receipt size against recorded baselines |
 | P2 | User identity, consent, workspace lifecycle and data rights | Access isolation, retention/deletion tests and approved provider agreements |
 | P2 | Broader providers, geography and research criteria | Independent adapter contracts, benchmarked evidence quality and no unsupported eligibility claims |
+
+The current 100-source-identity limit is disclosed in the widget and receipt.
+Eligible homes meet mandatory requirements; preference-complete homes additionally
+support every active preference. Candidates needing mandatory verification are
+not recommendations. Owner screenshots confirmed Redis mode on 0.2.107;
+restart recovery and this candidate’s hosted appearance remain unverified.
 
 No claim of comprehensive inventory, current availability, confirmed school
 assignment, accessibility certification, production privacy/security or public

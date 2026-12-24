@@ -158,7 +158,7 @@ test("consumer cards keep explanations out of the primary browse surface",()=>{
 
 test("consumer browse sections independently scroll while original inventory and payload stay inspectable",()=>{
   const projection=readFileSync(new URL("../packages/application/src/decision-view.ts",import.meta.url),"utf8");
-  for(const label of ["Top Recommendations","Worth a Closer Look","Great Alternatives","If You Stretch Your Budget","Availability Unclear","Off Market","Excluded Properties"])assert.ok(projection.includes(label));
+  for(const label of ["Top Recommendations","Needs Verification — Not Recommendations","Great Alternatives","If You Stretch Your Budget","Availability Unclear","Off Market","Excluded Properties"])assert.ok(projection.includes(label));
   assert.match(src,/for\(const section of gallerySections\)renderGallery/);
   assert.match(src,/const gallerySections=withHistoricalGalleryLast\(/);
   assert.match(src,/view\?\.consumer\?\.budgetOverages/);
@@ -351,4 +351,14 @@ test("gallery gutters align snap, arrow and map navigation and selected scan row
   assert.match(src,/scroller.scrollLeft=galleryScrollLeft\(scroller,selected\)/);
   assert.match(src,/left:galleryScrollLeft\(location.scroller,location.card\)/);
   assert.match(src,/galleryCardIndex\(cards.map/);
+});
+
+test("compact cards bound research previews and resize to the active property",()=>{
+  assert.match(src,/const preview=researchFindings.filter[\s\S]*?slice\(0,4\)/);
+  assert.match(src,/Research highlights/);
+  assert.match(src,/Attributed research findings[\s\S]*technical.append\(full\)/);
+  assert.match(src,/multiResidenceNotice/);
+  assert.match(src,/Workspace full/);
+  assert.match(src,/new ResizeObserver\(syncHeight\)/);
+  assert.match(src,/observer of galleryHeightObservers.splice\(0\)/);
 });

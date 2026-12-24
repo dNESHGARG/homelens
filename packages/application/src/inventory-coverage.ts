@@ -27,7 +27,7 @@ export function inventoryCoverage(candidates: readonly Candidate[], criteria: re
   const nonActiveEntries=candidates.length-activeEntries;
   const summary = candidates.length+" evaluated property entries: "+activeEntries+" reported active in the requested transaction; "+
     nonActiveEntries+" other or unavailable (including pending, sold, off-market, unclear, other transaction or proposed/land-only). "+
-    counts.recommended+" recommendations meeting must-haves; "+counts.unverified+" active entries requiring verification."+
+    counts.recommended+" eligible entries meeting must-haves; "+counts.unverified+" active entries requiring verification."+
     (screen?" Among active entries, "+screen.supported+" support all "+screen.requiredCriteria+" mandatory numeric filters, "+
       screen.notMet+" fail at least one, and "+screen.unresolved+" are unresolved. "+screen.promising+
       " support all numeric filters without a known mandatory mismatch or exclusion.":" No mandatory numeric screen requested.")+
