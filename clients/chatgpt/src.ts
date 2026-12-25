@@ -121,7 +121,7 @@ type RankingOutput = {
     reasons: string[]; askingPrice?: ResolvedAsk; livingArea?: number | null; dwelling?: ReturnType<typeof dwellingContext>; listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   }[];
 };
-type SavedComparison = {kind:"saved-home-comparison";workspace:{revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
+type SavedComparison = {kind:"saved-home-comparison";workspace:{sessionId:string;revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
 type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number};
 type ToolResult = { _meta?:{homeLensWidgetData?:unknown}; structuredContent?: FavoriteReceipt | WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -2038,8 +2038,28 @@ function renderRanking(): void {
     for(const {label,request} of explorePrompts(ranking.criteria,transactionVisible,context?.geography)){
       const button=element("button","",label);button.type="button";button.disabled=!connected;
       button.addEventListener("click",async()=>{
-        const workspace=ranking?.workspace;if(!workspace)return;
+        const workspace=ranking?.workspace;if(!workspace||rankingBusy||!connected)return;
         button.disabled=true;
+        // The canonical comparison is a read-only tool, not a host research prompt.
+        if(label==="Compare saved homes"){
+          rankingBusy=true;syncFavoriteControls();
+          feedback.textContent="Loading saved comparison…";
+          try{
+            const result=await app.callServerTool({name:"get_home_comparison",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}},{timeout:15000});
+            const comparison=(result as ToolResult).structuredContent;
+            if(result.isError||!comparison||!("kind" in comparison)||comparison.kind!=="saved-home-comparison"||
+               comparison.workspace.sessionId!==workspace.sessionId||comparison.workspace.revision!==workspace.revision||
+               ranking?.workspace?.sessionId!==workspace.sessionId||ranking.workspace.revision!==workspace.revision)
+              throw Error("Saved comparison unavailable or outdated");
+            feedback.textContent="";
+            showSavedComparison(comparison);notifyLayout();
+          }catch{
+            feedback.textContent="Could not load the saved comparison. Refresh saved results and retry.";
+          }finally{
+            rankingBusy=false;syncFavoriteControls();button.disabled=!connected;
+          }
+          return;
+        }
         try{
           const sent=await app.sendMessage({role:"user",content:[{type:"text",text:request+" Workspace "+workspace.sessionId+" revision "+workspace.revision+"."}]});
           if(sent.isError)throw Error("Message not accepted");
@@ -2344,7 +2364,16 @@ function showSavedComparison(response:SavedComparison):void {
   const exportDetails=element("details","");exportDetails.append(element("summary","","Exact Markdown comparison"));
   const markdown=element("textarea","saved-inventory-markdown");markdown.value=response.markdown;markdown.readOnly=true;markdown.rows=8;
   exportDetails.append(markdown);
-  panel.replaceChildren(heading,...(developerDiagnosticsEnabled?[revision]:[]),...notes,scroll);
+  const returnControls:HTMLElement[]=[];
+  if(ranking?.workspace?.sessionId===response.workspace.sessionId){
+    const back=element("button","secondary","Back to saved homes");back.type="button";
+    back.addEventListener("click",()=>{
+      document.body.classList.remove("saved-comparison-mode");
+      notifyLayout();
+    });
+    returnControls.push(back);
+  }
+  panel.replaceChildren(...returnControls,heading,...(developerDiagnosticsEnabled?[revision]:[]),...notes,scroll);
   if(response.metadataOnly.length){
     const leads=element("details","");leads.append(element("summary","","Metadata-only leads ("+response.metadataOnly.length+")"));
     for(const lead of response.metadataOnly)leads.append(element("p","helper",lead.address+" — "+(lead.reason??"not fully acquired")));
