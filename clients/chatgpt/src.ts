@@ -1,10 +1,10 @@
 import {createMountRecovery,workspaceIdFromToolInput} from "./mount-recovery.ts";
-import {explorePrompts,propertyCardTone,verificationPrompt,type ExplorePrompt} from "./explore-prompts.ts";
+import {propertyCardTone} from "./explore-prompts.ts";
 import {selectGalleryCard,galleryCardDelta,galleryCardIndex,type CardViewState} from "./card-view-state.ts";
 import {classifyWorkspaceRefresh} from "./workspace-refresh.ts";
 import {selectAuthorizedPhoto} from "./property-photo.ts";
 import {propertySourceLinks,additionalStatusSourceLinks} from "./property-source-links.ts";
-import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,samePriceBounds,type PriceThumb} from "./price-range.ts";
+import {parsePriceBounds,priceBounds,closestPriceThumb,movePriceThumb,priceTrackValue,persistPriceRange,type PriceThumb} from "./price-range.ts";
 import {transactionKind,matchesTransaction,propertyNumbers} from "../../packages/application/src/presentation-inventory.ts";
 import {renderPropertyMap,usgsTopo,type MapMarker} from "./property-map.ts";
 import {consistentPoints,mapPointValid,MAP_BATCH_LIMIT,type MapLocation} from "../../packages/application/src/map-results.ts";
@@ -433,7 +433,6 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
   }
   const status=element("p","helper","Leave a value blank for no limit. Applies to saved homes only.");status.setAttribute("role","status");
   const apply=element("button","property-group-button","Apply price range");apply.type="button";
-  let requestingSearch=false;
   const update=(resetStatus=true)=>{
     const bounds=parsePriceBounds(min.input.value,max.input.value);
     const high=Math.max(ceiling,bounds?.minimum??0,bounds?.maximum??0);
@@ -450,7 +449,6 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
     apply.disabled=!bounds||rankingBusy||!connected||!current.workspace||
       (bounds.minimum===initial.minimum&&bounds.maximum===initial.maximum);
     for(const control of [min.input,max.input,min.range,max.range])control.disabled=rankingBusy;
-    more.disabled=requestingSearch||rankingBusy||!connected||!current.workspace||!bounds||!samePriceBounds(bounds,initial);
     if(resetStatus)status.textContent=bounds?"Leave a value blank for no limit. Applies to saved homes only.":"Enter valid dollar amounts with minimum no greater than maximum.";
   };
   min.input.addEventListener("input",()=>update());max.input.addEventListener("input",()=>update());
@@ -490,23 +488,7 @@ function renderPurchasePriceRange(current:RankingOutput):HTMLElement {
       rankingBusy=false;apply.textContent="Apply price range";apply.removeAttribute("aria-busy");syncFavoriteControls();
     }
   });
-  const more=element("button","secondary","Find more homes in saved range");more.type="button";
-  more.addEventListener("click",async()=>{
-    const workspace=ranking?.workspace;
-    if(!connected||rankingBusy||!workspace||workspace.sessionId!==current.workspace?.sessionId)return;
-    const bounds=parsePriceBounds(min.input.value,max.input.value);
-    if(!bounds||bounds.minimum!==initial.minimum||bounds.maximum!==initial.maximum){status.textContent="Apply your price range first, then find additional homes.";return;}
-    requestingSearch=true;more.disabled=true;more.textContent="Requesting additional homes…";more.setAttribute("aria-busy","true");
-    status.textContent="Sending discovery request to ChatGPT…";
-    try{
-      const rangeText=(bounds.minimum===null?"no minimum":"minimum $"+bounds.minimum)+(bounds.maximum===null?", no maximum":", maximum $"+bounds.maximum);
-      const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Find additional homes within my saved HomeLens purchase price range ("+rangeText+"), workspace "+workspace.sessionId+" revision "+workspace.revision+". Keep all existing properties, favorites, evidence and other criteria. Search only for additional candidates using normal bounded ChatGPT discovery; add them to this same workspace with refine_home_workspace ingest-discovery, never start a new workspace. Re-rank all saved properties under the active criteria. Do not open another widget."}]});
-      if(sent.isError)throw new Error("Message not accepted");
-      status.textContent="Search requested in chat. Refresh saved results when discovery finishes.";
-    }catch{status.textContent="Could not request additional homes. Ask in chat to find more within the saved range.";}
-    finally{requestingSearch=false;more.textContent="Find more homes in saved range";more.removeAttribute("aria-busy");update(false);}
-  });
-  body.append(row,sliders,endpoints,apply,more,status);panel.append(body);syncPriceControls=()=>{if(panel.isConnected)update(false);};update();return panel;
+  body.append(row,sliders,endpoints,apply,status);panel.append(body);syncPriceControls=()=>{if(panel.isConnected)update(false);};update();return panel;
 }
 
 function visibleFavoriteIds():Set<string>{
@@ -596,29 +578,6 @@ function renderRanking(): void {
   for(const observer of galleryHeightObservers.splice(0))observer.disconnect();
   const results = $<HTMLDivElement>("#results");
   const currentSession=ranking.workspace?.sessionId;
-  function makeVerificationAction(prompt:ExplorePrompt){
-    const group=element("div","verification-controls");
-    const button=element("button","secondary",prompt.label);
-    button.type="button";button.disabled=!connected;
-    const feedback=element("p","helper","");
-    feedback.setAttribute("aria-live","polite");
-    button.addEventListener("click",async()=>{
-      const workspace=ranking?.workspace;
-      if(!workspace||workspace.sessionId!==currentSession||!connected||rankingBusy)return;
-      button.disabled=true;
-      feedback.textContent="Sending request to chat…";
-      try{
-        const sent=await app.sendMessage({role:"user",content:[{type:"text",text:prompt.request+" Workspace "+workspace.sessionId+" revision "+workspace.revision+"."}]});
-        if(sent.isError)throw new Error("Message not accepted");
-        feedback.textContent="Request sent. Select HomeLens in chat and retry if needed. Refresh after verification.";
-      }catch{
-        feedback.textContent="Could not send the verification request. Please retry.";
-      }finally{
-        button.disabled=!connected||ranking?.workspace?.sessionId!==currentSession;
-      }
-    });
-    group.append(button,feedback);return group;
-  }
   const previousCards:CardViewState[]=[];
   if(currentSession&&results.dataset.workspaceSessionId===currentSession&&results.dataset.activePropertyGroup===activePropertyGroup){
     for(const scroller of Array.from(results.querySelectorAll<HTMLElement>(".property-carousel"))){
@@ -1247,20 +1206,6 @@ function renderRanking(): void {
         const link=element("a","",claim.source.publisher);link.href=claim.source.url;link.target="_blank";link.rel="noopener noreferrer";
         row.append(link);access.append(row);
       }
-      if(canResearchAccess){
-        const button=element("button","secondary","Research accessibility");button.type="button";
-        const feedback=element("p","helper");feedback.setAttribute("role","status");
-        button.addEventListener("click",async()=>{
-          if(!connected||rankingBusy){feedback.textContent="Finish the current action or reconnect before requesting research.";return;}
-          button.disabled=true;
-          try{
-            const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"Research accessibility features only for the saved HomeLens property "+result.decision.property.address+" (canonical property ID: "+identity(result)+"; workspace "+ranking?.workspace?.sessionId+"; revision "+ranking?.workspace?.revision+"; source: "+result.source.url+"). Check step-free entry, single-level layout, wheelchair access, door widths, accessible bathrooms, elevators or ramps and accessible parking where attributable evidence exists. Preserve existing criteria and other saved homes, attach sourced evidence to the same workspace, distinguish unreported features from explicit absence, and do not claim compliance or perform another property search."}]});
-            if(sent.isError)throw new Error("Message not accepted");
-            feedback.textContent="Research requested in chat. Refresh saved results after it completes.";
-          }catch{feedback.textContent="Could not send the request. Ask in chat to research accessibility for this property.";button.disabled=false;}
-        });
-        access.append(button,feedback);
-      }
       content.append(access);
     }
     const schools=renderPropertySchools(ranking.schoolResearch,identity(result));
@@ -1396,8 +1341,6 @@ function renderRanking(): void {
     detailsButton.addEventListener("click",()=>setDetails(details.hidden));
     details.addEventListener("toggle",()=>{if(!details.open)setDetails(false);});
     propertyPanels.set(identity(result),{panel,mapDock:cardMapDock,details,button:detailsButton,setDetails});
-    const verification=verificationPrompt([result]);
-    if(verification&&ranking.workspace)content.append(makeVerificationAction(verification));
     cardActions.append(detailsButton);content.append(cardActions,panel);
     card.append(content); list.append(card);
   }
@@ -1466,7 +1409,6 @@ function renderRanking(): void {
     }
     section.append(header);
     if(description)section.append(element("p","consumer-section-description",description));
-    if(items.length>1&&ranking?.workspace){const verification=verificationPrompt(items);if(verification)section.append(makeVerificationAction(verification));}
     section.append(scroller);
     // Compact scan-through navigation, not another detailed property card.
     // Keep canonical order and stable numbers; selecting a row reveals its
@@ -1982,36 +1924,6 @@ function renderRanking(): void {
       group.append(entries);contextPanel.append(group);
     }
   }
-  if(context?.questions.length){
-    const refine=element("section","context-topic");
-    refine.append(element("h3","consumer-section-title","Refine your search"));
-    for(const question of context.questions){
-      const row=element("div","context-question");
-      row.append(element("strong","",question.question));
-      if(question.choices?.length){
-        const choices=element("div","context-choices");
-        const feedback=element("p","helper","");
-        for(const choice of question.choices){
-          const button=element("button","",choice);button.type="button";
-          button.addEventListener("click",async()=>{
-            const buttons=choices.querySelectorAll("button");buttons.forEach(b=>b.disabled=true);
-            try{
-              const sent=await app.sendMessage({role:"user",content:[{type:"text",text:"For my current HomeLens search, "+question.question+" My preference: "+choice+". Keep my other requirements unchanged."}]});
-              if(sent.isError)throw new Error("Message not accepted");
-              feedback.textContent="Sent to chat. Refresh saved results after the update.";
-            }catch{
-              feedback.textContent="Please reply in chat with: "+choice;
-              buttons.forEach(b=>b.disabled=false);
-            }
-          });
-          choices.append(button);
-        }
-        row.append(choices,feedback);
-      }else row.append(element("p","helper","Reply in chat to refine this preference."));
-      refine.append(row);
-    }
-    contextPanel.append(refine);
-  }
   if(ranking.workspace){
     const refine=element("section","context-topic");
     refine.append(element("h3","consumer-section-title","Explore further"));
@@ -2035,13 +1947,12 @@ function renderRanking(): void {
       });
       choices.append(button);
     }
-    for(const {label,request} of explorePrompts(ranking.criteria,transactionVisible,context?.geography)){
-      const button=element("button","",label);button.type="button";button.disabled=!connected;
+    if(transactionVisible.length>1){
+      const button=element("button","","Compare saved homes");button.type="button";button.disabled=!connected;
       button.addEventListener("click",async()=>{
         const workspace=ranking?.workspace;if(!workspace||rankingBusy||!connected)return;
         button.disabled=true;
         // The canonical comparison is a read-only tool, not a host research prompt.
-        if(label==="Compare saved homes"){
           rankingBusy=true;syncFavoriteControls();
           feedback.textContent="Loading saved comparison…";
           try{
@@ -2058,18 +1969,11 @@ function renderRanking(): void {
           }finally{
             rankingBusy=false;syncFavoriteControls();button.disabled=!connected;
           }
-          return;
-        }
-        try{
-          const sent=await app.sendMessage({role:"user",content:[{type:"text",text:request+" Workspace "+workspace.sessionId+" revision "+workspace.revision+"."}]});
-          if(sent.isError)throw Error("Message not accepted");
-          feedback.textContent="Requested in chat.";
-        }catch{feedback.textContent="Could not send request. Ask in chat instead.";}
-        finally{button.disabled=false;}
       });
       choices.append(button);
     }
-    refine.append(choices,feedback);contextPanel.append(refine);
+    if(choices.childElementCount){refine.append(choices,feedback);contextPanel.append(refine);}
+    contextPanel.append(element("p","helper","For listing research or additional homes, select HomeLens in chat and ask directly."));
   }
   function makeSchoolAction(propertyId?:string){
     const group=element("div","school-batch-controls");
