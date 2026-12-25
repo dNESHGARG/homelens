@@ -279,7 +279,7 @@ function objectiveTypeReports(input:SourcedEvidenceInput["properties"][number],c
   related:readonly SourcedEvidenceInput["properties"][number][]):NonNullable<PropertyRecord["reportedFeatures"]>{
   const types=(p:typeof input)=>(p.dossier?.claims??[]).filter(c=>reportedPropertyClassification(c)!==undefined&&sameAssessmentRecord(c.source,p.source)&&
     (c.qualifier==="reported"||c.qualifier==="conflicting"));
-  const houseClass=(value:string)=>/^(?:single[- ]?family(?: (?:home|house|residence|detached|dwelling|property))?|detached single[- ]?family(?: (?:home|house|residence))?)$/i.test(value)?"single":
+  const houseClass=(value:string)=>/^(?:single[- ]?family(?: (?:home|house|residence|detached|dwelling|property))?|detached single[- ]?family(?: (?:home|house|residence))?|single[- ]?family (?:home|house|residence|dwelling) with (?:a )?(?:detached )?guest house)$/i.test(value)?"single":
     /^(?:(?:multi|multiple)[- ]?family(?: (?:home|house|residence|dwelling|property|building))?|duplex|triplex|fourplex|two[- ]family(?: (?:home|house|residence|dwelling))?)$/i.test(value)?"multi":
     /^(?:condo(?:minium)?|townhouse|townhome|apartment|vacant (?:land|lot)|land only|manufactured home|mobile home)$/i.test(value)?"other":null;
   const specific=(p:typeof input)=>types(p).flatMap(o=>{

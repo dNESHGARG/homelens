@@ -72,7 +72,7 @@ export const lightweightSearchInputSchema=lightweightBatchSchema.safeExtend({
   skipSchoolResearch:z.boolean().optional().describe("Set true when user prohibits external research or is replaying captured data."),
   discoveryMode:z.enum(["default","research"]).optional().describe("Use default for ordinary bounded discovery, research only when explicitly requested; all captured records remain saved in either mode."),
   presentation:z.enum(["widget-preparation","compact","consumer","full"]).optional().describe("Use widget-preparation for ordinary ChatGPT searches: a small saved-state receipt for automatic widget opening and canonical compact native presentation. Compact is for explicitly requested text: one canonical text block, a property index and exact report receipt. Consumer preserves the legacy duplicate canonical text. Full is for explicit debug and compatibility; all observations stay saved in every mode."),
-  criteria:z.array(decisionCriterionSchema).min(1).max(30).describe("Criteria explicitly requested for this search in this chat; new search must not inherit budget, preferences or geography from another chat or saved memory unless user explicitly requests reuse."),
+  criteria:z.array(decisionCriterionSchema).min(1).max(30).describe("Only user-requested criteria for this search. Never convert generic house/homes into a single-family, detached or no-guest-house preference. Never include assistant suggestions as criteria unless the user accepts them. Preserve the user wording and priorities; do not inherit other-chat preferences."),
   reviewedAt:z.string().datetime(),
   transactionIntent:z.enum(["buy","rent","both"]).default("buy"),
   transactionIntentConfirmedByUser:z.boolean().optional()
