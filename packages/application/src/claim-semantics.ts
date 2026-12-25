@@ -56,6 +56,9 @@ export function marketValue(value:unknown):MarketValue|null {
   // A date or amount in a badge does not become an effective date or asking price.
   const month="(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
   const date=String.raw`(?:\d{4} \d{2} \d{2}|${month} (?:\d{1,2},? )?\d{4})`;
+  // An explicit current sale badge plus a strictly historical relisting sequence
+  // is a current sale report, not an inference from a past event alone.
+  if(new RegExp(String.raw`^(?:for sale|active for sale|listed for sale); relisted (?:on )?${date} after (?:contingent|pending|under contract)(?: status)? on ${date}$`).test(v))return "sale-reported";
   const amount=String.raw`\$(?:\d+(?:\.\d+)?[km]|(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?)`;
   if(new RegExp(String.raw`^(?:sold|closed)(?: (?:on )?${date})?(?: for ${amount})?$`).test(v))return "sold";
   if(new RegExp(String.raw`^off market(?: (?:on )?${date})?(?: for ${amount})?$`).test(v))return "off-market";

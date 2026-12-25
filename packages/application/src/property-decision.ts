@@ -206,11 +206,17 @@ export function evaluatePropertyDecision(
         const binding=criterionAssessmentKey(criterion);
         const reports=(record.reportedFeatures??[]).filter(r=>r.key===binding&&r.sameRecordStructured&&r.sourceText);
         const current=reports.filter(r=>r.qualifier==="reported"||r.qualifier==="conflicting");
-        const positive=current.some(r=>r.value===true),negative=current.some(r=>r.value===false);
+        // An explicit unresolved part of the same criterion in the same source snapshot
+        // prevents partial positive evidence from verifying the whole requirement.
+        const unresolved=reports.filter(r=>r.value==="unknown"&&r.qualifier!=="historical");
+        const completePositive=(r:typeof reports[number])=>r.value===true&&!unresolved.some(u=>
+          u.source.provider===r.source.provider&&u.source.recordId===r.source.recordId&&
+          u.source.url===r.source.url&&u.source.observedAt===r.source.observedAt);
+        const positive=current.some(completePositive),negative=current.some(r=>r.value===false);
         const groupConflict=reconciledConflicts.includes("feature:"+binding);
         if(reports.length||groupConflict){
-          const conflict=groupConflict||current.some(r=>r.qualifier==="conflicting")||positive&&negative;
-          const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&typeof r.value==="boolean").map(r=>({
+          const conflict=groupConflict||current.some(r=>r.qualifier==="conflicting")||current.some(r=>r.value===true)&&negative;
+          const observations:ClaimObservation[]=current.filter(r=>r.qualifier==="reported"&&(r.value===false||completePositive(r))).map(r=>({
             criterionId:criterion.id,polarity:r.value===true?"supports":"refutes",strength:"direct",
             explanation:(r.derivation==="geographic-reference"?"Geographic reference: ":"Listing-reported evidence: ")+r.sourceText,
             source:{provider:r.source.provider,reference:r.source.recordId,observedAt:r.source.observedAt}

@@ -61,7 +61,7 @@ export function normalizePropertyResearch(raw:z.input<typeof propertyResearchSch
   return data.facts.map(f=>normalizeFact(f,source,0,saleContext(data.facts,source,f)));
 }
 export const lightweightBatchSchema=z.object({
-  listings:z.array(listingSchema).min(1).max(100),
+  listings:z.array(listingSchema).min(1).max(100).describe("All encountered attributable listing identities, including pending, sold, rejected and incomplete leads; never just the shortlist or fully verified matches. Preserve available source facts and include incomplete records when their identity and URL are known."),
   searchContext:z.object({observations:z.array(contextObservationSchema).max(24).optional(),questions:z.array(refinementQuestionSchema).max(5).optional(),geography:geographicScopeSchema.nullable().optional()}).strict().optional(),
   discoveryPasses:discoveryPassesSchema.optional().describe("Optional actual pass trace, only if available. Never manufacture a trace.")
 }).strict();
@@ -85,8 +85,8 @@ type Listing=z.infer<typeof listingSchema>;
 // Arbitrary amenities and descriptions remain literal observations; they do not
 // automatically satisfy natural-language criteria.
 const physical:Record<string,string>={
-  beds:"listingBedrooms",bedrooms:"listingBedrooms",listingbedrooms:"listingBedrooms",
-  baths:"listingBathrooms",bathrooms:"listingBathrooms",listingbathrooms:"listingBathrooms",
+  beds:"listingBedrooms",bedrooms:"listingBedrooms",listingbedrooms:"listingBedrooms",wholepropertybedrooms:"listingBedrooms",wholelistingbedrooms:"listingBedrooms",
+  baths:"listingBathrooms",bathrooms:"listingBathrooms",listingbathrooms:"listingBathrooms",wholepropertybathrooms:"listingBathrooms",wholelistingbathrooms:"listingBathrooms",
   sqft:"listingArea",squarefeet:"listingArea",livingarea:"listingArea",livingareasqft:"listingArea",listingarea:"listingArea",
   primarybedrooms:"bedrooms",mainresidencebedrooms:"bedrooms",
   primarybathrooms:"bathrooms",mainresidencebathrooms:"bathrooms",
@@ -96,13 +96,24 @@ const physical:Record<string,string>={
   garagespaces:"garageSpaces",garagecapacity:"garageSpaces"
 };
 const areaKeys=new Set(["listingArea","squareFeet","combinedArea"]);
+// Accept explicit garage capacity only, not carports, shared parking, plans or narrative.
+function garageCapacity(value:unknown):number|undefined{
+  if(typeof value==="number")return Number.isSafeInteger(value)&&value>=0?value:undefined;
+  if(typeof value!=="string")return undefined;
+  const text=value.trim().toLowerCase();
+  const match=text.match(/^(\d+|one|two|three|four|five|six)[ -]+(?:car|vehicle)(?: (?:attached|detached|enclosed))? garage$/);
+  const words:Record<string,number>={one:1,two:2,three:3,four:4,five:5,six:6};
+  const count=match?(words[match[1]]??Number(match[1])):/^\d+$/.test(text)?Number(text):NaN;
+  return Number.isSafeInteger(count)&&count>=0?count:undefined;
+}
 function normalizeFact(fact:Fact,source:z.infer<typeof sourceSchema>,occurrence:number,salePriceContext:boolean):Claim{
   const labelKey=semanticKey(fact.label);
   let key="sourceFact",category:Claim["category"]="other",value=fact.value,units=fact.units;
   if(fact.assessment){
     key="criterionAssessment";category="feature";value=fact.sourceText!.trim();
-  }else if(Object.hasOwn(physical,labelKey)){
-    key=physical[labelKey];category="physical";
+  }else if(Object.hasOwn(physical,labelKey)||(labelKey==="garage"&&garageCapacity(value)!==undefined)){
+    key=physical[labelKey]??"garageSpaces";category="physical";
+    if(key==="garageSpaces")value=garageCapacity(value)??value;
     // Parse only exact nonnegative numeric text, not narrative, ranges or estimates.
     const area=areaKeys.has(key);
     if(typeof value==="string"){
