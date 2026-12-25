@@ -1034,3 +1034,9 @@ select:disabled{cursor:not-allowed;opacity:.6}
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
+
+/* Saved-home verification controls are actions, not stretchable school grids. */
+.verification-controls{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:8px 0 12px;min-width:0}
+.verification-controls>.secondary{flex:0 0 auto;width:auto;height:auto;min-height:var(--control-height);max-width:100%;align-self:flex-start}
+.verification-controls>.helper{margin:0;line-height:1.4}
+.verification-controls>.helper:empty{display:none}
