@@ -597,7 +597,7 @@ function renderRanking(): void {
   const results = $<HTMLDivElement>("#results");
   const currentSession=ranking.workspace?.sessionId;
   function makeVerificationAction(prompt:ExplorePrompt){
-    const group=element("div","school-batch-controls");
+    const group=element("div","verification-controls");
     const button=element("button","secondary",prompt.label);
     button.type="button";button.disabled=!connected;
     const feedback=element("p","helper","");
@@ -606,11 +606,16 @@ function renderRanking(): void {
       const workspace=ranking?.workspace;
       if(!workspace||workspace.sessionId!==currentSession||!connected||rankingBusy)return;
       button.disabled=true;
+      feedback.textContent="Sending request to chat…";
       try{
         const sent=await app.sendMessage({role:"user",content:[{type:"text",text:prompt.request+" Workspace "+workspace.sessionId+" revision "+workspace.revision+"."}]});
         if(sent.isError)throw new Error("Message not accepted");
-        feedback.textContent="Requested in chat. Refresh saved results after verification.";
-      }catch{feedback.textContent="Could not send the verification request.";button.disabled=false;}
+        feedback.textContent="Request sent. Select HomeLens in chat and retry if needed. Refresh after verification.";
+      }catch{
+        feedback.textContent="Could not send the verification request. Please retry.";
+      }finally{
+        button.disabled=!connected||ranking?.workspace?.sessionId!==currentSession;
+      }
     });
     group.append(button,feedback);return group;
   }
