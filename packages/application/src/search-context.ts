@@ -19,7 +19,9 @@ export const geographicScopeSchema = z.object({
   areas: z.array(place).max(30).refine(distinct).optional(),
   commute: z.object({
     destination:place, minutes:z.number().int().positive(),
-    mode:z.enum(["drive","transit","walk","bike"]).optional()
+    mode:z.enum(["drive","transit","walk","bike"]).optional(),
+    comparison:z.enum(["at-most","at-least"]).optional().describe("Explicit user-selected commute limit direction; omit if undecided. Never infer from the minute count."),
+    traffic:z.enum(["in-traffic","typical","light","heavy"]).optional().describe("User-stated driving traffic condition, not measured travel time.")
   }).strict().nullable().optional()
 }).strict().refine(scope => !!scope.anchor || (!scope.radius && !scope.directions?.length),
   "Radius and directions require a named anchor")
@@ -64,7 +66,9 @@ export function updateSearchContext(previous: SearchContext | undefined, update:
 }): SearchContext {
   const observations = [...(previous?.observations ?? []), ...(update.observations ?? [])];
   const unique = [...new Map(observations.map(o => [JSON.stringify([o.topic,o.title,o.detail,o.geography??null,o.source.publisher,o.source.url,o.source.observedAt]),o])).values()];
-  const geography = update.geography !== undefined ? update.geography : previous?.geography;
+  // Omitted geography fields preserve the existing search scope; null explicitly clears it.
+  const geography = update.geography===null?null:update.geography===undefined?previous?.geography:
+    {...(previous?.geography??{}),...update.geography};
   return searchContextSchema.parse({ observations: unique, questions: update.questions ?? previous?.questions ?? [],
     ...(geography !== undefined ? { geography } : {}) });
 }
