@@ -76,12 +76,13 @@ export function workspaceStateReceipt(result:WorkspaceResult){
   const {sessionId,revision,persistence,phase}=s.workspace;
   const propertyEntries=s.textPresentation.inventory.length;
   const canonicalRecommendationCount=s.decisionView.counts.recommended;
+  const favoriteCount=s.favorites.propertyIds.length;
   return {content:[{type:"text" as const,text:"HomeLens "+VERSION+" · session "+sessionId+" · saved revision "+revision+
-      " · "+propertyEntries+" saved property entries · "+canonicalRecommendationCount+" eligible. Read only; no discovery or changes. "+
+      " · "+propertyEntries+" saved property entries · "+canonicalRecommendationCount+" eligible · "+favoriteCount+" favorites. Read only; no discovery or changes. "+
       "Use workspace.sessionId, workspace.revision and criteria for criteria-only refine_home_workspace (presentation=compact). For canonical individual facts or exclusions use get_home_workspace with presentation=summary; use presentation=full for detailed dossiers."}],
     structuredContent:{kind:"home-workspace-state" as const,workspace:{sessionId,revision,persistence,phase},runtimeReceipt,
       transactionIntent:s.transactionIntent,criteria:s.criteria,propertyEntries,sourceRecords:s.textPresentation.retainedSourceRecords,
-      canonicalRecommendationCount,preferenceSummary:s.textPresentation.preferenceSummary}};
+      canonicalRecommendationCount,preferenceSummary:s.textPresentation.preferenceSummary,favoriteCount,favorites:s.favorites}};
 }
 
 /** Bounded canonical read-back: one row per saved entry, no duplicated raw evidence,
@@ -89,13 +90,13 @@ export function workspaceStateReceipt(result:WorkspaceResult){
 export function workspaceSummaryReceipt(result:WorkspaceResult){
   const state=workspaceStateReceipt(result).structuredContent, s=result.structuredContent;
   const propertyIndex=s.textPresentation.inventory.map(row=>({
-    id:row.id,address:row.address,sourceUrl:row.source.url,marketStatus:row.marketStatus,
+    id:row.id,address:row.address,sourceUrl:row.source.url,marketStatus:row.marketStatus,favorite:s.favorites.propertyIds.includes(row.id),
     price:row.price,bedrooms:row.bedrooms,bathrooms:row.bathrooms,squareFeet:row.area,propertyType:row.propertyType,
     section:row.section,mustsSupported:row.mustsSupported,mustsTotal:row.mustsTotal,
     eligibility:s.textPresentation.properties.find(p=>p.id===row.id)?.eligibility,
     criteria:s.textPresentation.properties.find(p=>p.id===row.id)?.criteria.map(c=>({label:c.label,status:c.status,explanation:c.explanation}))
   }));
-  return {content:[{type:"text" as const,text:"HomeLens canonical saved-property summary · revision "+state.workspace.revision+" · "+state.propertyEntries+" saved entries · "+state.canonicalRecommendationCount+" eligible. Individual facts and exclusion reasons are in propertyIndex. No new search or mutation."}],
+  return {content:[{type:"text" as const,text:"HomeLens canonical saved-property summary · revision "+state.workspace.revision+" · "+state.propertyEntries+" saved entries · "+state.canonicalRecommendationCount+" eligible · "+state.favoriteCount+" favorites. Only propertyIndex entries with favorite=true are favorites. Favorite addresses: "+(propertyIndex.filter(p=>p.favorite).map(p=>p.address).join("; ")||"none")+". Individual facts and exclusion reasons are in propertyIndex. No new search or mutation."}],
     structuredContent:{...state,kind:"home-workspace-summary" as const,propertyIndex}};
 }
 
@@ -232,8 +233,28 @@ export function getSavedComparison(input:z.infer<typeof comparisonInputSchema>) 
   if(s.workspace.revision!==input.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting this comparison.");
   const {markdown,report}=comparisonExport(s);
   return {content:[{type:"text" as const,text:markdown},reportLink(report)],structuredContent:{
-    kind:"saved-home-comparison" as const,workspace:s.workspace,runtimeReceipt,comparison:s.textPresentation.comparison,schoolComparison:s.schoolResearch.comparison,markdown,comparisonExport:report,
+    kind:"saved-home-comparison" as const,scope:"all" as const,workspace:s.workspace,runtimeReceipt,favorites:s.favorites,favoriteCount:s.favorites.propertyIds.length,comparison:s.textPresentation.comparison,schoolComparison:s.schoolResearch.comparison,markdown,comparisonExport:report,
     inventoryCoverage:s.textPresentation.inventoryCoverage,metadataOnly:s.textPresentation.metadataOnly,unaccounted:s.textPresentation.unaccounted}};
+}
+/** Explicit favorite-only comparison. Never substitute all saved homes when no favorites exist. */
+export const savedComparisonInputSchema=comparisonInputSchema.extend({scope:z.enum(["all","favorites"]).optional()}).strict();
+export function getScopedSavedComparison(input:z.infer<typeof savedComparisonInputSchema>){
+  const {scope,...requested}=input;
+  if(scope!=="favorites")return getSavedComparison(requested);
+  const s=getHomeWorkspace({sessionId:requested.sessionId}).structuredContent;
+  if(s.workspace.revision!==requested.expectedRevision)throw new Error("STALE_WORKSPACE_REVISION: reload the current HomeLens workspace before requesting this comparison.");
+  const favorites=s.favorites, ids=new Set(favorites.propertyIds);
+  const all=s.textPresentation.comparison;
+  const rows=all.rows.filter(row=>ids.has(row.id));
+  const notes=[rows.length+" favorited property entries of "+all.rows.length+" saved entries. Only saved favorites appear below. No new search or verification.",...all.notes.slice(1)];
+  const cell=(value:unknown)=>String(value??"—").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("|","\\|").replace(/[\r\n\t]/g," ");
+  const markdown=["# HomeLens favorite homes — revision "+s.workspace.revision,...notes,
+    "| "+all.columns.map(cell).join(" | ")+" |",
+    "|"+all.columns.map(()=>" --- |").join(""),
+    ...rows.map(row=>"| "+row.cells.map(cell).join(" | ")+" |")].join("\n");
+  return {content:[{type:"text" as const,text:markdown}],structuredContent:{
+    kind:"saved-home-comparison" as const,scope:"favorites" as const,workspace:s.workspace,runtimeReceipt,favorites,favoriteCount:favorites.propertyIds.length,
+    comparison:{...all,rows,notes,markdown},markdown,metadataOnly:[],unaccounted:[]}};
 }
 export function readComparisonResource(sessionId:unknown,revision:unknown) {
   const args=comparisonInputSchema.parse({sessionId,expectedRevision:typeof revision==="string"&&/^[1-9]\d*$/.test(revision)?Number(revision):undefined});
