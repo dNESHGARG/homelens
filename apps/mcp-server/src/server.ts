@@ -172,7 +172,12 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
     try{return (await maps.locate(saved.structuredContent,ids,allowLookup)).filter(p=>allowLookup||p.status!=="budget"&&p.status!=="failed");}
     catch{return undefined;}
   }
-  const resourceMeta={ui:{prefersBorder:false,csp:{resourceDomains:[...new Set([USGS_MAP_ORIGIN,...photoOrigins])]}}};
+  // Prefer the host's expanded presentation while keeping inline available.
+  // The host decides how fullscreen is rendered on each device.
+  const resourceMeta={
+    ui:{prefersBorder:false,csp:{resourceDomains:[...new Set([USGS_MAP_ORIGIN,...photoOrigins])]}},
+    "openai/ui":{availableDisplayModes:["inline","fullscreen"],preferredDisplayMode:"fullscreen"}
+  };
   registerAppResource(server, WIDGET_URI, WIDGET_URI, {
     mimeType: RESOURCE_MIME_TYPE,
     _meta: resourceMeta
