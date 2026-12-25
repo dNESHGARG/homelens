@@ -2,7 +2,7 @@
 
 **A ChatGPT-native home discovery and decision workspace**
 
-Hiring Cafe take-home · Dinesh Garg · Release candidate **0.2.120** · December 24, 2026
+Hiring Cafe take-home · Dinesh Garg · Release candidate **0.2.125** · December 24, 2026
 
 [Product specification](docs/product/SPEC.md) · [Architecture](docs/architecture/OVERVIEW.md) · [Interaction design](docs/product/EXPLORER_UX.md) · [Reviewer handoff](docs/delivery/REVIEWER-HANDOFF.md) · [Roadmap](docs/delivery/ROADMAP.md)
 
@@ -17,10 +17,10 @@ ChatGPT already discovers homes. HomeLens adds a source-attributed evidence ledg
 ### Current release
 
 - Natural-language purchase, rental and historical/off-market research, using ChatGPT-hosted authorized discovery. Explicit user-selected external app results can be imported when source data is available and permitted.
-- Interactive saved workspace with price, beds, baths, living area, market status, match groups, property links, favorites, source details, map and comparable criteria. Listing photos appear only when authorized data is available.
+- Interactive saved workspace in the ChatGPT side panel on supported hosts (compact view also available), with price, beds, baths, living area, market status, match groups, property links, favorites, source details, map and comparable criteria. Listing photos appear only when authorized data is available.
 - Required versus preferred criteria, numeric thresholds, attributed qualitative evidence, known mismatches and unresolved requirements. Eligible homes meet mandatory requirements and have compatible actionable availability; preference-complete homes additionally meet every active preference.
 - Conversational refinement, price-range controls, additive discovery and saved-result refresh. Re-evaluation preserves existing source observations, favorites and untouched criteria.
-- User-triggered **Verify availability** and **Check missing requirements** actions for individual properties or up to four saved homes; use saved observations first, revisit existing listing sources only as needed, then attach attributed corrections and re-evaluate.
+- Direct widget filters, favorites and saved-home comparison. Conversational verification of missing evidence and availability remains available when HomeLens is selected; unreliable automatic widget-to-chat prompts were removed. Use saved observations first and attach attributable corrections before re-evaluation.
 - Optional bounded nearby-school and straight-line radius research; source limitations and approximate distances are disclosed.
 
 HomeLens does not own a listing database, scrape listing websites independently, inherit another app's credentials or guarantee real-time availability, comprehensive market coverage or physical verification. A source-attributed claim is not an independently verified claim.
@@ -29,13 +29,19 @@ HomeLens does not own a listing database, scrape listing websites independently,
 
 Reviewer connection details are provided privately to authorized reviewers. Follow [install and test](docs/delivery/INSTALL-AND-TEST.md) and [hosted deployment](docs/delivery/RENDER-DEPLOYMENT.md) for developer setup. Public directory publication is separate from reviewer connection and is not claimed.
 
-1. Connect the hosted HomeLens app in ChatGPT and check the server version (expected **0.2.120**) with the read-only `get_homelens_runtime` tool.
-2. In a fresh conversation, explicitly select HomeLens:
-   > Find houses in Northern California under $1.75 million with at least 3 bedrooms and 3 bathrooms. Front and rear gardens and proximity to San Francisco are preferred.
-3. Inspect the widget: matching requirements, missing evidence, status, source links, map and saved homes. Compare two homes or verify an unresolved requirement.
-4. Explicitly select HomeLens for a follow-up:
-   > Change my maximum budget to $1.5 million. Make a 15-mile straight-line radius from San Francisco mandatory, and prefer accessibility features. Preserve all saved properties and other criteria. Do not perform another property search.
-5. Refresh the existing widget if needed. Check that the session is unchanged, revision advanced, saved homes are preserved and eligibility has been recalculated. If desired, use a separately selected property app to find additional homes and explicitly ask HomeLens to import the permitted attributed results to that workspace; this is optional, not required for the demo.
+1. Connect the hosted HomeLens app as an authorized custom MCP connection in ChatGPT. The read-only `get_homelens_runtime` tool should report **0.2.125**. Public ChatGPT review has not yet been submitted.
+2. Start a fresh conversation and select HomeLens:
+   > Find houses in Marin County with at least 3 bedrooms, 3 bathrooms, sunset water views, outdoor entertaining space, and a two-car garage.
+3. Inspect the side-panel widget, then select HomeLens in the same conversation:
+   > We can remove the sunset view criterion. Keep my saved homes and other requirements.
+   This re-evaluates existing saved homes without a new search.
+4. Select HomeLens again to explicitly request discovery:
+   > Perform another search using my updated criteria and add the results to the existing workspace.
+5. In the widget, change a remaining requirement from Required to Not needed (for example, a separately retained water-view criterion). Inspect how homes move between recommendation groups. Favorite two homes, then select HomeLens and ask:
+   > Compare my favorited homes.
+   Only favorites should be compared, without a new search. Refresh the widget if needed.
+
+Simpler standalone example: **Find homes for sale in Oakland under $1.2 million with at least three bedrooms and a patio.**
 
 A new standalone search starts fresh; an explicit continuation preserves the selected workspace. Live inventory varies. Do not expect a fixed property count or assume every source supplies all fields. The host may choose not to invoke an app automatically; select HomeLens for state mutations and verification actions. See [reviewer handoff](docs/delivery/REVIEWER-HANDOFF.md) for the full QA gate.
 
@@ -58,7 +64,7 @@ flowchart TD
     T --> H
 ```
 
-The LLM handles natural-language interpretation, discovery and bounded review of attributable qualitative evidence. HomeLens validates supplied observations, reconciles property identities, handles explicit contradictions and computes canonical eligibility/ranking. The same projection drives cards, ranking, criteria results and saved comparison. Chat prose is guided by the canonical receipt but the host cannot be forced to conform.
+The LLM handles natural-language interpretation, discovery and bounded review of attributable qualitative evidence. HomeLens validates supplied observations, reconciles property identities, handles explicit contradictions and computes canonical eligibility/ranking. The same projection drives cards, ranking, criteria results and saved comparison. The discovery receipt exposes saved addresses for reconciliation with all encountered attributable leads; one additive repair may use existing context without another search. Chat prose is guided by the canonical receipt but the host cannot be forced to conform or submit missing source records.
 
 Refinement follows a revision-checked read → edit → re-evaluate → persist → refresh loop. Both evidence corrections and criteria changes use the existing workspace; missing acknowledgement is resolved by reading back before retrying. The visible widget checks for newer saved revisions and manual Refresh is a fallback. Neither refresh nor criteria-only edits initiate discovery.
 
@@ -79,7 +85,7 @@ See [architecture overview](docs/architecture/OVERVIEW.md), [ingestion architect
 - **Evidence first:** separate source-supported, unconfirmed, conflicted and failed criteria. A current sale badge and the availability criterion use the same reconciled listing status. An explicit current sale banner is not a historical sale; bare Active alone does not prove a purchase opportunity.
 - **Explainable decisions:** visible must-haves, preferences, price differences and source details. Unknowns do not count as matches. Detached alone does not establish single-family; related features and multi-dwelling counts are not silently combined.
 - **Small-screen browse:** concise property cards, navigable sections, coordinated map/selection and expandable evidence. Show known alternatives rather than invent exact matches.
-- **Targeted actions:** verify an unresolved requirement or availability on the saved home; no automatic promotion and no hidden new discovery.
+- **Targeted actions:** verify an unresolved requirement or availability on a saved home by explicitly selecting HomeLens in chat; direct widget filters and comparisons re-evaluate saved state without hidden discovery.
 
 See [property explorer UX/design](docs/product/EXPLORER_UX.md) and [user journeys](docs/product/JOURNEYS.md).
 
@@ -87,15 +93,15 @@ See [property explorer UX/design](docs/product/EXPLORER_UX.md) and [user journey
 
 | Item | Status at documentation update |
 | --- | --- |
-| Release source | 0.2.120 merged to main in [PR #134](https://github.com/dNESHGARG/homelens/pull/134); release commit [441188af](https://github.com/dNESHGARG/homelens/commit/441188af7b304fb6f3b77ebf94bdce871a1b52e0) |
-| Recent stabilization | [HL-060 PR #133](https://github.com/dNESHGARG/homelens/pull/133): precise listing badges, classification review, bounded verification |
-| Owner smoke check | Owner reported latest release appears to work; not an exhaustive recorded acceptance result |
-| Automated checks | Changed TypeScript syntax and targeted smoke checks passed for HL-060. Existing suite/build passed on earlier candidates; full 0.2.120 check/build not independently run in the restricted checkout |
-| Hosted deployment identity | Verified by hosted runtime read: 0.2.120, exact release commit 441188af, Redis persistence; no workspace or discovery invoked |
-| Reviewer access | Verify using an independently authorized account before sending access instructions |
-| Public app listing | Not claimed published or approved |
+| Release source | 0.2.125 merged to develop in [PR #145](https://github.com/dNESHGARG/homelens/pull/145) and main in [PR #146](https://github.com/dNESHGARG/homelens/pull/146); application release commit [862dd7d](https://github.com/dNESHGARG/homelens/commit/862dd7da7e7df08eabe052e02e02e1788638d3d3) |
+| Recent stabilization | Side-panel presentation (#141/#142), direct saved comparison and explicit favorites (#143/#144), discovery handoff, listing fact normalization and compound criteria (#145/#146) |
+| Owner smoke check | Owner reported updated Marin County flow working, including conversational refinement, explicit additional search and widget filter re-evaluation; not exhaustive acceptance |
+| Automated checks | Earlier targeted checks passed; full 0.2.125 release suite/build and recorded offline replay have not been independently run |
+| Hosted deployment identity | Read-only runtime verified 0.2.125, exact release commit 862dd7d and Redis persistence |
+| Reviewer access | Independent authorized reviewer acceptance remains pending |
+| Public app listing | Not submitted to ChatGPT for review; authorized custom MCP demo only |
 
-For the final release, run existing checks once on the approved release checkout; no new tests or features required unless a submission-blocking failure is discovered.
+This is a time-boxed, working take-home prototype, not a production-ready app. Not all scenarios and bugs could be tested or resolved. Remaining acceptance checks and the roadmap are future work. Run existing checks once on the approved checkout when continuing development.
 
 ```bash
 npm ci
@@ -117,7 +123,7 @@ The hosted smoke is read-only: no property search or workspace mutation. Use one
 | P2 | Production identity, consent, retention/deletion and data rights | Isolated accounts and validated lifecycle; provider agreements |
 | P2 | Broader providers, geography and research criteria | Adapter coverage and benchmarked evidence quality |
 
-The current workspace supports up to 100 source identities, not necessarily 100 distinct homes. Optional Redis continuity is intended for authorized demo use; the anonymous reviewer demo is not a production account system. No guarantee of school assignment, accessibility certification, route/commute times or full inventory. The [roadmap](docs/delivery/ROADMAP.md) contains broader future work.
+ChatGPT may require HomeLens to be explicitly selected for follow-ups or request permission again; host invocation, presentation and complete discovery handoff are not guaranteed. The server cannot reconstruct source identities that were never submitted. The current workspace supports up to 100 source identities, not necessarily 100 distinct homes. Optional Redis continuity is intended for authorized demo use; the anonymous reviewer demo is not a production account system. No guarantee of school assignment, accessibility certification, route/commute times or full inventory. The [roadmap](docs/delivery/ROADMAP.md) contains broader future work.
 
 ## Documentation map
 

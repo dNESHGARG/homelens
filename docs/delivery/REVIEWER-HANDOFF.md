@@ -1,6 +1,6 @@
 # HomeLens — reviewer handoff
 
-**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.120 (main merged; owner reports latest smoke check working; independent reviewer acceptance pending)**
+**Hiring Cafe take-home · Dinesh Garg · Release candidate 0.2.125 (main merged; hosted runtime verified; owner reports latest walkthrough working; independent reviewer acceptance pending)**
 
 ## Product synopsis
 
@@ -18,7 +18,7 @@ canonical recommendations remained zero. Earlier releases addressed that gap wit
 typed straight-line radius evaluation and shared research findings, tested using a
 synthetic 7→28→43 fixture rather than the private live listing payload.
 
-The final stabilization release aligns the listing badge and availability criterion, resolves direct locality and explicit classification evidence, recognizes current sale banners such as “House for sale 69 days,” and adds user-triggered verification on saved homes. Verification checks existing evidence first, targets existing listing sources only as needed, preserves criteria and inventory, and reranks canonically. A bare Active status or Detached classification alone does not prove a sale or single-family residence respectively.
+The final stabilization aligns listing badges and availability criteria, normalizes explicit whole-property room counts and garage capacity, and keeps partial support of a compound requirement unconfirmed. Fullscreen-preferred presentation opens the saved workspace in the ChatGPT side panel on supported hosts. Direct widget filter changes, favorites and comparison operate on saved state; unreliable auto-sent chat actions were removed. Conversational verification remains available when HomeLens is explicitly selected. The discovery handoff contract now reconciles saved addresses against attributable encountered leads and permits one additive repair from existing context, without another search or silent workspace replacement.
 
 See the [README](../../README.md) for the reviewer-first product overview and [UX design](../product/EXPLORER_UX.md) for the interaction model.
 
@@ -70,27 +70,21 @@ relative to the identified reference point, not a driving or commute guarantee.
 
 ## Reviewer walkthrough (after release validation)
 
-1. Connect the reviewer-authorized hosted HomeLens plugin, using instructions
-   provided privately to the reviewer (not this document as an access grant).
-   ChatGPT may display custom plugin version 1.0.0; confirm the actual server
-   with `get_homelens_runtime` (no discovery or workspace required). Expected
-   HomeLens 0.2.120 after candidate deployment. Do not continue if tools cannot
-   be invoked; verify connection and host permissions first.
-2. Start a new conversation: find houses in Northern California at or below
-   $1.75M with 3+ bedrooms and bathrooms, preferring front and rear gardens.
-3. Inspect the widget, evidence, listing links and overview map. Add an explicitly
-   selected provider's returned homes to the same HomeLens workspace.
-   Use the Redfin or Zillow app separately in the same conversation, where permitted:
-   ask it to find listings matching the existing criteria. Then explicitly select
-   HomeLens and ask it to add permitted source-attributed results already returned,
-   preserve the workspace, and evaluate using current requirements. HomeLens must
-   not invoke the connected provider or invent inaccessible data.
-4. Add school and accessibility preferences, then require a 15-mile straight-line
-   radius from San Francisco. Ask HomeLens to update the existing workspace
-   without a fresh search. Inspect partial evidence, eligibility and revision.
-5. Try Verify availability or Check missing requirements on a saved candidate with unresolved evidence, if present. Reopen or refresh the workspace; compare the canonical count, property entries,
-   and recommendations with the conversational receipt. Do not require a particular
-   current listing count; live inventory and discovery vary.
+1. Connect the hosted HomeLens app as an authorized custom MCP connection in ChatGPT. The read-only `get_homelens_runtime` tool should report **0.2.125**. Public ChatGPT review has not yet been submitted.
+2. Start a fresh conversation and select HomeLens:
+   > Find houses in Marin County with at least 3 bedrooms, 3 bathrooms, sunset water views, outdoor entertaining space, and a two-car garage.
+3. Inspect the side-panel widget, then select HomeLens in the same conversation:
+   > We can remove the sunset view criterion. Keep my saved homes and other requirements.
+   This re-evaluates existing saved homes without a new search.
+4. Select HomeLens again to explicitly request discovery:
+   > Perform another search using my updated criteria and add the results to the existing workspace.
+5. In the widget, change a remaining requirement from Required to Not needed (for example, a separately retained water-view criterion). Inspect how homes move between recommendation groups. Favorite two homes, then select HomeLens and ask:
+   > Compare my favorited homes.
+   Only favorites should be compared, without a new search. Refresh the widget if needed.
+
+Simpler standalone example: **Find homes for sale in Oakland under $1.2 million with at least three bedrooms and a patio.**
+
+Optional advanced follow-ups include schools, accessibility preferences, a specified straight-line radius, and permitted attributable results from a separately selected property app.
 
 Explicitly select HomeLens for actions that need fresh data or saved-state changes.
 For criteria-only changes, read the lightweight workspace state if the current revision or criteria are uncertain, then refine the existing session. Detailed property evidence remains available through the full workspace read.
@@ -103,11 +97,11 @@ results remain discussable without another action.
 - [x] Synthetic multi-provider 7→28→43 in-process MCP fixture, preserved records,
   preferences, favorites, exact revision and report, canonical radius outcomes,
   attributable partial research.
-- [x] Owner approved and merged HL-060 to develop and requested release to main; [PR #134](https://github.com/dNESHGARG/homelens/pull/134) merged as 441188af; manifest 0.2.120 verified on main.
-- [x] HL-060 changed-file TypeScript syntax and targeted smoke checks passed. Owner reports the latest release appears to work. This is not a full recorded acceptance suite.
-- [ ] Release-branch local typecheck, deterministic tests, build, package, and recorded offline replay.
-- [ ] Confirm the existing authorized Redis configuration and runtime persistence. Restart/concurrent-write checks only where needed and approved; do not reset or reconfigure the working demo.
-- [x] Hosted runtime read confirmed version 0.2.120, exact deployment SHA `441188af7b304fb6f3b77ebf94bdce871a1b52e0` and Redis persistence; no search or workspace required.
+- [x] Release 0.2.125 merged to develop ([PR #145](https://github.com/dNESHGARG/homelens/pull/145)) and main ([PR #146](https://github.com/dNESHGARG/homelens/pull/146)).
+- [x] Hosted runtime read confirmed version 0.2.125, application release commit `862dd7da7e7df08eabe052e02e02e1788638d3d3`, and Redis persistence; no search or workspace required.
+- [x] Owner reports the updated Marin County flow working; this is a focused smoke check, not exhaustive recorded acceptance.
+- [ ] Release-branch full typecheck, deterministic tests, build, package, and recorded offline replay.
+- [ ] Controlled restart/concurrent-write checks where needed and approved; do not reset the working demo.
 - [ ] Verify complete MCP/resource health using `npm run smoke:hosted` if not already checked on the approved release.
 - [ ] Limited Instant host check: actual widget mount, gallery navigation, map/card
   synchronization, automatic and explicit follow-up invocation, revision parity and
@@ -115,9 +109,7 @@ results remain discussable without another action.
 - [ ] Send reviewer connection instructions and demo limitations privately after
   successful verification. Public listing submission is a separate decision.
 
-The working release is frozen for submission; no new features or tests unless an actual submission blocker is found. Do not infer hosted readiness merely from local tests or a GitHub merge. Hosted 0.2.110 was deployed from main (owner screenshot); the fresh custom MCP
-installation did not invoke HomeLens tools. HL-050 clarifies the supplier restriction.
-0.2.111 initial custom-plugin discovery subsequently succeeded and the saved workspace was independently recovered in Redis. Conversational revision retrieval still failed. HL-051 adds a compact state read. Owner subsequently confirmed a budget change from $1.75M to $1.7M, six homes retained and the widget re-evaluated, despite the chat acknowledgement failing. HL-052 uses a compact criteria-mutation receipt plus read-back guidance, recognizes explicit full-bath lower bounds, and adds an opt-in saved-address radius check. Live conversational acknowledgement and independent reviewer acceptance remain release gates.
+The working release is frozen for submission. This is a time-boxed, working prototype; not all scenarios and bugs have been tested or fixed. No new features or tests are planned before handoff unless a submission blocker is discovered. Independent reviewer acceptance, a complete release suite and broader live host coverage remain future work. The reviewer demo uses a custom MCP connection, not a public ChatGPT directory listing; public review has not been submitted.
 
 A new chat or standalone search starts an independent workspace with only the requested criteria. An explicit continuation may reuse a workspace. HL-053 clarifies this host routing contract; the server does not independently receive the original user prompt or an authenticated conversation identity. New-chat host behavior remains a live acceptance check.
 
@@ -137,7 +129,7 @@ Eligible homes meet mandatory requirements; preference-complete homes additional
 support every active preference. Candidates needing mandatory verification are
 not recommendations. Owner screenshots confirmed a same-version 0.2.108 restart preserved the session,
 revision 11, 100 saved entries and 88 eligible entries. Hosted 0.2.109 runtime verified;
-we have not compared every individual evidence field. The 0.2.120 hosted runtime and exact release commit are now verified; independent reviewer access remains pending.
+we have not compared every individual evidence field. The 0.2.125 hosted runtime and exact release commit are verified; independent reviewer access remains pending. Host app selection/permissions and complete discovery handoff are not guaranteed. HomeLens cannot recover source identities that were never submitted; missing leads must be disclosed rather than reconstructed.
 
 No claim of comprehensive inventory, current availability, confirmed school
 assignment, accessibility certification, production privacy/security or public
