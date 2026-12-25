@@ -2,7 +2,7 @@
 
 **A ChatGPT-native home discovery and decision workspace**
 
-Hiring Cafe take-home · Dinesh Garg · Release candidate **0.2.125** · December 24, 2026
+Hiring Cafe take-home · Dinesh Garg · Release candidate **0.2.126** · December 24, 2026
 
 [Product specification](docs/product/SPEC.md) · [Architecture](docs/architecture/OVERVIEW.md) · [Interaction design](docs/product/EXPLORER_UX.md) · [Reviewer handoff](docs/delivery/REVIEWER-HANDOFF.md) · [Roadmap](docs/delivery/ROADMAP.md)
 
@@ -29,7 +29,7 @@ HomeLens does not own a listing database, scrape listing websites independently,
 
 Reviewer connection details are provided privately to authorized reviewers. Follow [install and test](docs/delivery/INSTALL-AND-TEST.md) and [hosted deployment](docs/delivery/RENDER-DEPLOYMENT.md) for developer setup. Public directory publication is separate from reviewer connection and is not claimed.
 
-1. Connect the hosted HomeLens app as an authorized custom MCP connection in ChatGPT. The read-only `get_homelens_runtime` tool should report **0.2.125**. Public ChatGPT review has not yet been submitted.
+1. Connect the hosted HomeLens app as an authorized custom MCP connection in ChatGPT. The read-only `get_homelens_runtime` tool should report **0.2.126**. Public ChatGPT review has not yet been submitted.
 2. Start a fresh conversation and select HomeLens:
    > Find houses in Marin County with at least 3 bedrooms, 3 bathrooms, sunset water views, outdoor entertaining space, and a two-car garage.
 3. Inspect the side-panel widget, then select HomeLens in the same conversation:
@@ -93,11 +93,11 @@ See [property explorer UX/design](docs/product/EXPLORER_UX.md) and [user journey
 
 | Item | Status at documentation update |
 | --- | --- |
-| Release source | 0.2.125 merged to develop in [PR #145](https://github.com/dNESHGARG/homelens/pull/145) and main in [PR #146](https://github.com/dNESHGARG/homelens/pull/146); application release commit [862dd7d](https://github.com/dNESHGARG/homelens/commit/862dd7da7e7df08eabe052e02e02e1788638d3d3) |
-| Recent stabilization | Side-panel presentation (#141/#142), direct saved comparison and explicit favorites (#143/#144), discovery handoff, listing fact normalization and compound criteria (#145/#146) |
-| Owner smoke check | Owner reported updated Marin County flow working, including conversational refinement, explicit additional search and widget filter re-evaluation; not exhaustive acceptance |
-| Automated checks | Earlier targeted checks passed; full 0.2.125 release suite/build and recorded offline replay have not been independently run |
-| Hosted deployment identity | Read-only runtime verified 0.2.125, exact release commit 862dd7d and Redis persistence |
+| Release source | 0.2.126 merged to develop in [PR #148](https://github.com/dNESHGARG/homelens/pull/148) and main in [PR #149](https://github.com/dNESHGARG/homelens/pull/149); application release commit [f6230a0](https://github.com/dNESHGARG/homelens/commit/f6230a09662c4308b2423247f0296ee5e37f1a72) |
+| Recent stabilization | Side-panel presentation (#141/#142), direct saved comparison and explicit favorites (#143/#144), discovery handoff, listing fact normalization and compound criteria (#145/#146); commute context/read-back and user-only criteria (#148/#149) |
+| Owner smoke check | Owner recorded Bay Area conversational refinements, additive discovery and direct widget re-evaluation; not exhaustive acceptance |
+| Automated checks | Earlier targeted checks passed; full 0.2.126 release suite/build and recorded offline replay have not been independently run |
+| Hosted deployment identity | Read-only runtime verified 0.2.126, exact release commit f6230a0 and Redis persistence |
 | Reviewer access | Independent authorized reviewer acceptance remains pending |
 | Public app listing | Not submitted to ChatGPT for review; authorized custom MCP demo only |
 
@@ -112,12 +112,22 @@ npm run smoke:hosted -- https://ACTUAL_HOST/mcp --commit="<DEPLOYED_COMMIT>"
 
 The hosted smoke is read-only: no property search or workspace mutation. Use one focused live host flow in the reviewer walkthrough, not repeated discovery runs. See [test plan](docs/quality/TEST_PLAN.md) and [reviewer handoff](docs/delivery/REVIEWER-HANDOFF.md).
 
+### Owner-recorded Bay Area walkthrough (v0.2.126)
+
+- Started with 3+ bedrooms, 3+ bathrooms and a $1.5M cap; no unsolicited property-type filter appeared in the final widget.
+- Conversationally added a 45-minute drive to San Francisco in traffic, clarified a 10 AM departure and changed the commute to a must-have (chat acknowledged revision 3). Increased budget to $2.5M (revision 4), requested additional discovery (revision 5), and clarified downtown San Francisco (revision 6).
+- Chat receipts reported 8 → 12 → 20 saved properties, including eight additional Oakland candidates at revision 9, with the original two favorites retained. The final widget showed 20 saved homes and two favorites.
+- With the commute mandatory, chat reported zero fully confirmed matches: city-level commute estimates were not treated as address-specific traffic evidence. After the owner disabled the commute requirement directly in the widget, the widget showed 15 eligible, three needing verification and two with unclear availability. This was an intended re-evaluation, not an inventory search.
+- Initial discovery was geographically concentrated; the owner explicitly requested more Oakland/Emeryville leads. Only five of 20 homes were mapped at the captured point. Some follow-up prose repeated unstated garage/outdoor suggestions; host presentation and invocation remain imperfect.
+
+These are owner-observed screenshots/recorded demo outcomes, not a controlled acceptance suite or independent audit of the saved revisions. Traffic-aware routing and comprehensive inventory discovery remain future work. Prioritize source coverage through authorized listing feeds, brokerage/builder inventories and off-market research; track coverage by geography and source, de-duplicate, and distinguish unknown coverage from a complete search.
+
 ## Known limitations and next steps
 
 | Priority | Improvement | Success measure |
 | --- | --- | --- |
 | Release | Host reliability, durable workspace continuity, independent reviewer access | Same session/revision restored; correct canonical counts; reviewer can connect |
-| P1 | Cross-provider identity and additive research | Retain permitted source records, report uncertain duplicates and contradictions |
+| P1 | Broader authorized discovery and cross-provider identity | Retain permitted source records, report uncertain duplicates and contradictions |
 | P1 | Source quality and authorized imagery | Better attributable field coverage, clear missing-image behavior |
 | P1 | Host latency and payload | First usable widget time and receipt size measured against baselines |
 | P2 | Production identity, consent, retention/deletion and data rights | Isolated accounts and validated lifecycle; provider agreements |
