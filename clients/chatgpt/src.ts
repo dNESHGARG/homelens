@@ -121,7 +121,7 @@ type RankingOutput = {
     reasons: string[]; askingPrice?: ResolvedAsk; livingArea?: number | null; dwelling?: ReturnType<typeof dwellingContext>; listingTotals?: {bedrooms?:number|null;bathrooms?:number|null;squareFeet?:number|null};
   }[];
 };
-type SavedComparison = {kind:"saved-home-comparison";workspace:{sessionId:string;revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
+type SavedComparison = {kind:"saved-home-comparison";scope?:"all"|"favorites";workspace:{sessionId:string;revision:number};runtimeReceipt:{version:string;buildCommit:string|null};comparison:{columns:string[];rows:{id:string;sourceUrl:string;cells:string[]}[];notes:string[]};markdown:string;metadataOnly:{address:string;reason?:string}[];unaccounted:unknown[]};
 type WidgetBootstrap = {kind:"home-widget-bootstrap";workspace:NonNullable<RankingOutput["workspace"]>;propertyEntries:number;recommended:number};
 type ToolResult = { _meta?:{homeLensWidgetData?:unknown}; structuredContent?: FavoriteReceipt | WidgetBootstrap | PropertyDecisionOutput | ComparisonOutput | RankingOutput | SavedComparison | {kind:"workspace-operation-error";message:string;code:string;currentRevision:number|null} };
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -515,6 +515,8 @@ function syncFavoriteControls():void{
   const filter=document.querySelector<HTMLButtonElement>(".favorites-filter");
   const favoriteCount=(ranking?.propertyResults??ranking?.results??[]).filter(r=>matchesTransaction(r,ranking?.transactionIntent??"buy")&&ids.has(r.canonicalProperty?.id??JSON.stringify([r.decision.property.provider,r.decision.property.sourceId]))).length;
   if(filter)filter.textContent=activePropertyGroup==="favorites"?"Back to recommendations · "+favoriteCount+" saved":"♥ Favorites · "+favoriteCount;
+  const favoriteCompare=document.querySelector<HTMLButtonElement>("[data-compare-favorites]");
+  if(favoriteCompare){const savedCount=ranking?.favorites?.propertyIds.length??0;favoriteCompare.textContent="Compare favorites ("+savedCount+")";favoriteCompare.disabled=rankingBusy||!connected||savedCount<2;}
   const status=document.querySelector<HTMLElement>(".favorite-status");
   if(status)status.textContent=favoriteFeedback;
   $<HTMLElement>("#results").dataset.workspaceRevision=String(ranking?.workspace?.revision??"");
@@ -1947,18 +1949,20 @@ function renderRanking(): void {
       });
       choices.append(button);
     }
-    if(transactionVisible.length>1){
-      const button=element("button","","Compare saved homes");button.type="button";button.disabled=!connected;
+    if(transactionVisible.length>1)for(const scope of (ranking.favorites?["all","favorites"]:["all"]) as ("all"|"favorites")[]){
+      const savedCount=ranking.favorites?.propertyIds.length??0;
+      const button=element("button","",scope==="favorites"?"Compare favorites ("+savedCount+")":"Compare saved homes");button.type="button";button.disabled=!connected||(scope==="favorites"&&savedCount<2);
+      if(scope==="favorites")button.dataset.compareFavorites="true";
       button.addEventListener("click",async()=>{
-        const workspace=ranking?.workspace;if(!workspace||rankingBusy||!connected)return;
+        const workspace=ranking?.workspace;if(!workspace||rankingBusy||!connected||(scope==="favorites"&&(ranking?.favorites?.propertyIds.length??0)<2))return;
         button.disabled=true;
         // The canonical comparison is a read-only tool, not a host research prompt.
           rankingBusy=true;syncFavoriteControls();
           feedback.textContent="Loading saved comparison…";
           try{
-            const result=await app.callServerTool({name:"get_home_comparison",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision}},{timeout:15000});
+            const result=await app.callServerTool({name:"get_home_comparison",arguments:{sessionId:workspace.sessionId,expectedRevision:workspace.revision,scope}},{timeout:15000});
             const comparison=(result as ToolResult).structuredContent;
-            if(result.isError||!comparison||!("kind" in comparison)||comparison.kind!=="saved-home-comparison"||
+            if(result.isError||!comparison||!("kind" in comparison)||comparison.kind!=="saved-home-comparison"||comparison.scope!==scope||
                comparison.workspace.sessionId!==workspace.sessionId||comparison.workspace.revision!==workspace.revision||
                ranking?.workspace?.sessionId!==workspace.sessionId||ranking.workspace.revision!==workspace.revision)
               throw Error("Saved comparison unavailable or outdated");
@@ -1967,7 +1971,7 @@ function renderRanking(): void {
           }catch{
             feedback.textContent="Could not load the saved comparison. Refresh saved results and retry.";
           }finally{
-            rankingBusy=false;syncFavoriteControls();button.disabled=!connected;
+            rankingBusy=false;button.disabled=!connected;syncFavoriteControls();
           }
       });
       choices.append(button);
@@ -2243,7 +2247,7 @@ async function refreshSavedResults(): Promise<void> {
 function showSavedComparison(response:SavedComparison):void {
   document.body.classList.add("saved-comparison-mode");
   const panel=$<HTMLElement>("#saved-comparison");
-  const heading=element("h2","","All saved homes");
+  const heading=element("h2","",response.scope==="favorites"?"Favorite homes":"All saved homes");
   const revision=element("p","helper",developerDiagnosticsEnabled?"HomeLens "+response.runtimeReceipt.version+" · Saved revision "+response.workspace.revision:"");
   const notes=response.comparison.notes.map(note=>element("p","helper",note));
   const table=element("table","saved-inventory-table");
@@ -2278,7 +2282,7 @@ function showSavedComparison(response:SavedComparison):void {
     returnControls.push(back);
   }
   panel.replaceChildren(...returnControls,heading,...(developerDiagnosticsEnabled?[revision]:[]),...notes,scroll);
-  if(response.metadataOnly.length){
+  if(response.scope!=="favorites"&&response.metadataOnly.length){
     const leads=element("details","");leads.append(element("summary","","Metadata-only leads ("+response.metadataOnly.length+")"));
     for(const lead of response.metadataOnly)leads.append(element("p","helper",lead.address+" — "+(lead.reason??"not fully acquired")));
     panel.append(leads);

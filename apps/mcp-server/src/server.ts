@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, ResourceTemplate, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { VERSION, runtimeReceipt, workspacePayloadMetrics, workspaceStateReceipt, workspaceSummaryReceipt, workspaceMutationReceipt, withWorkspaceReceipt, comparisonInputSchema, getSavedComparison, getSavedDiscoveryDebug, getSavedInputDebug, workspaceError, comparisonResourceTemplate, readComparisonResource } from "./workspace-receipt.ts";
+import { VERSION, runtimeReceipt, workspacePayloadMetrics, workspaceStateReceipt, workspaceSummaryReceipt, workspaceMutationReceipt, withWorkspaceReceipt, comparisonInputSchema, savedComparisonInputSchema, getScopedSavedComparison, getSavedDiscoveryDebug, getSavedInputDebug, workspaceError, comparisonResourceTemplate, readComparisonResource } from "./workspace-receipt.ts";
 import { evaluatePropertyDecision } from "../../../packages/application/src/property-decision.ts";
 import { compareProperties } from "../../../packages/application/src/property-comparison.ts";
 import { buildSourcedEvidenceReview, buildRankedSourcedProperties, sourcedEvidenceInputSchema, sourcedRankingInputSchema } from "../../../packages/application/src/sourced-evidence.ts";
@@ -252,7 +252,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
   // conversational follow-up should not cause the host to mount another widget.
   server.registerTool("get_home_workspace_state", {
     title: "Read workspace revision and editable criteria",
-    description: "Use before criteria-only conversational edits or revision checks. Read existing session ID, saved revision, exact criteria, transaction and canonical counts; no listing dossiers, new discovery, enrichment or changes. Use get_home_workspace only if detailed evidence or property identities are needed.",
+    description: "Use before criteria-only conversational edits or revision checks. Read existing session ID, saved revision, exact criteria, transaction, canonical counts and saved favorite IDs/count; no listing dossiers, new discovery, enrichment or changes. Use get_home_workspace only if detailed evidence or property identities are needed.",
     inputSchema: getWorkspaceInputSchema,
     _meta:{ui:{visibility:["model","app"]},"openai/widgetAccessible":true},
     annotations: {readOnlyHint:true,destructiveHint:false,openWorldHint:false}
@@ -263,7 +263,7 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
 
   server.registerTool("get_home_workspace", {
     title: "Read the latest HomeLens workspace",
-    description: "Read saved property facts without rendering a search widget. For individual canonical price, bedrooms, bathrooms, sale status, property type, criteria and exclusion reasons use presentation=summary (bounded result, no duplicated dossiers). Use presentation=full only when detailed raw evidence or investigation history is required. For criteria-only edits or revision checks use get_home_workspace_state instead. Use for focused follow-up questions, costs, comparisons, checking evidence, and requests for all saved/discovered homes or exclusion reasons. Distinguish actual retained records from caller-reported inventory or unknown coverage. This is a saved-state read. Do not initiate live discovery for inspection, export, debugging, replay or criteria-only edits. Investigate missing facts only when the user requests new research. Never invent observations; sessions can expire.",
+    description: "Read saved property facts without rendering a search widget. For individual canonical price, bedrooms, bathrooms, sale status, property type, favorite flags, criteria and exclusion reasons use presentation=summary (bounded result, no duplicated dossiers). Use presentation=full only when detailed raw evidence or investigation history is required. For criteria-only edits or revision checks use get_home_workspace_state instead. Use for focused follow-up questions, costs, comparisons, checking evidence, and requests for all saved/discovered homes or exclusion reasons. Distinguish actual retained records from caller-reported inventory or unknown coverage. This is a saved-state read. Do not initiate live discovery for inspection, export, debugging, replay or criteria-only edits. Investigate missing facts only when the user requests new research. Never invent observations; sessions can expire.",
     inputSchema: getWorkspaceInputSchema.extend({presentation:z.enum(["widget","summary","full"]).optional()}).strict(),
     _meta:{ui:{visibility:["model","app"]},"openai/widgetAccessible":true},
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
@@ -389,11 +389,12 @@ export function createHomeLensServer(schools?:SchoolEnrichment,maps?:MapLocator)
   },async input=>workspaceOperation(input.sessionId,async()=>{try{return getSavedInputDebug(input);}catch(error){return workspaceError(input,error);}}));
 
   server.registerTool("get_home_comparison",{
-    title:"All saved homes — exact comparison",
-    description:"Read the complete HomeLens-generated comparison for the current saved revision, including discovery limitations and the full retained observation ledger. Use for explicit export/all-results requests or comprehensive research if the attached resource is not usable; do not fetch for ordinary shortlist summaries. This is a text-only read, not a visual widget. Supply sessionId and expectedRevision from the latest successful workspace receipt; stale revisions fail. Provide the exact Markdown as a verified downloadable file when supported, otherwise display the full table. The attached resource is revision-bound; it is not a public HTTP or local filesystem path. Never rewrite, sample or omit rows. Does not perform discovery, mutate a workspace, or verify listings.",
-    inputSchema:comparisonInputSchema,
+    title:"Compare saved homes or favorites",
+    description:"Read the canonical comparison at the current saved revision. For any explicit request to compare favorites or favorited properties use scope=favorites: compare ONLY saved favorite IDs; never interpret all saved homes as favorites or fall back to all when none are saved. Use scope=all (default) for the complete exact comparison/export and retained observation ledger. Supply sessionId and expectedRevision from the latest successful workspace receipt; stale revisions fail. The all-homes report resource is revision-bound; do not rewrite, sample or omit rows. The favorites scope returns its own exact scoped table, not the full export. This read works from the widget or conversation; no discovery, mutation, or listing verification.",
+    inputSchema:savedComparisonInputSchema,
+    _meta:{ui:{visibility:["model","app"]},"openai/widgetAccessible":true},
     annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}
-  },async input=>workspaceOperation(input.sessionId,async()=>{try{return getSavedComparison(input);}catch(error){return workspaceError(input,error);}}));
+  },async input=>workspaceOperation(input.sessionId,async()=>{try{return getScopedSavedComparison(input);}catch(error){return workspaceError(input,error);}}));
 
   registerAppTool(server, "show_home_workspace", {
     title: "Open the saved HomeLens workspace",
